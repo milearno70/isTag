@@ -1,6 +1,8 @@
 // Yalnız development üçün saxta API. Bütün məlumat uydurmadır.
 import { createServer } from "node:http";
+import { filterVenues } from "./venue-filter.mjs";
 
+const port = Number(process.env.MOCK_PORT || 4010);
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const photo = "/placeholder.svg";
 const venues = [
@@ -11,6 +13,11 @@ const venues = [
 ].map(([name, category, district, rating, reviewCount, minPerPerson, maxCapacity], i) => ({
   id: id(i + 1), name, category, district, coverUrl: photo, rating, reviewCount, minPerPerson, maxCapacity,
 }));
+
+const unavailableDatesByVenue = new Map([
+  // Bu nümunə məkan 2026-12-20 tarixində dolu hesab olunur.
+  [id(2), new Set(["2026-12-20"])],
+]);
 
 const detail = (v) => ({
   id: v.id, name: v.name, category: v.category, district: v.district,
@@ -33,16 +40,19 @@ createServer((req, res) => {
     const q = url.searchParams;
     const page = Number(q.get("page") ?? 1);
     const pageSize = Number(q.get("pageSize") ?? 12);
-    // Qeyd: mock tarix üzrə boşluğu yoxlamır.
-    const found = venues.filter(
-      (v) =>
-        (!q.get("category") || v.category === q.get("category")) &&
-        (!q.get("district") || v.district.toLocaleLowerCase("az") === q.get("district").toLocaleLowerCase("az")) &&
-        (!q.get("guests") || v.maxCapacity >= Number(q.get("guests"))),
+    const found = filterVenues(
+      venues,
+      {
+        category: q.get("category"),
+        district: q.get("district"),
+        date: q.get("date"),
+        guests: q.get("guests"),
+      },
+      unavailableDatesByVenue,
     );
     return send(res, 200, { items: found.slice((page - 1) * pageSize, page * pageSize), page, pageSize, total: found.length });
   }
   const venue = venues.find((v) => url.pathname === `/api/v1/venues/${v.id}`);
   if (venue) return send(res, 200, detail(venue));
   return fail(res, 404, "NOT_FOUND", "Tapılmadı.");
-}).listen(4010, () => console.log("Mock API: http://localhost:4010/api/v1"));
+}).listen(port, () => console.log(`Mock API: http://localhost:${port}/api/v1`));

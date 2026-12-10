@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@theme {
+  --color-brand-navy: #172554;
+  --color-brand-blue: #1e3a8a;
+  --color-brand-gold: #d29a35;
+}
+
 body {
   background: #f8fafc;
   color: #0f172a;

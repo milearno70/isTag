@@ -3,13 +3,16 @@ import Link from "next/link";
 import { FilterForm } from "@/components/FilterForm";
 import { VenueCardView } from "@/components/VenueCardView";
 import { listVenues } from "@/lib/api/server";
-import { getUnknownDistrict, parseFilters, type SearchParams } from "@/lib/filters";
+import { getFilterValidationErrors, getUnknownDistrict, parseFilters, type SearchParams } from "@/lib/filters";
+import { todayInBaku } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Məkanlar" };
 
 export default async function VenuesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
-  const filters = parseFilters(params);
+  const today = todayInBaku();
+  const filters = parseFilters(params, today);
+  const validationErrors = getFilterValidationErrors(params, today);
   const unknownDistrict = getUnknownDistrict(params);
   const { items, page, pageSize, total } = await listVenues(filters);
   const pages = Math.ceil(total / pageSize);
@@ -22,7 +25,7 @@ export default async function VenuesPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Məkanlar</h1>
-      <FilterForm key={JSON.stringify(filters)} values={filters} />
+      <FilterForm key={JSON.stringify(filters)} values={filters} validationErrors={validationErrors} />
       {unknownDistrict && (
         <p role="status">“{unknownDistrict}” rayonu siyahıda yoxdur. Bütün rayonlar göstərilir.</p>
       )}
