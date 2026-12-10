@@ -1,0 +1,1861 @@
+openapi: 3.0.3
+info:
+  title: İS-TAG API
+  version: 0.1.0
+  description: Qaralama. Hər iki tərəf razılaşmadan dəyişdirilmir. Pul qəpiklə, komissiya bazis punktu
+    ilə (100 = 1%).
+servers:
+- url: /api/v1
+paths:
+  /auth/otp/request:
+    post:
+      operationId: requestOtp
+      summary: requestOtp
+      tags:
+      - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                phone:
+                  type: string
+                  pattern: ^\+994\d{9}$
+              required:
+              - phone
+      responses:
+        '202':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  resendAfterSeconds:
+                    type: integer
+                    minimum: 0
+                required:
+                - resendAfterSeconds
+        '400':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /auth/otp/verify:
+    post:
+      operationId: verifyOtp
+      summary: verifyOtp
+      tags:
+      - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                phone:
+                  type: string
+                code:
+                  type: string
+                  pattern: ^\d{6}$
+              required:
+              - phone
+              - code
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /auth/me:
+    get:
+      operationId: getMe
+      summary: getMe
+      tags:
+      - auth
+      security:
+      - session: []
+      x-roles:
+      - CUSTOMER
+      - PARTNER
+      - ADMIN
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: logout
+      tags:
+      - auth
+      security:
+      - session: []
+      x-roles:
+      - CUSTOMER
+      - PARTNER
+      - ADMIN
+      responses:
+        '204':
+          description: OK
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /venues:
+    get:
+      operationId: listVenues
+      summary: listVenues
+      tags:
+      - venues
+      security: []
+      parameters:
+      - name: category
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - WEDDING_HALL
+          - RESTAURANT
+          - LOUNGE
+      - name: district
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: date
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: guests
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 12
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VenueCard'
+                  page:
+                    type: integer
+                    minimum: 0
+                  pageSize:
+                    type: integer
+                    minimum: 0
+                  total:
+                    type: integer
+                    minimum: 0
+                required:
+                - items
+                - page
+                - pageSize
+                - total
+        '400':
+          $ref: '#/components/responses/Error'
+  /venues/{venueId}:
+    get:
+      operationId: getVenue
+      summary: getVenue
+      tags:
+      - venues
+      security: []
+      parameters:
+      - name: venueId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Venue'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /venues/{venueId}/menu:
+    get:
+      operationId: getVenueMenu
+      summary: getVenueMenu
+      tags:
+      - venues
+      security: []
+      parameters:
+      - name: venueId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Menu'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /halls/{hallId}/availability:
+    get:
+      operationId: getAvailability
+      summary: getAvailability
+      tags:
+      - halls
+      security: []
+      parameters:
+      - name: hallId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Availability'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /quotes:
+    post:
+      operationId: createQuote
+      summary: createQuote
+      tags:
+      - quotes
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Selection'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quote'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /reservations:
+    get:
+      operationId: listMyReservations
+      summary: listMyReservations
+      tags:
+      - reservations
+      security:
+      - session: []
+      x-roles:
+      - CUSTOMER
+      parameters:
+      - name: scope
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - active
+          - past
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 12
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Reservation'
+                  page:
+                    type: integer
+                    minimum: 0
+                  pageSize:
+                    type: integer
+                    minimum: 0
+                  total:
+                    type: integer
+                    minimum: 0
+                required:
+                - items
+                - page
+                - pageSize
+                - total
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createReservation
+      summary: createReservation
+      tags:
+      - reservations
+      security:
+      - session: []
+      x-roles:
+      - CUSTOMER
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationCreate'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /reservations/{reservationId}:
+    get:
+      operationId: getReservation
+      summary: getReservation
+      tags:
+      - reservations
+      security:
+      - session: []
+      x-roles:
+      - CUSTOMER
+      parameters:
+      - name: reservationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /reservations/{reservationId}/cancel:
+    post:
+      operationId: cancelReservation
+      summary: cancelReservation
+      tags:
+      - reservations
+      security:
+      - session: []
+      x-roles:
+      - CUSTOMER
+      parameters:
+      - name: reservationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /reservations/{reservationId}/deposit:
+    post:
+      operationId: startDeposit
+      summary: startDeposit
+      tags:
+      - reservations
+      security:
+      - session: []
+      x-roles:
+      - CUSTOMER
+      parameters:
+      - name: reservationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  paymentUrl:
+                    type: string
+                required:
+                - paymentUrl
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '410':
+          $ref: '#/components/responses/Error'
+  /reservations/{reservationId}/receipt:
+    get:
+      operationId: getReceipt
+      summary: getReceipt
+      tags:
+      - reservations
+      security:
+      - session: []
+      x-roles:
+      - CUSTOMER
+      parameters:
+      - name: reservationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /payments/webhook:
+    post:
+      operationId: paymentWebhook
+      summary: paymentWebhook
+      tags:
+      - payments
+      security: []
+      parameters:
+      - name: X-Signature
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '204':
+          description: OK
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+  /partner/venues:
+    get:
+      operationId: listPartnerVenues
+      summary: listPartnerVenues
+      tags:
+      - partner
+      security:
+      - session: []
+      x-roles:
+      - PARTNER
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Venue'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /partner/halls/{hallId}/calendar:
+    get:
+      operationId: getCalendar
+      summary: getCalendar
+      tags:
+      - partner
+      security:
+      - session: []
+      x-roles:
+      - PARTNER
+      parameters:
+      - name: hallId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Availability'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /partner/halls/{hallId}/blocks:
+    post:
+      operationId: createBlock
+      summary: createBlock
+      tags:
+      - partner
+      security:
+      - session: []
+      x-roles:
+      - PARTNER
+      parameters:
+      - name: hallId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                date:
+                  type: string
+                  format: date
+              required:
+              - date
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Block'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /partner/blocks/{blockId}:
+    delete:
+      operationId: deleteBlock
+      summary: deleteBlock
+      tags:
+      - partner
+      security:
+      - session: []
+      x-roles:
+      - PARTNER
+      parameters:
+      - name: blockId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: OK
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /partner/venues/{venueId}/menu:
+    get:
+      operationId: getPartnerMenu
+      summary: getPartnerMenu
+      tags:
+      - partner
+      security:
+      - session: []
+      x-roles:
+      - PARTNER
+      parameters:
+      - name: venueId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Menu'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /partner/venues/{venueId}/dishes:
+    post:
+      operationId: createDish
+      summary: createDish
+      tags:
+      - partner
+      security:
+      - session: []
+      x-roles:
+      - PARTNER
+      parameters:
+      - name: venueId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                category:
+                  type: string
+                pricePerPerson:
+                  type: integer
+                  minimum: 0
+                available:
+                  type: boolean
+              required:
+              - name
+              - category
+              - pricePerPerson
+              - available
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dish'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /partner/dishes/{dishId}:
+    put:
+      operationId: updateDish
+      summary: updateDish
+      tags:
+      - partner
+      security:
+      - session: []
+      x-roles:
+      - PARTNER
+      parameters:
+      - name: dishId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                category:
+                  type: string
+                pricePerPerson:
+                  type: integer
+                  minimum: 0
+                available:
+                  type: boolean
+              required:
+              - name
+              - category
+              - pricePerPerson
+              - available
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dish'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /partner/venues/{venueId}/packages:
+    post:
+      operationId: createPackage
+      summary: createPackage
+      tags:
+      - partner
+      security:
+      - session: []
+      x-roles:
+      - PARTNER
+      parameters:
+      - name: venueId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                type:
+                  type: string
+                  enum:
+                  - STANDARD
+                  - BIRTHDAY
+                pricePerPerson:
+                  type: integer
+                  minimum: 0
+                dishIds:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+              required:
+              - name
+              - type
+              - pricePerPerson
+              - dishIds
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuPackage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /partner/packages/{packageId}:
+    put:
+      operationId: updatePackage
+      summary: updatePackage
+      tags:
+      - partner
+      security:
+      - session: []
+      x-roles:
+      - PARTNER
+      parameters:
+      - name: packageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                type:
+                  type: string
+                  enum:
+                  - STANDARD
+                  - BIRTHDAY
+                pricePerPerson:
+                  type: integer
+                  minimum: 0
+                dishIds:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+              required:
+              - name
+              - type
+              - pricePerPerson
+              - dishIds
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuPackage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /partner/orders:
+    get:
+      operationId: listPartnerOrders
+      summary: listPartnerOrders
+      tags:
+      - partner
+      security:
+      - session: []
+      x-roles:
+      - PARTNER
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 12
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Reservation'
+                  page:
+                    type: integer
+                    minimum: 0
+                  pageSize:
+                    type: integer
+                    minimum: 0
+                  total:
+                    type: integer
+                    minimum: 0
+                required:
+                - items
+                - page
+                - pageSize
+                - total
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /admin/venues:
+    get:
+      operationId: listAdminVenues
+      summary: listAdminVenues
+      tags:
+      - admin
+      security:
+      - session: []
+      x-roles:
+      - ADMIN
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - APPROVED
+          - REJECTED
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 12
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminVenue'
+                  page:
+                    type: integer
+                    minimum: 0
+                  pageSize:
+                    type: integer
+                    minimum: 0
+                  total:
+                    type: integer
+                    minimum: 0
+                required:
+                - items
+                - page
+                - pageSize
+                - total
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /admin/venues/{venueId}/verification:
+    post:
+      operationId: verifyVenue
+      summary: verifyVenue
+      tags:
+      - admin
+      security:
+      - session: []
+      x-roles:
+      - ADMIN
+      parameters:
+      - name: venueId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                decision:
+                  type: string
+                  enum:
+                  - APPROVE
+                  - REJECT
+                reason:
+                  type: string
+              required:
+              - decision
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminVenue'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /admin/venues/{venueId}/commission:
+    put:
+      operationId: setCommission
+      summary: setCommission
+      tags:
+      - admin
+      security:
+      - session: []
+      x-roles:
+      - ADMIN
+      parameters:
+      - name: venueId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                commissionBps:
+                  type: integer
+                  minimum: 0
+                  maximum: 10000
+              required:
+              - commissionBps
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminVenue'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /admin/payments:
+    get:
+      operationId: listPayments
+      summary: listPayments
+      tags:
+      - admin
+      security:
+      - session: []
+      x-roles:
+      - ADMIN
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 12
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Payment'
+                  page:
+                    type: integer
+                    minimum: 0
+                  pageSize:
+                    type: integer
+                    minimum: 0
+                  total:
+                    type: integer
+                    minimum: 0
+                required:
+                - items
+                - page
+                - pageSize
+                - total
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /admin/refunds:
+    get:
+      operationId: listRefunds
+      summary: listRefunds
+      tags:
+      - admin
+      security:
+      - session: []
+      x-roles:
+      - ADMIN
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 12
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Refund'
+                  page:
+                    type: integer
+                    minimum: 0
+                  pageSize:
+                    type: integer
+                    minimum: 0
+                  total:
+                    type: integer
+                    minimum: 0
+                required:
+                - items
+                - page
+                - pageSize
+                - total
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /admin/payments/{paymentId}/refund:
+    post:
+      operationId: createRefund
+      summary: createRefund
+      tags:
+      - admin
+      security:
+      - session: []
+      x-roles:
+      - ADMIN
+      parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+              required:
+              - amount
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+components:
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+            required:
+            - field
+            - message
+      required:
+      - code
+      - message
+      - details
+    User:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        phone:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+          - CUSTOMER
+          - PARTNER
+          - ADMIN
+      required:
+      - id
+      - phone
+      - role
+    VenueCard:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          type: string
+          enum:
+          - WEDDING_HALL
+          - RESTAURANT
+          - LOUNGE
+        district:
+          type: string
+        coverUrl:
+          type: string
+        rating:
+          type: number
+          minimum: 0
+          maximum: 5
+        reviewCount:
+          type: integer
+          minimum: 0
+        minPerPerson:
+          type: integer
+          minimum: 0
+        maxCapacity:
+          type: integer
+          minimum: 0
+      required:
+      - id
+      - name
+      - category
+      - district
+      - coverUrl
+      - rating
+      - reviewCount
+      - minPerPerson
+      - maxCapacity
+    Hall:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        capacity:
+          type: integer
+          minimum: 0
+        photos:
+          type: array
+          items:
+            type: string
+      required:
+      - id
+      - name
+      - capacity
+      - photos
+    Venue:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          type: string
+          enum:
+          - WEDDING_HALL
+          - RESTAURANT
+          - LOUNGE
+        district:
+          type: string
+        address:
+          type: string
+        description:
+          type: string
+        rating:
+          type: number
+        reviewCount:
+          type: integer
+          minimum: 0
+        halls:
+          type: array
+          items:
+            $ref: '#/components/schemas/Hall'
+      required:
+      - id
+      - name
+      - category
+      - district
+      - address
+      - description
+      - rating
+      - reviewCount
+      - halls
+    Dish:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          type: string
+        pricePerPerson:
+          type: integer
+          minimum: 0
+        available:
+          type: boolean
+      required:
+      - id
+      - name
+      - category
+      - pricePerPerson
+      - available
+    MenuPackage:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - STANDARD
+          - BIRTHDAY
+        pricePerPerson:
+          type: integer
+          minimum: 0
+        dishes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Dish'
+      required:
+      - id
+      - name
+      - type
+      - pricePerPerson
+      - dishes
+    Menu:
+      type: object
+      additionalProperties: false
+      properties:
+        packages:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuPackage'
+        extras:
+          type: array
+          items:
+            $ref: '#/components/schemas/Dish'
+      required:
+      - packages
+      - extras
+    Selection:
+      type: object
+      additionalProperties: false
+      properties:
+        hallId:
+          type: string
+          format: uuid
+        packageId:
+          type: string
+          format: uuid
+        guests:
+          type: integer
+          minimum: 1
+        swaps:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              removeDishId:
+                type: string
+                format: uuid
+              addDishId:
+                type: string
+                format: uuid
+            required:
+            - removeDishId
+            - addDishId
+        extraDishIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - hallId
+      - packageId
+      - guests
+      - swaps
+      - extraDishIds
+    Quote:
+      type: object
+      additionalProperties: false
+      properties:
+        perPerson:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+        deposit:
+          type: integer
+          minimum: 0
+        currency:
+          type: string
+          enum:
+          - AZN
+      required:
+      - perPerson
+      - total
+      - deposit
+      - currency
+    Availability:
+      type: object
+      additionalProperties: false
+      properties:
+        date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - FREE
+          - HELD
+          - BOOKED
+          - BLOCKED
+      required:
+      - date
+      - status
+    ReservationCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        date:
+          type: string
+          format: date
+        selection:
+          $ref: '#/components/schemas/Selection'
+      required:
+      - date
+      - selection
+    Reservation:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        venueId:
+          type: string
+          format: uuid
+        venueName:
+          type: string
+        hallId:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+        guests:
+          type: integer
+          minimum: 0
+        quote:
+          $ref: '#/components/schemas/Quote'
+        status:
+          type: string
+          enum:
+          - HELD
+          - CONFIRMED
+          - COMPLETED
+          - CANCELLED
+          - EXPIRED
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - venueId
+      - venueName
+      - hallId
+      - date
+      - guests
+      - quote
+      - status
+      - createdAt
+    Block:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        hallId:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+      required:
+      - id
+      - hallId
+      - date
+    AdminVenue:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          type: string
+          enum:
+          - WEDDING_HALL
+          - RESTAURANT
+          - LOUNGE
+        status:
+          type: string
+          enum:
+          - PENDING
+          - APPROVED
+          - REJECTED
+        commissionBps:
+          type: integer
+          minimum: 0
+      required:
+      - id
+      - name
+      - category
+      - status
+      - commissionBps
+    Payment:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        reservationId:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum:
+          - PENDING
+          - PAID
+          - FAILED
+          - REFUNDED
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - reservationId
+      - amount
+      - status
+      - createdAt
+    Refund:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        paymentId:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum:
+          - PENDING
+          - DONE
+          - FAILED
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - paymentId
+      - amount
+      - status
+      - createdAt
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: session
+  responses:
+    Error:
+      description: Xəta
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
