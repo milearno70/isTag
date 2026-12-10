@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFilters } from "./filters";
+import { getUnknownDistrict, parseFilters } from "./filters";
 import { formatMoney, todayInBaku } from "./format";
 
 const today = "2026-12-10";
@@ -9,6 +9,23 @@ describe("parseFilters", () => {
     expect(parseFilters({ category: "LOUNGE", guests: "40", date: today }, today)).toMatchObject({
       category: "LOUNGE", guests: 40, date: today,
     });
+  });
+  it.each([
+    ["Nəsimi", "Nəsimi"],
+    ["nəsimi", "Nəsimi"],
+    ["NƏSİMİ", "Nəsimi"],
+    ["PİRALLAHI", "Pirallahı"],
+  ])("rayonu razılaşdırılmış yazılışa çevirir: %s", (district, expected) => {
+    expect(parseFilters({ district }, today).district).toBe(expected);
+  });
+  it("naməlum rayonu sorğu filtrindən çıxarır və xəbərdarlıq üçün saxlayır", () => {
+    const params = { district: "Gəncə" };
+    expect(parseFilters(params, today).district).toBeUndefined();
+    expect(getUnknownDistrict(params)).toBe("Gəncə");
+  });
+  it.each(["", undefined])("boş rayon filtrini saxlamır: %s", (district) => {
+    expect(parseFilters({ district }, today).district).toBeUndefined();
+    expect(getUnknownDistrict({ district })).toBeUndefined();
   });
   it.each(["0", "-5", "1.5", "abc", "1000000"])("yararsız qonaq sayını atır: %s", (guests) => {
     expect(parseFilters({ guests }, today).guests).toBeUndefined();

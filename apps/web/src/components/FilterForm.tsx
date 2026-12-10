@@ -1,4 +1,5 @@
 import type { VenueQuery } from "@/lib/api/server";
+import { sortedDistricts } from "@/lib/districts";
 import { categoryLabels, todayInBaku } from "@/lib/format";
 
 const field = "mt-1 w-full rounded-lg border border-slate-300 bg-white p-2";
@@ -16,7 +17,17 @@ export function FilterForm({ values = {} }: { values?: VenueQuery }) {
         </select>
       </label>
       <label className="text-sm">Rayon
-        <input name="district" defaultValue={values.district} maxLength={50} className={field} />
+        <select
+          name="district"
+          defaultValue={values.district ?? ""}
+          autoComplete="off"
+          className={field}
+        >
+          <option value="">Bütün rayonlar</option>
+          {sortedDistricts.map((district) => (
+            <option key={district} value={district}>{district}</option>
+          ))}
+        </select>
       </label>
       <label className="text-sm">Tarix
         <input type="date" name="date" min={todayInBaku()} defaultValue={values.date} className={field} />

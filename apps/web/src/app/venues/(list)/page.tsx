@@ -3,12 +3,14 @@ import Link from "next/link";
 import { FilterForm } from "@/components/FilterForm";
 import { VenueCardView } from "@/components/VenueCardView";
 import { listVenues } from "@/lib/api/server";
-import { parseFilters, type SearchParams } from "@/lib/filters";
+import { getUnknownDistrict, parseFilters, type SearchParams } from "@/lib/filters";
 
 export const metadata: Metadata = { title: "Məkanlar" };
 
 export default async function VenuesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const filters = parseFilters(await searchParams);
+  const params = await searchParams;
+  const filters = parseFilters(params);
+  const unknownDistrict = getUnknownDistrict(params);
   const { items, page, pageSize, total } = await listVenues(filters);
   const pages = Math.ceil(total / pageSize);
   const href = (target: number) => {
@@ -21,6 +23,9 @@ export default async function VenuesPage({ searchParams }: { searchParams: Promi
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Məkanlar</h1>
       <FilterForm key={JSON.stringify(filters)} values={filters} />
+      {unknownDistrict && (
+        <p role="status">“{unknownDistrict}” rayonu siyahıda yoxdur. Bütün rayonlar göstərilir.</p>
+      )}
       {items.length === 0 ? (
         <p>Bu filtrlərə uyğun məkan tapılmadı. <Link href="/venues" className="underline">Filtrləri sıfırla</Link></p>
       ) : (
