@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMockVenues } from "@/lib/mockData";
+import { queryCatalogVenues } from "@/lib/mockStore";
 import { parseFilters } from "@/lib/filters";
 
 export async function GET(request: NextRequest) {
@@ -13,5 +13,5 @@ export async function GET(request: NextRequest) {
   });
   const pageSizeRaw = sp.get("pageSize");
   const pageSize = pageSizeRaw && /^[1-9]\d*$/.test(pageSizeRaw) ? Math.min(50, Number(pageSizeRaw)) : undefined;
-  return NextResponse.json(getMockVenues({ ...filters, pageSize }));
+  return NextResponse.json(queryCatalogVenues({ ...filters, pageSize }));
 }

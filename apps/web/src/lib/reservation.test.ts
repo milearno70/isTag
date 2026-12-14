@@ -35,3 +35,114 @@ describe("reservation helpers", () => {
     expect(header).toBe("%PDF-1.4");
   });
 });
+
+import {
+  addVenueReview,
+  applyPaymentWebhook,
+  createUserReservation,
+  getUserReservation,
+  listPartnerOrders,
+  listVenueReviews,
+  queryCatalogVenues,
+  WEBHOOK_SECRET,
+} from "./mockStore";
+
+describe("reservation & catalog store rules", () => {
+  it("keçmiş tarix üçün rezervasiyanı 400 xətası ilə bloklayır", () => {
+    const res = createUserReservation(
+      { id: "00000000-0000-4000-9000-000000000001", phone: "+994501234567", role: "CUSTOMER" },
+      "test-past-date-key",
+      "2020-01-01",
+      {
+        hallId: "00000000-0000-4000-8000-000000000101",
+        packageId: "00000000-0000-4000-8200-000000000101",
+        guests: 100,
+        swaps: [],
+        extraDishIds: [],
+      },
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("eyni zal və tarixə ikinci rezervasiyanı 409 xətası ilə bloklayır", () => {
+    const selection = {
+      hallId: "00000000-0000-4000-8000-000000000301",
+      packageId: "00000000-0000-4000-8200-000000000301",
+      guests: 120,
+      swaps: [],
+      extraDishIds: [],
+    };
+    const first = createUserReservation(
+      { id: "cust-1", phone: "+994501111111", role: "CUSTOMER" },
+      "race-key-1",
+      "2027-06-15",
+      selection,
+    );
+    expect(first.status).toBe(201);
+
+    const second = createUserReservation(
+      { id: "cust-2", phone: "+994502222222", role: "CUSTOMER" },
+      "race-key-2",
+      "2027-06-15",
+      selection,
+    );
+    expect(second.status).toBe(409);
+  });
+
+  it("ödəniş tamamlandıqdan sonra təkrar PAID sorğusunu idempotent emal edir", () => {
+    const cust = { id: "cust-idem", phone: "+994503333333", role: "CUSTOMER" as const };
+    const created = createUserReservation(
+      cust,
+      "idem-pay-key",
+      "2027-07-20",
+      {
+        hallId: "00000000-0000-4000-8000-000000000501",
+        packageId: "00000000-0000-4000-8200-000000000501",
+        guests: 50,
+        swaps: [],
+        extraDishIds: [],
+      },
+    );
+    expect(created.status).toBe(201);
+    if (created.status !== 201) return;
+
+    const firstPay = applyPaymentWebhook(WEBHOOK_SECRET, created.reservation.id, "PAID");
+    expect(firstPay.status).toBe(204);
+    const afterFirst = getUserReservation(cust.id, created.reservation.id);
+    expect(afterFirst.status).toBe(200);
+    if (afterFirst.status === 200) expect(afterFirst.reservation.status).toBe("CONFIRMED");
+
+    const secondPay = applyPaymentWebhook(WEBHOOK_SECRET, created.reservation.id, "PAID");
+    expect(secondPay.status).toBe(204);
+    const afterSecond = getUserReservation(cust.id, created.reservation.id);
+    expect(afterSecond.status).toBe(200);
+    if (afterSecond.status === 200) expect(afterSecond.reservation.status).toBe("CONFIRMED");
+  });
+
+  it("tarix filtrində yalnız həmin gün boş zalı olan məkanları qaytarır", () => {
+    // 2026-12-22 tarixində Shirvanshah Garden (id: ...002) HELD statusundadır
+    const result = queryCatalogVenues({ date: "2026-12-22" });
+    expect(result.items.some((v) => v.id === "00000000-0000-4000-8000-000000000002")).toBe(false);
+    expect(result.items.some((v) => v.id === "00000000-0000-4000-8000-000000000001")).toBe(true);
+  });
+
+  it("məkan üçün qonaq rəyi əlavə edir və siyahılayır", () => {
+    const venueId = "00000000-0000-4000-8000-000000000004";
+    const created = addVenueReview(
+      venueId,
+      { id: "u1", phone: "+994501234567", name: "Leyla", role: "CUSTOMER" },
+      { rating: 5, eventType: "Toy · 250 qonaq", comment: "Dəniz kənarında əla atmosfer!" },
+    );
+    expect(created.status).toBe(201);
+    const list = listVenueReviews(venueId);
+    expect(list.some((r) => r.authorName === "Leyla")).toBe(true);
+  });
+
+  it("Azərbaycan hərfləri ilə PDF qəbz yaradır və partner sifariş siyahısını qaytarır", () => {
+    const pdf = buildReceiptPdf(["Məkan: Şirvanşah Bağçası · Çinarə Əliyeva", "Beh: 1500.00 ₼"]);
+    const content = new TextDecoder().decode(pdf);
+    expect(content).toContain("Sirvansah Bagcasi");
+    expect(content).toContain("Cinare Eliyeva");
+    expect(listPartnerOrders("00000000-0000-4000-9000-000000000002").length).toBeGreaterThan(0);
+  });
+});

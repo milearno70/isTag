@@ -3,7 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Venue } from "@/lib/api/server";
-import { formatMoney } from "@/lib/format";
+import { auth } from "@/lib/firebase";
+import {
+  createFirestoreReservation,
+  getFirestoreVenueMenu,
+  listFirestoreHallBlocks,
+} from "@/lib/firestoreRepo";
+import { defaultFutureDate, formatMoney, todayInBaku } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 import { calculateLocalQuote, type Menu, type Quote, type Selection } from "@/lib/quote";
 import { useApp } from "./AppProvider";
@@ -11,6 +17,8 @@ import { useApp } from "./AppProvider";
 interface MenuCalculatorProps {
   venue: Venue;
   menu: Menu;
+  initialDate?: string;
+  initialGuests?: number;
 }
 
 type SavedState = Partial<Selection> & { eventDate?: string };
@@ -34,10 +42,28 @@ function readRawMenuState(key: string): string | null {
   }
 }
 
-export function MenuCalculator({ venue, menu }: MenuCalculatorProps) {
+export function MenuCalculator({ venue, menu: initialMenu, initialDate, initialGuests }: MenuCalculatorProps) {
   const router = useRouter();
   const { lang, user, openOtpModal, favoriteIds, toggleFavorite, compareIds, toggleCompare } = useApp();
   const storageKey = `istag_menu_${venue.id}`;
+  const minDate = todayInBaku();
+  const fallbackDate = defaultFutureDate(7);
+
+  const [fsMenu, setFsMenu] = useState<Menu | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getFirestoreVenueMenu(venue.id)
+      .then((loaded) => {
+        if (!cancelled && loaded) setFsMenu(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [venue.id]);
+
+  const menu = fsMenu ?? initialMenu;
 
   const defaultHall = venue.halls[0];
   const defaultPkg = menu.packages[0];
@@ -68,8 +94,10 @@ export function MenuCalculator({ venue, menu }: MenuCalculatorProps) {
   const guests =
     typeof saved.guests === "number" && saved.guests >= 1
       ? saved.guests
-      : Math.min(150, defaultHall?.capacity ?? 150);
-  const eventDate = typeof saved.eventDate === "string" ? saved.eventDate : "2026-09-19";
+      : (initialGuests && initialGuests >= 1 ? initialGuests : Math.min(150, defaultHall?.capacity ?? 150));
+  const rawSavedDate = typeof saved.eventDate === "string" ? saved.eventDate : undefined;
+  const candidateDate = rawSavedDate && rawSavedDate >= minDate ? rawSavedDate : initialDate;
+  const eventDate = candidateDate && candidateDate >= minDate ? candidateDate : fallbackDate;
   const swaps = useMemo(() => (Array.isArray(saved.swaps) ? saved.swaps : []), [saved.swaps]);
   const extraDishIds = useMemo(
     () => (Array.isArray(saved.extraDishIds) ? saved.extraDishIds : []),
@@ -115,13 +143,23 @@ export function MenuCalculator({ venue, menu }: MenuCalculatorProps) {
   useEffect(() => {
     if (!selection.hallId || !eventDate) return;
     const controller = new AbortController();
-    fetch(
-      `/api/v1/halls/${encodeURIComponent(selection.hallId)}/availability?from=${encodeURIComponent(eventDate)}&to=${encodeURIComponent(eventDate)}`,
-      { signal: controller.signal, cache: "no-store" },
-    )
-      .then((res) => (res.ok ? (res.json() as Promise<{ date: string; status: AvailabilityStatus }[]>) : []))
-      .then((rows) => {
-        setDateStatus(rows[0]?.status ?? null);
+    Promise.all([
+      fetch(
+        `/api/v1/halls/${encodeURIComponent(selection.hallId)}/availability?from=${encodeURIComponent(eventDate)}&to=${encodeURIComponent(eventDate)}`,
+        { signal: controller.signal, cache: "no-store" },
+      )
+        .then((res) => (res.ok ? (res.json() as Promise<{ date: string; status: AvailabilityStatus }[]>) : []))
+        .catch(() => []),
+      listFirestoreHallBlocks(selection.hallId).catch(() => []),
+    ])
+      .then(([rows, fsBlocks]) => {
+        if (controller.signal.aborted) return;
+        const matchedBlock = fsBlocks.find((b) => b.date === eventDate);
+        if (matchedBlock) {
+          setDateStatus(matchedBlock.kind === "BOOKING" ? "BOOKED" : "BLOCKED");
+        } else {
+          setDateStatus(rows[0]?.status ?? null);
+        }
       })
       .catch(() => {});
     return () => controller.abort();
@@ -146,7 +184,7 @@ export function MenuCalculator({ venue, menu }: MenuCalculatorProps) {
   const localQuote = useMemo(() => calculateLocalQuote(menu, selection), [menu, selection]);
 
   useEffect(() => {
-    if (!selection.hallId || !selection.packageId) return;
+    if (!selection.hallId || !selection.packageId || fsMenu) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setQuoteStatus("loading");
@@ -178,19 +216,73 @@ export function MenuCalculator({ venue, menu }: MenuCalculatorProps) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [selection]);
+  }, [selection, fsMenu]);
 
-  const displayedQuote = serverQuote ?? localQuote;
+  const effectiveServerQuote = fsMenu ? null : serverQuote;
+  const effectiveQuoteStatus = fsMenu ? "synced" : quoteStatus;
+  const effectiveQuoteError = fsMenu ? null : quoteError;
+  const displayedQuote = effectiveServerQuote ?? localQuote;
   const serverDiffers =
-    Boolean(serverQuote && localQuote) &&
-    (serverQuote!.perPerson !== localQuote!.perPerson ||
-      serverQuote!.total !== localQuote!.total ||
-      serverQuote!.deposit !== localQuote!.deposit);
+    Boolean(effectiveServerQuote && localQuote) &&
+    (effectiveServerQuote!.perPerson !== localQuote!.perPerson ||
+      effectiveServerQuote!.total !== localQuote!.total ||
+      effectiveServerQuote!.deposit !== localQuote!.deposit);
 
   const submitReservation = useCallback(async () => {
     setBookingError(null);
+    if (eventDate < minDate) {
+      setBookingError(
+        pickLang(lang, {
+          az: "Keçmiş tarix üçün rezervasiya yaratmaq mümkün deyil.",
+          en: "Reservations cannot be created for past dates.",
+          ru: "Нельзя создать бронирование на прошедшую дату.",
+        }),
+      );
+      return;
+    }
+
     setBookingBusy(true);
     try {
+      const fbUser = auth.currentUser;
+      const activeQuote = effectiveServerQuote ?? localQuote;
+      if (fbUser && activeQuote) {
+        try {
+          const created = await createFirestoreReservation({
+            ownerId: fbUser.uid,
+            venueId: venue.id,
+            venueName: venue.name,
+            hallId: selection.hallId,
+            date: eventDate,
+            guests: selection.guests,
+            perPerson: activeQuote.perPerson,
+            total: activeQuote.total,
+            deposit: activeQuote.deposit,
+          });
+          router.push(`/reservations/${encodeURIComponent(created.id)}`);
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.message === "HALL_DATE_TAKEN") {
+            setDateStatus("BOOKED");
+            setBookingError(
+              pickLang(lang, {
+                az: "Seçilən tarix artıq tutulub.",
+                en: "This date is already booked or blocked.",
+                ru: "Выбранная дата уже занята.",
+              }),
+            );
+            return;
+          }
+          setBookingError(
+            pickLang(lang, {
+              az: "Rezervasiya yadda saxlanmadı. Zəhmət olmasa yenidən cəhd edin.",
+              en: "Could not save reservation. Please try again.",
+              ru: "Не удалось сохранить бронирование.",
+            }),
+          );
+          return;
+        }
+      }
+
       const idemKey = idempotencyKeyRef.current || crypto.randomUUID();
       idempotencyKeyRef.current = idemKey;
 
@@ -215,7 +307,7 @@ export function MenuCalculator({ venue, menu }: MenuCalculatorProps) {
     } finally {
       setBookingBusy(false);
     }
-  }, [eventDate, selection, router]);
+  }, [effectiveServerQuote, eventDate, lang, localQuote, minDate, router, selection, venue.id, venue.name]);
 
   const handleContinueReservation = () => {
     if (!user) {
@@ -474,25 +566,25 @@ export function MenuCalculator({ venue, menu }: MenuCalculatorProps) {
           </div>
           <span
             className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-              quoteStatus === "synced"
+              effectiveQuoteStatus === "synced"
                 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                : quoteStatus === "error"
+                : effectiveQuoteStatus === "error"
                   ? "bg-rose-50 text-rose-700"
                   : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
             }`}
           >
-            {quoteStatus === "loading"
+            {effectiveQuoteStatus === "loading"
               ? pickLang(lang, { az: "Hesablanır...", en: "Verifying...", ru: "Расчёт..." })
-              : quoteStatus === "synced"
+              : effectiveQuoteStatus === "synced"
                 ? pickLang(lang, { az: "Server təsdiqlədi", en: "Server verified", ru: "Подтверждено сервером" })
-                : quoteStatus === "error"
+                : effectiveQuoteStatus === "error"
                   ? pickLang(lang, { az: "Xəta", en: "Error", ru: "Ошибка" })
                   : pickLang(lang, { az: "Anlıq", en: "Instant", ru: "Мгновенно" })}
           </span>
         </div>
 
         {serverDiffers && (
-          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-800">
+          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
             {pickLang(lang, {
               az: "Server qiyməti yeniləndi — yekun məbləğ serverə əsaslanır.",
               en: "Server quote updated — displaying server-confirmed pricing.",
@@ -501,9 +593,9 @@ export function MenuCalculator({ venue, menu }: MenuCalculatorProps) {
           </p>
         )}
 
-        {quoteError && (
-          <p className="mt-2 rounded-lg bg-rose-50 px-3 py-1.5 text-[11px] font-medium text-rose-700">
-            {quoteError}
+        {effectiveQuoteError && (
+          <p className="mt-2 rounded-lg bg-rose-50 px-3 py-1.5 text-[11px] font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-200">
+            {effectiveQuoteError}
           </p>
         )}
 
@@ -531,7 +623,11 @@ export function MenuCalculator({ venue, menu }: MenuCalculatorProps) {
               {dateStatus && (
                 <span
                   className={`text-[11px] font-bold ${
-                    dateStatus === "FREE" ? "text-emerald-600" : "text-rose-600"
+                    dateStatus === "FREE"
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : dateStatus === "HELD"
+                        ? "text-amber-600 dark:text-amber-400"
+                        : "text-rose-600 dark:text-rose-400"
                   }`}
                 >
                   {dateStatus === "FREE"
@@ -544,6 +640,7 @@ export function MenuCalculator({ venue, menu }: MenuCalculatorProps) {
             </span>
             <input
               type="date"
+              min={minDate}
               value={eventDate}
               onChange={(e) => updateSaved({ eventDate: e.target.value })}
               className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
@@ -594,16 +691,16 @@ export function MenuCalculator({ venue, menu }: MenuCalculatorProps) {
         )}
 
         {bookingError && (
-          <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+          <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-200">
             {bookingError}
           </p>
         )}
 
         <button
           type="button"
-          disabled={bookingBusy || dateStatus === "BOOKED" || dateStatus === "BLOCKED"}
+          disabled={bookingBusy || dateStatus === "BOOKED" || dateStatus === "BLOCKED" || dateStatus === "HELD"}
           onClick={handleContinueReservation}
-          className="mt-4 w-full rounded-xl bg-[#153375] py-3 text-sm font-semibold text-white transition hover:bg-[#0E265A] disabled:bg-slate-300 disabled:text-slate-500"
+          className="mt-4 w-full rounded-xl bg-[#153375] py-3 text-sm font-semibold text-white transition hover:bg-[#0E265A] disabled:bg-slate-300 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
         >
           {bookingBusy
             ? pickLang(lang, { az: "Hold yaradılır...", en: "Creating hold...", ru: "Создаём бронь..." })

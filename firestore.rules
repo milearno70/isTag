@@ -1,0 +1,410 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'amemmedli28@std.beu.edu.az';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isPartner() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'PARTNER';
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 25))
+        && data.role in ['CUSTOMER', 'PARTNER', 'ADMIN']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReservation(data) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'venueId', 'venueName', 'hallId',
+        'date', 'guests', 'perPerson', 'total', 'deposit',
+        'currency', 'status', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'venueId', 'venueName', 'hallId',
+          'date', 'guests', 'perPerson', 'total', 'deposit',
+          'currency', 'status', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.venueId)
+        && data.venueName is string && data.venueName.size() >= 1 && data.venueName.size() <= 120
+        && isValidId(data.hallId)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.guests is int && data.guests >= 1 && data.guests <= 2000
+        && data.perPerson is int && data.perPerson >= 0 && data.perPerson <= 10000000
+        && data.total is int && data.total >= 0 && data.total <= 1000000000
+        && data.deposit is int && data.deposit >= 0 && data.deposit <= 1000000000
+        && data.currency == 'AZN'
+        && data.status in ['HELD', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'COMPLETED']
+        && (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHallBlock(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'venueId', 'hallId', 'date', 'kind', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'venueId', 'hallId', 'date', 'kind', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.venueId)
+        && isValidId(data.hallId)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.kind in ['PARTNER_BLOCK', 'BOOKING']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVenueReview(data) {
+      return data.keys().hasAll(['id', 'venueId', 'ownerId', 'authorName', 'rating', 'eventType', 'comment', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'venueId', 'ownerId', 'authorName', 'rating', 'eventType', 'comment', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.venueId)
+        && isValidId(data.ownerId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 80
+        && data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerApplication(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'venueName', 'category', 'contactPhone', 'status', 'commissionBps', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'venueName', 'category', 'contactPhone', 'status', 'commissionBps', 'rejectionReason', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.venueName is string && data.venueName.size() >= 2 && data.venueName.size() <= 120
+        && data.category in ['WEDDING_HALL', 'RESTAURANT', 'LOUNGE']
+        && data.contactPhone is string && data.contactPhone.size() >= 7 && data.contactPhone.size() <= 25
+        && data.status in ['PENDING', 'APPROVED', 'REJECTED']
+        && data.commissionBps is int && data.commissionBps >= 0 && data.commissionBps <= 10000
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreferences(data) {
+      return data.keys().hasAll(['ownerId', 'favoriteIds', 'compareIds', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'favoriteIds', 'compareIds', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.favoriteIds is list && data.favoriteIds.size() <= 30
+        && (data.favoriteIds.size() == 0 || (data.favoriteIds[0] is string && data.favoriteIds[0].size() <= 64))
+        && data.compareIds is list && data.compareIds.size() <= 3
+        && (data.compareIds.size() == 0 || (data.compareIds[0] is string && data.compareIds[0].size() <= 64))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVenueMenu(data) {
+      return data.keys().hasAll(['venueId', 'packages', 'extras', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['venueId', 'packages', 'extras', 'updatedBy', 'updatedAt'])
+        && isValidId(data.venueId)
+        && data.packages is list && data.packages.size() <= 30
+        && data.extras is list && data.extras.size() <= 100
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'reservationId', 'amount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'reservationId', 'amount', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.reservationId)
+        && data.amount is int && data.amount >= 0 && data.amount <= 1000000000
+        && data.status in ['PAID', 'FAILED', 'REFUNDED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRefundRecord(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'paymentId', 'amount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'paymentId', 'amount', 'status', 'reason', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.paymentId)
+        && data.amount is int && data.amount >= 1 && data.amount <= 1000000000
+        && data.status in ['PENDING', 'DONE', 'FAILED']
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 200))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Admins lookup (no privilege escalation)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isBootstrappedAdmin() && isValidId(userId);
+    }
+
+    // User Profiles (PII isolated to owner & admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'CUSTOMER'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'role', 'updatedAt']))
+          || (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Reservations (owner-isolated + partner read + terminal state locking)
+    match /reservations/{reservationId} {
+      allow get: if isValidId(reservationId) && (isOwner(existing().ownerId) || isPartner() || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isPartner() || isAdmin());
+      allow create: if isValidId(reservationId)
+        && isVerifiedUser()
+        && isValidReservation(incoming())
+        && incoming().id == reservationId
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'HELD'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reservationId)
+        && isVerifiedUser()
+        && isValidReservation(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(existing().ownerId)
+            && existing().status in ['HELD', 'CONFIRMED']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && (
+              (existing().status == 'HELD' && incoming().status in ['CONFIRMED', 'CANCELLED', 'EXPIRED'])
+              || (existing().status == 'CONFIRMED' && incoming().status == 'CANCELLED')
+            )
+          )
+        );
+      allow delete: if isValidId(reservationId) && isAdmin();
+    }
+
+    // Hall Blocks (public availability, no PII)
+    match /hallBlocks/{blockId} {
+      allow get: if isValidId(blockId);
+      allow list: if true;
+      allow create: if isValidId(blockId)
+        && isVerifiedUser()
+        && isValidHallBlock(incoming())
+        && incoming().id == blockId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(blockId)
+        && isAdmin()
+        && isValidHallBlock(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(blockId)
+        && isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Venue Reviews (public display, owner/admin write/delete)
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId)
+        && isVerifiedUser()
+        && isValidVenueReview(incoming())
+        && incoming().id == reviewId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reviewId)
+        && isVerifiedUser()
+        && isValidVenueReview(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().venueId == existing().venueId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isOwner(existing().ownerId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'eventType', 'comment', 'updatedAt']))
+        );
+      allow delete: if isValidId(reviewId)
+        && isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Partner Applications (contains contactPhone PII: owner & admin only)
+    match /partnerApplications/{applicationId} {
+      allow get: if isValidId(applicationId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(applicationId)
+        && isVerifiedUser()
+        && isValidPartnerApplication(incoming())
+        && incoming().id == applicationId
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'PENDING'
+        && incoming().commissionBps == 800
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(applicationId)
+        && isAdmin()
+        && isValidPartnerApplication(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'commissionBps', 'rejectionReason', 'updatedAt']);
+      allow delete: if isValidId(applicationId) && isAdmin();
+    }
+
+    // User Preferences (saved favorites & compare shortlist)
+    match /userPreferences/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPreferences(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPreferences(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['favoriteIds', 'compareIds', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // Partner-editable Venue Menus (public catalog read, partner/admin write)
+    match /venueMenus/{venueId} {
+      allow get: if isValidId(venueId);
+      allow list: if true;
+      allow create, update: if isValidId(venueId)
+        && (isPartner() || isAdmin())
+        && isValidVenueMenu(incoming())
+        && incoming().venueId == venueId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(venueId) && isAdmin();
+    }
+
+    // Payments Ledger (owner & admin isolated)
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(paymentId)
+        && isVerifiedUser()
+        && isValidPaymentRecord(incoming())
+        && incoming().id == paymentId
+        && incoming().ownerId == request.auth.uid
+        && incoming().status in ['PAID', 'FAILED']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(paymentId)
+        && isAdmin()
+        && isValidPaymentRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    // Refunds & Late-Payment Recovery Ledger
+    match /refunds/{refundId} {
+      allow get: if isValidId(refundId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(refundId)
+        && isVerifiedUser()
+        && isValidRefundRecord(incoming())
+        && incoming().id == refundId
+        && (
+          isAdmin()
+          || (incoming().ownerId == request.auth.uid && incoming().status == 'PENDING')
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(refundId)
+        && isAdmin()
+        && isValidRefundRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reason', 'updatedAt']);
+      allow delete: if isValidId(refundId) && isAdmin();
+    }
+
+    // Connection test doc
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}

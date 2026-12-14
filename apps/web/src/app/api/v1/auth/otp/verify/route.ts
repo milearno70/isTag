@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyOtpCode } from "@/lib/mockStore";
+import { getActiveOtpChallenge, verifyOtpCode } from "@/lib/mockStore";
+import { checkTwilioVerifyOtp } from "@/lib/smsGateway";
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -18,7 +19,20 @@ export async function POST(request: NextRequest) {
       ? body.code.trim()
       : "";
 
-  const result = verifyOtpCode(phone, code);
+  const challenge = getActiveOtpChallenge(phone);
+  if (challenge.status !== 200) {
+    return NextResponse.json(
+      { code: challenge.code, message: challenge.message, details: [] },
+      { status: challenge.status },
+    );
+  }
+
+  let externalVerified = false;
+  if (challenge.externalVerify) {
+    externalVerified = await checkTwilioVerifyOtp(phone, code);
+  }
+
+  const result = verifyOtpCode(phone, code, { externalVerified });
   if (result.status !== 200) {
     return NextResponse.json(
       { code: result.code, message: result.message, details: [] },

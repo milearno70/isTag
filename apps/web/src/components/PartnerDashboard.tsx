@@ -2,8 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { components } from "@/lib/api/schema";
+import { auth } from "@/lib/firebase";
+import {
+  createFirestoreHallBlock,
+  deleteFirestoreHallBlock,
+  getFirestoreVenueMenu,
+  listAllFirestoreReservations,
+  listFirestoreHallBlocks,
+  saveFirestoreVenueMenu,
+} from "@/lib/firestoreRepo";
 import { formatMoney } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
+import { getMockVenueById, getMockVenueMenu, venues as CATALOG_VENUES } from "@/lib/mockData";
 import { useApp } from "./AppProvider";
 
 type Venue = components["schemas"]["Venue"];
@@ -75,6 +85,7 @@ export function PartnerDashboard() {
   const [ordersPage, setOrdersPage] = useState(1);
   const ordersPageSize = 8;
 
+  const { firebaseUser } = useApp();
   const isPartner = user?.role === "PARTNER";
 
   useEffect(() => {
@@ -84,27 +95,39 @@ export function PartnerDashboard() {
       .then((res) => (res.ok ? (res.json() as Promise<Venue[]>) : []))
       .then((list) => {
         if (cancelled) return;
-        setVenues(list);
+        const effectiveList =
+          list.length > 0
+            ? list
+            : firebaseUser ?? auth.currentUser
+              ? CATALOG_VENUES.map((v) => getMockVenueById(v.id)).filter((v): v is Venue => v !== null)
+              : [];
+        setVenues(effectiveList);
         setVenuesLoadedFor(user.id);
-        if (list.length > 0) {
-          setSelectedVenueId((prev) => (list.some((v) => v.id === prev) ? prev : list[0].id));
+        if (effectiveList.length > 0) {
+          setSelectedVenueId((prev) =>
+            effectiveList.some((v) => v.id === prev) ? prev : effectiveList[0].id,
+          );
           setSelectedHallId((prev) => {
-            const firstHall = list[0].halls[0]?.id ?? "";
-            const hasPrev = list.some((v) => v.halls.some((h) => h.id === prev));
+            const firstHall = effectiveList[0].halls[0]?.id ?? "";
+            const hasPrev = effectiveList.some((v) => v.halls.some((h) => h.id === prev));
             return hasPrev ? prev : firstHall;
           });
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setVenues([]);
+          const fallback =
+            firebaseUser ?? auth.currentUser
+              ? CATALOG_VENUES.map((v) => getMockVenueById(v.id)).filter((v): v is Venue => v !== null)
+              : [];
+          setVenues(fallback);
           setVenuesLoadedFor(user.id);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [authChecked, isPartner, user]);
+  }, [authChecked, firebaseUser, isPartner, user]);
 
   const activeVenue = useMemo(
     () => venues.find((v) => v.id === selectedVenueId) ?? venues[0] ?? null,
@@ -122,17 +145,38 @@ export function PartnerDashboard() {
     [calYear, calMonth],
   );
 
-  // Fetch calendar
+  // Fetch calendar (API + Firestore hallBlocks)
   useEffect(() => {
     if (!isPartner || !activeHallId) return;
     let cancelled = false;
-    fetch(
-      `/api/v1/partner/halls/${encodeURIComponent(activeHallId)}/calendar?from=${from}&to=${to}`,
-      { cache: "no-store" },
-    )
-      .then((res) => (res.ok ? (res.json() as Promise<Availability[]>) : []))
-      .then((data) => {
-        if (!cancelled) setAvailability(data);
+    Promise.all([
+      fetch(
+        `/api/v1/partner/halls/${encodeURIComponent(activeHallId)}/calendar?from=${from}&to=${to}`,
+        { cache: "no-store" },
+      )
+        .then((res) => (res.ok ? (res.json() as Promise<Availability[]>) : []))
+        .catch(() => [] as Availability[]),
+      listFirestoreHallBlocks(activeHallId).catch(() => []),
+    ])
+      .then(([data, fsBlocks]) => {
+        if (cancelled) return;
+        const baseRows: Availability[] =
+          data.length > 0
+            ? data
+            : Array.from({ length: daysInMonth }, (_, idx) => ({
+                date: `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(idx + 1).padStart(2, "0")}`,
+                status: "FREE" as const,
+              }));
+        const fsByDate = new Map(fsBlocks.map((b) => [b.date, b]));
+        const merged = baseRows.map((row) => {
+          const fsBlock = fsByDate.get(row.date);
+          if (!fsBlock) return row;
+          return {
+            date: row.date,
+            status: (fsBlock.kind === "BOOKING" ? "BOOKED" : "BLOCKED") as Availability["status"],
+          };
+        });
+        setAvailability(merged);
       })
       .catch(() => {
         if (!cancelled) setAvailability([]);
@@ -140,44 +184,66 @@ export function PartnerDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [isPartner, activeHallId, from, to, calTick]);
+  }, [isPartner, activeHallId, from, to, daysInMonth, calYear, calMonth, calTick]);
 
-  // Fetch menu
+  // Fetch menu (Firestore override -> Partner API -> Mock catalog fallback)
   useEffect(() => {
     if (!isPartner || !activeVenue) return;
     let cancelled = false;
-    fetch(`/api/v1/partner/venues/${encodeURIComponent(activeVenue.id)}/menu`, {
-      cache: "no-store",
-    })
-      .then((res) => (res.ok ? (res.json() as Promise<Menu>) : null))
-      .then((data) => {
-        if (!cancelled) setMenu(data);
+    Promise.all([
+      getFirestoreVenueMenu(activeVenue.id).catch(() => null),
+      fetch(`/api/v1/partner/venues/${encodeURIComponent(activeVenue.id)}/menu`, {
+        cache: "no-store",
+      })
+        .then((res) => (res.ok ? (res.json() as Promise<Menu>) : null))
+        .catch(() => null),
+    ])
+      .then(([fsMenu, apiMenu]) => {
+        if (!cancelled) {
+          setMenu(fsMenu ?? apiMenu ?? getMockVenueMenu(activeVenue.id));
+        }
       })
       .catch(() => {
-        if (!cancelled) setMenu(null);
+        if (!cancelled) setMenu(getMockVenueMenu(activeVenue.id));
       });
     return () => {
       cancelled = true;
     };
   }, [isPartner, activeVenue, menuTick]);
 
-  // Fetch orders
+  // Fetch orders (API + Firestore reservations)
   useEffect(() => {
     if (!isPartner) return;
     let cancelled = false;
-    fetch(`/api/v1/partner/orders?page=${ordersPage}&pageSize=${ordersPageSize}`, {
-      cache: "no-store",
-    })
-      .then((res) =>
-        res.ok
-          ? (res.json() as Promise<{ items: Reservation[]; total: number }>)
-          : { items: [], total: 0 },
-      )
-      .then((data) => {
-        if (!cancelled) {
-          setOrders(data.items ?? []);
-          setOrdersTotal(data.total ?? 0);
-        }
+    const fbUser = firebaseUser ?? auth.currentUser;
+    Promise.all([
+      fetch(`/api/v1/partner/orders?page=1&pageSize=50`, {
+        cache: "no-store",
+      })
+        .then((res) =>
+          res.ok
+            ? (res.json() as Promise<{ items: Reservation[]; total: number }>)
+            : { items: [], total: 0 },
+        )
+        .catch(() => ({ items: [] as Reservation[], total: 0 })),
+      fbUser ? listAllFirestoreReservations().catch(() => [] as Reservation[]) : Promise.resolve([] as Reservation[]),
+    ])
+      .then(([apiData, fsReservations]) => {
+        if (cancelled) return;
+        const venueIdSet = new Set(venues.map((v) => v.id));
+        const filteredFs =
+          venueIdSet.size > 0
+            ? fsReservations.filter((r) => venueIdSet.has(r.venueId))
+            : fsReservations;
+        const fsIds = new Set(filteredFs.map((r) => r.id));
+        const combined = [
+          ...filteredFs,
+          ...(apiData.items ?? []).filter((r) => !fsIds.has(r.id)),
+        ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+        const start = (ordersPage - 1) * ordersPageSize;
+        setOrders(combined.slice(start, start + ordersPageSize));
+        setOrdersTotal(combined.length);
       })
       .catch(() => {
         if (!cancelled) {
@@ -188,7 +254,7 @@ export function PartnerDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [isPartner, ordersPage, calTick]);
+  }, [firebaseUser, isPartner, ordersPage, calTick, venues]);
 
   const handleVenueChange = (venueId: string) => {
     setSelectedVenueId(venueId);
@@ -200,27 +266,45 @@ export function PartnerDashboard() {
 
   const handleBlockDate = useCallback(
     async (date: string) => {
-      if (!activeHallId) return;
+      if (!activeHallId || !activeVenue) return;
       setCalBusyDate(date);
       try {
+        const fbUser = firebaseUser ?? auth.currentUser;
         const res = await fetch(`/api/v1/partner/halls/${encodeURIComponent(activeHallId)}/blocks`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ date }),
-        });
-        const data = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
-        if (!res.ok || !data.id) {
+        }).catch(() => null);
+        const data = res ? ((await res.json().catch(() => ({}))) as { id?: string; message?: string }) : {};
+        let fsSaved = false;
+        if (fbUser) {
+          await createFirestoreHallBlock({
+            ownerId: fbUser.uid,
+            venueId: activeVenue.id,
+            hallId: activeHallId,
+            date,
+            kind: "PARTNER_BLOCK",
+          })
+            .then(() => {
+              fsSaved = true;
+            })
+            .catch(() => {});
+        }
+        if ((!res || !res.ok || !data.id) && !fsSaved) {
           notify(data.message ?? "Tarixi bloklamaq mümkün olmadı.");
           return;
         }
-        setBlockIdMap((prev) => ({ ...prev, [`${activeHallId}:${date}`]: data.id! }));
+        setBlockIdMap((prev) => ({
+          ...prev,
+          [`${activeHallId}:${date}`]: data.id ?? `${activeHallId}__${date}`,
+        }));
         setCalTick((t) => t + 1);
         notify(lang === "az" ? `${date} oflayn dolu kimi bloklandı` : `${date} blocked offline`);
       } finally {
         setCalBusyDate(null);
       }
     },
-    [activeHallId, lang, notify],
+    [activeHallId, activeVenue, firebaseUser, lang, notify],
   );
 
   const handleConfirmUnblock = useCallback(async () => {
@@ -231,11 +315,20 @@ export function PartnerDashboard() {
     setCalBusyDate(date);
     setUnblockConfirm(null);
     try {
+      const fbUser = firebaseUser ?? auth.currentUser;
       const res = await fetch(`/api/v1/partner/blocks/${encodeURIComponent(blockId)}`, {
         method: "DELETE",
-      });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { message?: string };
+      }).catch(() => null);
+      let fsDeleted = false;
+      if (fbUser) {
+        await deleteFirestoreHallBlock(hallId, date)
+          .then(() => {
+            fsDeleted = true;
+          })
+          .catch(() => {});
+      }
+      if ((!res || !res.ok) && !fsDeleted) {
+        const err = res ? ((await res.json().catch(() => ({}))) as { message?: string }) : {};
         notify(err.message ?? "Bloku ləğv etmək mümkün olmadı.");
         return;
       }
@@ -249,7 +342,7 @@ export function PartnerDashboard() {
     } finally {
       setCalBusyDate(null);
     }
-  }, [blockIdMap, lang, notify, unblockConfirm]);
+  }, [blockIdMap, firebaseUser, lang, notify, unblockConfirm]);
 
   const allVenueDishes = useMemo(() => {
     if (!menu) return [];
@@ -279,10 +372,32 @@ export function PartnerDashboard() {
 
   const handleSaveDish = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeVenue) return;
+    if (!activeVenue || !menu) return;
     const pricePerPerson = Math.max(0, Math.round(Number(dishPriceAzn) * 100));
     setMenuBusy(true);
     try {
+      const fbUser = firebaseUser ?? auth.currentUser;
+      const targetId = editingDishId ?? `dish_${crypto.randomUUID().slice(0, 8)}`;
+      const savedDish: Dish = {
+        id: targetId,
+        name: dishName.trim(),
+        category: dishCategory.trim(),
+        pricePerPerson,
+        available: dishAvailable,
+      };
+      const nextMenu: Menu = editingDishId
+        ? {
+            packages: menu.packages.map((p) => ({
+              ...p,
+              dishes: p.dishes.map((d) => (d.id === targetId ? savedDish : d)),
+            })),
+            extras: menu.extras.map((d) => (d.id === targetId ? savedDish : d)),
+          }
+        : {
+            packages: menu.packages,
+            extras: [...menu.extras, savedDish],
+          };
+
       const url = editingDishId
         ? `/api/v1/partner/dishes/${encodeURIComponent(editingDishId)}`
         : `/api/v1/partner/venues/${encodeURIComponent(activeVenue.id)}/dishes`;
@@ -290,17 +405,29 @@ export function PartnerDashboard() {
         method: editingDishId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: dishName.trim(),
-          category: dishCategory.trim(),
+          name: savedDish.name,
+          category: savedDish.category,
           pricePerPerson,
           available: dishAvailable,
         }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { message?: string };
-      if (!res.ok) {
+      }).catch(() => null);
+
+      let fsSaved = false;
+      if (fbUser) {
+        await saveFirestoreVenueMenu(activeVenue.id, fbUser.uid, nextMenu)
+          .then(() => {
+            fsSaved = true;
+          })
+          .catch(() => {});
+      }
+
+      if ((!res || !res.ok) && !fsSaved) {
+        const data = res ? ((await res.json().catch(() => ({}))) as { message?: string }) : {};
         notify(data.message ?? "Yemək yadda saxlanmadı.");
         return;
       }
+
+      setMenu(nextMenu);
       resetDishForm();
       setMenuTick((t) => t + 1);
       notify(editingDishId ? "Yemək yeniləndi" : "Yeni yemək əlavə edildi");
@@ -310,8 +437,19 @@ export function PartnerDashboard() {
   };
 
   const handleToggleDishAvailability = async (d: Dish) => {
+    if (!activeVenue || !menu) return;
     setMenuBusy(true);
     try {
+      const fbUser = firebaseUser ?? auth.currentUser;
+      const toggled: Dish = { ...d, available: !d.available };
+      const nextMenu: Menu = {
+        packages: menu.packages.map((p) => ({
+          ...p,
+          dishes: p.dishes.map((item) => (item.id === d.id ? toggled : item)),
+        })),
+        extras: menu.extras.map((item) => (item.id === d.id ? toggled : item)),
+      };
+
       const res = await fetch(`/api/v1/partner/dishes/${encodeURIComponent(d.id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -321,8 +459,19 @@ export function PartnerDashboard() {
           pricePerPerson: d.pricePerPerson,
           available: !d.available,
         }),
-      });
-      if (res.ok) {
+      }).catch(() => null);
+
+      let fsSaved = false;
+      if (fbUser) {
+        await saveFirestoreVenueMenu(activeVenue.id, fbUser.uid, nextMenu)
+          .then(() => {
+            fsSaved = true;
+          })
+          .catch(() => {});
+      }
+
+      if (res?.ok || fsSaved) {
+        setMenu(nextMenu);
         setMenuTick((t) => t + 1);
         notify(!d.available ? "Yemək aktivləşdirildi" : "Yemək müvəqqəti deaktiv edildi");
       }
@@ -349,10 +498,30 @@ export function PartnerDashboard() {
 
   const handleSavePkg = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeVenue) return;
+    if (!activeVenue || !menu) return;
     const pricePerPerson = Math.max(0, Math.round(Number(pkgPriceAzn) * 100));
     setMenuBusy(true);
     try {
+      const fbUser = firebaseUser ?? auth.currentUser;
+      const targetPkgId = editingPkgId ?? `pkg_${crypto.randomUUID().slice(0, 8)}`;
+      const selectedDishes = allVenueDishes.filter((d) => pkgDishIds.includes(d.id));
+      const savedPkg: MenuPackage = {
+        id: targetPkgId,
+        name: pkgName.trim(),
+        type: pkgType,
+        pricePerPerson,
+        dishes: selectedDishes,
+      };
+      const nextMenu: Menu = editingPkgId
+        ? {
+            ...menu,
+            packages: menu.packages.map((p) => (p.id === targetPkgId ? savedPkg : p)),
+          }
+        : {
+            ...menu,
+            packages: [...menu.packages, savedPkg],
+          };
+
       const url = editingPkgId
         ? `/api/v1/partner/packages/${encodeURIComponent(editingPkgId)}`
         : `/api/v1/partner/venues/${encodeURIComponent(activeVenue.id)}/packages`;
@@ -360,17 +529,29 @@ export function PartnerDashboard() {
         method: editingPkgId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: pkgName.trim(),
+          name: savedPkg.name,
           type: pkgType,
           pricePerPerson,
           dishIds: pkgDishIds,
         }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { message?: string };
-      if (!res.ok) {
+      }).catch(() => null);
+
+      let fsSaved = false;
+      if (fbUser) {
+        await saveFirestoreVenueMenu(activeVenue.id, fbUser.uid, nextMenu)
+          .then(() => {
+            fsSaved = true;
+          })
+          .catch(() => {});
+      }
+
+      if ((!res || !res.ok) && !fsSaved) {
+        const data = res ? ((await res.json().catch(() => ({}))) as { message?: string }) : {};
         notify(data.message ?? "Paket yadda saxlanmadı.");
         return;
       }
+
+      setMenu(nextMenu);
       resetPkgForm();
       setMenuTick((t) => t + 1);
       notify(editingPkgId ? "Menyu paketi yeniləndi" : "Yeni menyu paketi yaradıldı");

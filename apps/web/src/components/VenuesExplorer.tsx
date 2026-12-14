@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { VenueCard, VenueQuery } from "@/lib/api/server";
+import { listFirestoreHallBlocksByDate } from "@/lib/firestoreRepo";
+import { defaultFutureDate } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 import { VENUE_META, type DisplayCategory } from "@/lib/mockData";
 import { useApp } from "./AppProvider";
@@ -13,6 +16,8 @@ import { VenueCardView } from "./VenueCardView";
 interface VenuesExplorerProps {
   initialVenues: VenueCard[];
   initialFilters: VenueQuery;
+  initialDisplayCategory?: "ALL" | DisplayCategory;
+  initialMaxPriceAzn?: number;
 }
 
 const CATEGORY_SELECT: {
@@ -30,20 +35,73 @@ const CATEGORY_SELECT: {
   { value: "SEASIDE", labelEn: "Seaside venue", labelAz: "Dənizkənarı", labelRu: "У моря" },
 ];
 
-export function VenuesExplorer({ initialVenues, initialFilters }: VenuesExplorerProps) {
+export function VenuesExplorer({
+  initialVenues,
+  initialFilters,
+  initialDisplayCategory = "ALL",
+  initialMaxPriceAzn = 150,
+}: VenuesExplorerProps) {
+  const router = useRouter();
   const { lang } = useApp();
   const [showMap, setShowMap] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState<"ALL" | DisplayCategory>("ALL");
-  const [maxPriceAzn, setMaxPriceAzn] = useState<number>(150);
+  const [selectedCategory, setSelectedCategory] = useState<"ALL" | DisplayCategory>(
+    initialDisplayCategory,
+  );
+  const [maxPriceAzn, setMaxPriceAzn] = useState<number>(initialMaxPriceAzn);
+  const [blockedHallIds, setBlockedHallIds] = useState<string[]>([]);
+
+  const syncUrlParams = useCallback(
+    (nextCat: "ALL" | DisplayCategory, nextMaxPrice: number) => {
+      const params = new URLSearchParams();
+      if (initialFilters.district) params.set("district", initialFilters.district);
+      if (initialFilters.date) params.set("date", initialFilters.date);
+      if (initialFilters.guests) params.set("guests", String(initialFilters.guests));
+      if (initialFilters.category) params.set("category", initialFilters.category);
+      if (nextCat !== "ALL") params.set("type", nextCat);
+      if (nextMaxPrice < 150) params.set("maxPrice", String(nextMaxPrice));
+      const qs = params.toString();
+      router.replace(qs ? `/venues?${qs}` : "/venues", { scroll: false });
+    },
+    [initialFilters.category, initialFilters.date, initialFilters.district, initialFilters.guests, router],
+  );
+
+  useEffect(() => {
+    const filterDate = initialFilters.date;
+    if (!filterDate) {
+      return;
+    }
+    let cancelled = false;
+    listFirestoreHallBlocksByDate(filterDate)
+      .then((blocks) => {
+        if (!cancelled) {
+          setBlockedHallIds(blocks.map((b) => b.hallId));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setBlockedHallIds([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialFilters.date]);
+
+  const blockedSet = useMemo(
+    () => (initialFilters.date ? new Set(blockedHallIds) : new Set<string>()),
+    [initialFilters.date, blockedHallIds],
+  );
 
   const filteredVenues = useMemo(() => {
     return initialVenues.filter((v) => {
       const meta = VENUE_META[v.id];
       const matchesCat = selectedCategory === "ALL" || meta?.displayCategory === selectedCategory;
       const matchesPrice = Math.round(v.minPerPerson / 100) <= maxPriceAzn;
-      return matchesCat && matchesPrice;
+      const allHallsBlocked =
+        Boolean(initialFilters.date) &&
+        Boolean(meta?.halls?.length) &&
+        meta.halls.every((h) => blockedSet.has(h.id));
+      return matchesCat && matchesPrice && !allHallsBlocked;
     });
-  }, [initialVenues, selectedCategory, maxPriceAzn]);
+  }, [initialVenues, selectedCategory, maxPriceAzn, initialFilters.date, blockedSet]);
 
   const resetAll = () => {
     setSelectedCategory("ALL");
@@ -66,8 +124,9 @@ export function VenuesExplorer({ initialVenues, initialFilters }: VenuesExplorer
       {/* Top Search Bar */}
       <div className="mt-4">
         <SearchBar
+          key={`${initialFilters.district ?? ""}:${initialFilters.date ?? ""}:${initialFilters.guests ?? ""}`}
           defaultLocation={initialFilters.district ?? "Baku, Azerbaijan"}
-          defaultDate={initialFilters.date ?? "2026-09-19"}
+          defaultDate={initialFilters.date ?? defaultFutureDate(7)}
           defaultGuests={initialFilters.guests ?? 150}
         />
       </div>
@@ -128,7 +187,11 @@ export function VenuesExplorer({ initialVenues, initialFilters }: VenuesExplorer
         <select
           aria-label="Category filter"
           value={selectedCategory}
-          onChange={(e) => setSelectedCategory(e.target.value as "ALL" | DisplayCategory)}
+          onChange={(e) => {
+            const nextCat = e.target.value as "ALL" | DisplayCategory;
+            setSelectedCategory(nextCat);
+            syncUrlParams(nextCat, maxPriceAzn);
+          }}
           className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
         >
           {CATEGORY_SELECT.map((opt) => (
@@ -152,13 +215,21 @@ export function VenuesExplorer({ initialVenues, initialFilters }: VenuesExplorer
             max={150}
             step={5}
             value={maxPriceAzn}
-            onChange={(e) => setMaxPriceAzn(Number(e.target.value))}
+            onChange={(e) => {
+              const nextPrice = Number(e.target.value);
+              setMaxPriceAzn(nextPrice);
+              syncUrlParams(selectedCategory, nextPrice);
+            }}
             aria-label="Max price per person"
             className="w-24 accent-[#153375]"
           />
         </div>
 
-        {(selectedCategory !== "ALL" || maxPriceAzn < 150 || initialFilters.district || initialFilters.guests) && (
+        {(selectedCategory !== "ALL" ||
+          maxPriceAzn < 150 ||
+          initialFilters.district ||
+          initialFilters.date ||
+          initialFilters.guests) && (
           <Link
             href="/venues"
             onClick={resetAll}

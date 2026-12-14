@@ -1,12 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { HoldCountdown } from "@/components/HoldCountdown";
 import type { components } from "@/lib/api/schema";
+import { auth } from "@/lib/firebase";
+import {
+  listFirestoreReservations,
+  updateFirestoreReservationStatus,
+} from "@/lib/firestoreRepo";
 import { formatMoney } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
+import { downloadClientReceiptPdf } from "@/lib/receiptClient";
 import { getRemainingSeconds } from "@/lib/reservation";
 
 type Reservation = components["schemas"]["Reservation"];
@@ -20,12 +27,15 @@ const STATUS_STYLES: Record<Reservation["status"], string> = {
 };
 
 export default function ReservationsCabinetPage() {
-  const { lang, user, authChecked, openOtpModal, notify } = useApp();
+  const router = useRouter();
+  const { lang, user, firebaseUser, authChecked, openOtpModal, notify } = useApp();
   const [scope, setScope] = useState<"active" | "past">("active");
   const [items, setItems] = useState<Reservation[]>([]);
+  const [firestoreIds, setFirestoreIds] = useState<Set<string>>(() => new Set());
   const [loadedKey, setLoadedKey] = useState<string>("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const expiredSyncedRef = useRef<Set<string>>(new Set());
 
   const currentKey = user ? `${user.id}:${scope}:${refreshTick}` : "";
   const loading = Boolean(authChecked && user && loadedKey !== currentKey);
@@ -38,13 +48,43 @@ export default function ReservationsCabinetPage() {
     if (!authChecked || !user) return;
     let cancelled = false;
     const key = `${user.id}:${scope}:${refreshTick}`;
-    fetch(`/api/v1/reservations?scope=${scope}`, { cache: "no-store" })
-      .then((res) => (res.ok ? (res.json() as Promise<{ items: Reservation[] }>) : { items: [] }))
-      .then((data) => {
-        if (!cancelled) {
-          setItems(data.items ?? []);
-          setLoadedKey(key);
-        }
+    const fbUser = firebaseUser ?? auth.currentUser;
+
+    Promise.all([
+      fetch(`/api/v1/reservations?scope=${scope}`, { cache: "no-store" })
+        .then((res) => (res.ok ? (res.json() as Promise<{ items: Reservation[] }>) : { items: [] }))
+        .catch(() => ({ items: [] as Reservation[] })),
+      fbUser ? listFirestoreReservations(fbUser.uid).catch(() => [] as Reservation[]) : Promise.resolve([] as Reservation[]),
+    ])
+      .then(([apiData, fsItems]) => {
+        if (cancelled) return;
+        const normalizedFs = fsItems.map((r) => {
+          if (r.status === "HELD" && getRemainingSeconds(r.expiresAt) <= 0) {
+            if (!expiredSyncedRef.current.has(r.id)) {
+              expiredSyncedRef.current.add(r.id);
+              void updateFirestoreReservationStatus(r.id, "EXPIRED", {
+                hallId: r.hallId,
+                date: r.date,
+              }).catch(() => {});
+            }
+            return { ...r, status: "EXPIRED" as const };
+          }
+          return r;
+        });
+        const scopedFs = normalizedFs.filter((r) =>
+          scope === "active"
+            ? r.status === "HELD" || r.status === "CONFIRMED"
+            : r.status === "COMPLETED" || r.status === "CANCELLED" || r.status === "EXPIRED",
+        );
+        const fsSet = new Set(fsItems.map((r) => r.id));
+        const merged = [
+          ...scopedFs,
+          ...(apiData.items ?? []).filter((r) => !fsSet.has(r.id)),
+        ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+        setFirestoreIds(fsSet);
+        setItems(merged);
+        setLoadedKey(key);
       })
       .catch(() => {
         if (!cancelled) {
@@ -55,12 +95,25 @@ export default function ReservationsCabinetPage() {
     return () => {
       cancelled = true;
     };
-  }, [authChecked, user, scope, refreshTick]);
+  }, [authChecked, firebaseUser, user, scope, refreshTick]);
 
-  const handlePayDeposit = async (reservationId: string) => {
-    setBusyId(reservationId);
+  const handlePayDeposit = async (reservation: Reservation) => {
+    if (firestoreIds.has(reservation.id)) {
+      if (getRemainingSeconds(reservation.expiresAt) <= 0) {
+        await updateFirestoreReservationStatus(reservation.id, "EXPIRED", {
+          hallId: reservation.hallId,
+          date: reservation.date,
+        }).catch(() => {});
+        await loadList();
+        return;
+      }
+      router.push(`/payment/${encodeURIComponent(reservation.id)}`);
+      return;
+    }
+
+    setBusyId(reservation.id);
     try {
-      const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservationId)}/deposit`, {
+      const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservation.id)}/deposit`, {
         method: "POST",
       });
       const data = (await res.json().catch(() => ({}))) as { paymentUrl?: string; message?: string };
@@ -75,10 +128,20 @@ export default function ReservationsCabinetPage() {
     }
   };
 
-  const handleCancel = async (reservationId: string) => {
-    setBusyId(reservationId);
+  const handleCancel = async (reservation: Reservation) => {
+    setBusyId(reservation.id);
     try {
-      const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservationId)}/cancel`, {
+      if (firestoreIds.has(reservation.id)) {
+        await updateFirestoreReservationStatus(reservation.id, "CANCELLED", {
+          hallId: reservation.hallId,
+          date: reservation.date,
+        });
+        notify(pickLang(lang, { az: "Rezervasiya ləğv edildi", en: "Reservation cancelled", ru: "Бронирование отменено" }));
+        await loadList();
+        return;
+      }
+
+      const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservation.id)}/cancel`, {
         method: "POST",
       });
       if (!res.ok) {
@@ -88,6 +151,8 @@ export default function ReservationsCabinetPage() {
       }
       notify(pickLang(lang, { az: "Rezervasiya ləğv edildi", en: "Reservation cancelled", ru: "Бронирование отменено" }));
       await loadList();
+    } catch {
+      notify(pickLang(lang, { az: "Ləğv etmək mümkün olmadı.", en: "Failed to cancel.", ru: "Не удалось отменить." }));
     } finally {
       setBusyId(null);
     }
@@ -244,7 +309,7 @@ export default function ReservationsCabinetPage() {
                     <button
                       type="button"
                       disabled={expired || busyId === r.id}
-                      onClick={() => handlePayDeposit(r.id)}
+                      onClick={() => void handlePayDeposit(r)}
                       className="rounded-xl bg-[#153375] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0E265A] disabled:bg-slate-300 disabled:text-slate-500"
                     >
                       {expired
@@ -253,20 +318,29 @@ export default function ReservationsCabinetPage() {
                     </button>
                   )}
 
-                  {(r.status === "CONFIRMED" || r.status === "COMPLETED") && (
-                    <a
-                      href={`/api/v1/reservations/${encodeURIComponent(r.id)}/receipt`}
-                      className="rounded-xl border border-[#153375] px-4 py-2 text-xs font-semibold text-[#153375] hover:bg-[#153375] hover:text-white dark:border-[#F2B84B] dark:text-[#F2B84B]"
-                    >
-                      {pickLang(lang, { az: "PDF Qəbz", en: "PDF Receipt", ru: "PDF Квитанция" })}
-                    </a>
-                  )}
+                  {(r.status === "CONFIRMED" || r.status === "COMPLETED") &&
+                    (firestoreIds.has(r.id) ? (
+                      <button
+                        type="button"
+                        onClick={() => downloadClientReceiptPdf(r, user.phone || user.name || "Host")}
+                        className="rounded-xl border border-[#153375] px-4 py-2 text-xs font-semibold text-[#153375] hover:bg-[#153375] hover:text-white dark:border-[#F2B84B] dark:text-[#F2B84B]"
+                      >
+                        {pickLang(lang, { az: "PDF Qəbz", en: "PDF Receipt", ru: "PDF Квитанция" })}
+                      </button>
+                    ) : (
+                      <a
+                        href={`/api/v1/reservations/${encodeURIComponent(r.id)}/receipt`}
+                        className="rounded-xl border border-[#153375] px-4 py-2 text-xs font-semibold text-[#153375] hover:bg-[#153375] hover:text-white dark:border-[#F2B84B] dark:text-[#F2B84B]"
+                      >
+                        {pickLang(lang, { az: "PDF Qəbz", en: "PDF Receipt", ru: "PDF Квитанция" })}
+                      </a>
+                    ))}
 
                   {(r.status === "HELD" || r.status === "CONFIRMED") && (
                     <button
                       type="button"
                       disabled={busyId === r.id}
-                      onClick={() => handleCancel(r.id)}
+                      onClick={() => void handleCancel(r)}
                       className="rounded-xl border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/30"
                     >
                       {pickLang(lang, { az: "Ləğv et", en: "Cancel", ru: "Отменить" })}

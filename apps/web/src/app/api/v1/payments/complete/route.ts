@@ -1,7 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { applyPaymentWebhook, getUserBySession, getUserReservation, WEBHOOK_SECRET } from "@/lib/mockStore";
+import { applyPaymentWebhook, getUserBySession, getUserReservation, getWebhookSecret } from "@/lib/mockStore";
+import { getPaymentGatewayStatus } from "@/lib/paymentGateway";
 
 export async function POST(request: NextRequest) {
+  if (getPaymentGatewayStatus().mode === "live") {
+    return NextResponse.json(
+      {
+        code: "LIVE_GATEWAY_REQUIRED",
+        message: "Real ödəniş şlüzü aktivdir; ödəniş bank səhifəsi üzərindən tamamlanmalıdır.",
+        details: [],
+      },
+      { status: 409 },
+    );
+  }
+
   const user = getUserBySession(request.cookies.get("session")?.value);
   if (!user) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
@@ -23,7 +35,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const res = applyPaymentWebhook(WEBHOOK_SECRET, reservationId, outcome);
+  const res = applyPaymentWebhook(getWebhookSecret(), reservationId, outcome);
   if (res.status !== 204) {
     return NextResponse.json({ code: "ERROR", message: res.message, details: [] }, { status: res.status });
   }

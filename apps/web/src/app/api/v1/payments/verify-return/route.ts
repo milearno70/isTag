@@ -1,0 +1,62 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getFirestoreReservationAsCaller, verifyFirebaseBearerToken } from "@/lib/firebaseServerAuth";
+import { applyPaymentWebhook, getUserBySession, getUserReservation, getWebhookSecret } from "@/lib/mockStore";
+import { verifyHostedPaymentStatus } from "@/lib/paymentGateway";
+
+export async function POST(request: NextRequest) {
+  const body = (await request.json().catch(() => null)) as {
+    reservationId?: string;
+    gateway?: "epoint" | "stripe";
+    sessionId?: string;
+  } | null;
+
+  const reservationId = typeof body?.reservationId === "string" ? body.reservationId.trim() : "";
+  const gateway = body?.gateway === "epoint" || body?.gateway === "stripe" ? body.gateway : null;
+  const sessionId = typeof body?.sessionId === "string" ? body.sessionId.trim() : undefined;
+
+  if (!reservationId || !gateway) {
+    return NextResponse.json(
+      { code: "BAD_REQUEST", message: "reservationId və gateway tələb olunur.", details: [] },
+      { status: 400 },
+    );
+  }
+
+  let isFirestoreOwned = false;
+  const fbCaller = await verifyFirebaseBearerToken(request.headers.get("authorization"));
+  if (fbCaller) {
+    const fsRes = await getFirestoreReservationAsCaller(fbCaller.idToken, reservationId);
+    if (fsRes && fsRes.ownerId === fbCaller.uid) {
+      isFirestoreOwned = true;
+    }
+  }
+
+  if (!isFirestoreOwned) {
+    const user = getUserBySession(request.cookies.get("session")?.value);
+    if (!user) {
+      return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
+    }
+    const owned = getUserReservation(user.id, reservationId);
+    if (owned.status !== 200) {
+      return NextResponse.json(
+        { code: owned.status === 403 ? "FORBIDDEN" : "NOT_FOUND", message: owned.message, details: [] },
+        { status: owned.status },
+      );
+    }
+  }
+
+  const check = await verifyHostedPaymentStatus({
+    gateway,
+    reservationId,
+    sessionId,
+  });
+
+  if (!check.verified) {
+    return NextResponse.json({ verified: false, outcome: "FAILED" }, { status: 200 });
+  }
+
+  if (!isFirestoreOwned) {
+    applyPaymentWebhook(getWebhookSecret(), reservationId, "PAID");
+  }
+
+  return NextResponse.json({ verified: true, outcome: "PAID", isFirestore: isFirestoreOwned }, { status: 200 });
+}

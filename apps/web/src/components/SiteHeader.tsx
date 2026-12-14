@@ -15,15 +15,25 @@ export function SiteHeader() {
   const langMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!langMenuOpen) return;
+    if (!langMenuOpen && !mobileOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+      if (langMenuOpen && langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
         setLangMenuOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setLangMenuOpen(false);
+        setMobileOpen(false);
+      }
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [langMenuOpen]);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [langMenuOpen, mobileOpen]);
 
   const isHome = pathname === "/";
   const isVenues = pathname.startsWith("/venues");
@@ -111,7 +121,7 @@ export function SiteHeader() {
               {compareIds.length}
             </span>
           </Link>
-          {user?.role === "CUSTOMER" && (
+          {user && (
             <Link
               href="/reservations"
               className={`py-1.5 transition-colors ${
@@ -271,7 +281,7 @@ export function SiteHeader() {
               <span>{t.compare}</span>
               <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold dark:bg-slate-800">{compareIds.length}</span>
             </Link>
-            {user?.role === "CUSTOMER" && (
+            {user && (
               <Link href="/reservations" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-900">
                 {t.reservations}
               </Link>

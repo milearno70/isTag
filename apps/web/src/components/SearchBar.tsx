@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { todayInBaku } from "@/lib/format";
+import { defaultFutureDate, todayInBaku } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 import { useApp } from "./AppProvider";
 
@@ -25,14 +25,15 @@ const DISTRICTS = [
 
 export function SearchBar({
   defaultLocation = "Baku, Azerbaijan",
-  defaultDate = "2026-09-19",
+  defaultDate,
   defaultGuests = 150,
   className = "",
 }: SearchBarProps) {
   const router = useRouter();
   const { lang } = useApp();
+  const fallbackDate = defaultFutureDate(7);
   const [location, setLocation] = useState(defaultLocation || "Baku, Azerbaijan");
-  const [date, setDate] = useState(defaultDate || "2026-09-19");
+  const [date, setDate] = useState(defaultDate || fallbackDate);
   const [guests, setGuests] = useState<string>(defaultGuests ? String(defaultGuests) : "150");
 
   const handleSubmit = (e: React.FormEvent) => {

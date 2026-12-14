@@ -11,5 +11,9 @@
     "lint": "npm run lint --workspace=apps/web",
     "typecheck": "npm run typecheck --workspace=apps/web",
     "test": "npm run test --workspace=apps/web"
+  },
+  "dependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "firebase": "^13.5.0"
   }
 }

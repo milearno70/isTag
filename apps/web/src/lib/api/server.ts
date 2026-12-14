@@ -1,5 +1,5 @@
-import { getMockVenueById, getMockVenues } from "../mockData";
-import { getVenueMenuFromStore } from "../mockStore";
+import { getMockVenueById } from "../mockData";
+import { getVenueMenuFromStore, queryCatalogVenues } from "../mockStore";
 import type { components, operations } from "./schema";
 
 export type VenueCard = components["schemas"]["VenueCard"];
@@ -30,7 +30,7 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export async function listVenues(query: VenueQuery = {}): Promise<VenuePage> {
-  if (!BASE) return getMockVenues(query);
+  if (!BASE) return queryCatalogVenues(query);
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined) params.set(key, String(value));
@@ -39,7 +39,7 @@ export async function listVenues(query: VenueQuery = {}): Promise<VenuePage> {
     return await get<VenuePage>(`/venues?${params}`);
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    return getMockVenues(query);
+    return queryCatalogVenues(query);
   }
 }
 

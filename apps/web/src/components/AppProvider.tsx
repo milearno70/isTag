@@ -1,7 +1,19 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User as FirebaseUser,
+} from "firebase/auth";
 import type { components } from "@/lib/api/schema";
+import { auth, googleProvider } from "@/lib/firebase";
+import {
+  loadUserPreferences,
+  saveUserPreferences,
+  syncFirebaseUserProfile,
+} from "@/lib/firestoreRepo";
 import { pickLang, type Lang } from "@/lib/i18n";
 import { DEFAULT_COMPARE_IDS } from "@/lib/mockData";
 
@@ -32,9 +44,12 @@ interface AppContextValue {
   guestEstimateCount: number;
   setGuestEstimateCount: (n: number) => void;
   user: User | null;
+  firebaseUser: FirebaseUser | null;
   authChecked: boolean;
+  authBusy: boolean;
   setUser: (u: User | null) => void;
   refreshUser: () => Promise<User | null>;
+  signInWithGoogle: () => Promise<User | null>;
   logout: () => Promise<void>;
   profileMeta: ProfileMeta;
   saveProfileMeta: (next: ProfileMeta) => void;
@@ -177,7 +192,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [guestEstimateCount, setGuestEstimateCount] = useState<number>(150);
   const [user, setUser] = useState<User | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [partnerOpen, setPartnerOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -199,7 +216,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }, 2800);
   }, []);
 
+  const saveProfileMeta = useCallback((next: ProfileMeta) => {
+    try {
+      localStorage.setItem(PROFILE_META_KEY, JSON.stringify(next));
+      emitStoreChange();
+    } catch {}
+  }, []);
+
   const refreshUser = useCallback(async (): Promise<User | null> => {
+    const currentFb = auth.currentUser;
+    if (currentFb) {
+      try {
+        const synced = await syncFirebaseUserProfile(currentFb);
+        setFirebaseUser(currentFb);
+        setUser(synced);
+        setAuthChecked(true);
+        return synced;
+      } catch {
+        // Fall through to OTP check
+      }
+    }
     try {
       const res = await fetch("/api/v1/auth/me", { cache: "no-store" });
       if (!res.ok) {
@@ -220,27 +256,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/auth/me", { cache: "no-store" })
-      .then((res) => (res.ok ? (res.json() as Promise<User>) : null))
-      .then((data) => {
+
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (cancelled) return;
+      setFirebaseUser(fbUser);
+      if (fbUser) {
+        try {
+          const synced = await syncFirebaseUserProfile(fbUser);
+          if (cancelled) return;
+          setUser(synced);
+          saveProfileMeta({
+            name: synced.name ?? fbUser.displayName ?? "Host",
+            email: fbUser.email ?? getProfileMetaSnapshot().email,
+          });
+          const prefs = await loadUserPreferences(fbUser.uid).catch(() => null);
+          if (!cancelled && prefs) {
+            try {
+              localStorage.setItem(FAVORITE_KEY, JSON.stringify(prefs.favoriteIds));
+              localStorage.setItem(COMPARE_KEY, JSON.stringify(prefs.compareIds));
+              emitStoreChange();
+            } catch {}
+          }
+          if (!cancelled) setAuthChecked(true);
+          return;
+        } catch {
+          // Fall back to OTP session check if Firestore sync fails temporarily
+        }
+      }
+
+      try {
+        const res = await fetch("/api/v1/auth/me", { cache: "no-store" });
+        const data = res.ok ? ((await res.json()) as User) : null;
         if (!cancelled) {
           setUser(data);
           setAuthChecked(true);
         }
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) {
           setUser(null);
           setAuthChecked(true);
         }
-      });
+      }
+    });
+
     return () => {
       cancelled = true;
+      unsub();
     };
-  }, []);
+  }, [saveProfileMeta]);
 
   const logout = useCallback(async () => {
     await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => null);
+    if (auth.currentUser) {
+      await signOut(auth).catch(() => null);
+    }
+    setFirebaseUser(null);
     setUser(null);
     setProfileOpen(false);
     notify(pickLang(lang, { az: "Hesabdan çıxış edildi", en: "Signed out", ru: "Вы вышли из аккаунта" }));
@@ -259,6 +329,50 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     cb?.(u);
   }, []);
 
+  const signInWithGoogle = useCallback(async (): Promise<User | null> => {
+    setAuthBusy(true);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      setFirebaseUser(cred.user);
+      const synced = await syncFirebaseUserProfile(cred.user);
+      saveProfileMeta({
+        name: synced.name ?? cred.user.displayName ?? "Host",
+        email: cred.user.email ?? getProfileMetaSnapshot().email,
+      });
+      const prefs = await loadUserPreferences(cred.user.uid).catch(() => null);
+      if (prefs) {
+        try {
+          localStorage.setItem(FAVORITE_KEY, JSON.stringify(prefs.favoriteIds));
+          localStorage.setItem(COMPARE_KEY, JSON.stringify(prefs.compareIds));
+          emitStoreChange();
+        } catch {}
+      }
+      notify(
+        pickLang(lang, {
+          az: "Google hesabı ilə daxil oldunuz!",
+          en: "Signed in with Google!",
+          ru: "Вход через Google выполнен!",
+        }),
+      );
+      completeOtpSuccess(synced);
+      return synced;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (!msg.includes("popup-closed-by-user") && !msg.includes("cancelled-popup-request")) {
+        notify(
+          pickLang(lang, {
+            az: "Google ilə giriş alınmadı.",
+            en: "Google sign-in failed.",
+            ru: "Не удалось войти через Google.",
+          }),
+        );
+      }
+      return null;
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [completeOtpSuccess, lang, notify, saveProfileMeta]);
+
   const setLang = useCallback((l: Lang) => {
     try {
       localStorage.setItem(LANG_KEY, l);
@@ -276,13 +390,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleDark = useCallback(() => {
     setDarkMode(!getDarkSnapshot());
   }, [setDarkMode]);
-
-  const saveProfileMeta = useCallback((next: ProfileMeta) => {
-    try {
-      localStorage.setItem(PROFILE_META_KEY, JSON.stringify(next));
-      emitStoreChange();
-    } catch {}
-  }, []);
 
   const toggleCompare = useCallback(
     (id: string) => {
@@ -320,8 +427,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem(COMPARE_KEY, JSON.stringify(next));
         emitStoreChange();
       } catch {}
+      if (firebaseUser) {
+        void saveUserPreferences(firebaseUser.uid, getFavSnapshot(), next).catch(() => {});
+      }
     },
-    [lang, notify],
+    [firebaseUser, lang, notify],
   );
 
   const removeCompare = useCallback(
@@ -331,6 +441,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem(COMPARE_KEY, JSON.stringify(next));
         emitStoreChange();
       } catch {}
+      if (firebaseUser) {
+        void saveUserPreferences(firebaseUser.uid, getFavSnapshot(), next).catch(() => {});
+      }
       notify(
         pickLang(lang, {
           az: "Müqayisədən çıxarıldı",
@@ -339,7 +452,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }),
       );
     },
-    [lang, notify],
+    [firebaseUser, lang, notify],
   );
 
   const toggleFavorite = useCallback(
@@ -351,6 +464,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem(FAVORITE_KEY, JSON.stringify(next));
         emitStoreChange();
       } catch {}
+      if (firebaseUser) {
+        void saveUserPreferences(firebaseUser.uid, next, getCompareSnapshot()).catch(() => {});
+      }
       notify(
         exists
           ? pickLang(lang, {
@@ -365,7 +481,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }),
       );
     },
-    [lang, notify],
+    [firebaseUser, lang, notify],
   );
 
   return (
@@ -384,9 +500,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         guestEstimateCount,
         setGuestEstimateCount,
         user,
+        firebaseUser,
         authChecked,
+        authBusy,
         setUser,
         refreshUser,
+        signInWithGoogle,
         logout,
         profileMeta,
         saveProfileMeta,

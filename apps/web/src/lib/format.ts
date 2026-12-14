@@ -13,3 +13,9 @@ export const formatWholeAzn = (qepik: number) => `${Math.round(qepik / 100).toLo
 /** Bakı vaxtı ilə bugünkü tarix: YYYY-MM-DD. */
 export const todayInBaku = (now = new Date()) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku" }).format(now);
+
+/** Bakı vaxtı ilə növbəti günlər üçün standart tarix (YYYY-MM-DD). */
+export const defaultFutureDate = (daysAhead = 7, now = new Date()) => {
+  const future = new Date(now.getTime() + daysAhead * 86_400_000);
+  return todayInBaku(future);
+};

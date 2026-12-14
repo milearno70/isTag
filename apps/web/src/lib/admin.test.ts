@@ -60,4 +60,18 @@ describe("Super Admin operations in mockStore", () => {
 
     expect(listAdminRefunds().some((r) => r.paymentId === paid.id)).toBe(true);
   });
+
+  it("yeni partnyor müraciətini Super Admin PENDING siyahısına əlavə edir", async () => {
+    const { submitPartnerApplication } = await import("./mockStore");
+    const created = submitPartnerApplication({
+      venueName: "Abşeron Sarayı",
+      category: "WEDDING_HALL",
+      contactPhone: "+994505554433",
+    });
+    expect(created.status).toBe(201);
+    if (created.status === 201) {
+      expect(created.venue.status).toBe("PENDING");
+      expect(listAdminVenues("PENDING").some((v) => v.id === created.venue.id)).toBe(true);
+    }
+  });
 });

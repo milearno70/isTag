@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requestOtpCode } from "@/lib/mockStore";
+import { checkOtpRequestAllowed, requestOtpCode } from "@/lib/mockStore";
+import { dispatchOtpViaSmsGateway } from "@/lib/smsGateway";
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -14,7 +15,27 @@ export async function POST(request: NextRequest) {
       ? body.phone.trim()
       : "";
 
-  const result = requestOtpCode(phone);
+  const allowed = checkOtpRequestAllowed(phone);
+  if (!allowed.ok) {
+    return NextResponse.json(
+      { code: allowed.code, message: allowed.message, details: [] },
+      { status: allowed.status },
+    );
+  }
+
+  const dispatch = await dispatchOtpViaSmsGateway(phone);
+  if (!dispatch.ok) {
+    return NextResponse.json(
+      { code: "SMS_DELIVERY_FAILED", message: dispatch.message, details: [] },
+      { status: 502 },
+    );
+  }
+
+  const result = requestOtpCode(phone, {
+    customCodeHash: dispatch.codeHash,
+    externalVerify: dispatch.externalVerify,
+  });
+
   if (result.status !== 202) {
     return NextResponse.json(
       { code: result.code, message: result.message, details: [] },
@@ -22,5 +43,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  return NextResponse.json({ resendAfterSeconds: result.resendAfterSeconds }, { status: 202 });
+  return NextResponse.json(
+    {
+      resendAfterSeconds: result.resendAfterSeconds,
+      mode: dispatch.mode,
+      provider: dispatch.provider,
+      smsSent: dispatch.mode === "live",
+    },
+    { status: 202 },
+  );
 }

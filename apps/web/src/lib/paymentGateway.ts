@@ -1,0 +1,293 @@
+import crypto from "node:crypto";
+import type { NextRequest } from "next/server";
+
+export type PaymentProviderType = "epoint" | "stripe" | "sandbox";
+
+export interface PaymentGatewayConfig {
+  mode: "live" | "sandbox";
+  provider: PaymentProviderType;
+}
+
+function timingSafeHexOrStrEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+export function getPaymentGatewayStatus(): PaymentGatewayConfig {
+  const explicit = process.env.PAYMENT_PROVIDER?.trim().toLowerCase();
+  const hasEpoint = Boolean(process.env.EPOINT_PUBLIC_KEY?.trim() && process.env.EPOINT_PRIVATE_KEY?.trim());
+  const hasStripe = Boolean(process.env.STRIPE_SECRET_KEY?.trim());
+
+  if (explicit === "sandbox") {
+    return { mode: "sandbox", provider: "sandbox" };
+  }
+  if ((explicit === "epoint" || !explicit) && hasEpoint) {
+    return { mode: "live", provider: "epoint" };
+  }
+  if ((explicit === "stripe" || !explicit) && hasStripe) {
+    return { mode: "live", provider: "stripe" };
+  }
+  return { mode: "sandbox", provider: "sandbox" };
+}
+
+export function resolveSafeAppOrigin(request: NextRequest): string {
+  const configured = process.env.APP_URL?.trim();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall back to request headers
+    }
+  }
+  const rawHost = request.headers.get("x-forwarded-host") || request.headers.get("host") || "localhost:3000";
+  const host = /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : "localhost:3000";
+  const rawProto = request.headers.get("x-forwarded-proto");
+  const proto = rawProto === "https" || request.url.startsWith("https://") ? "https" : "http";
+  return `${proto}://${host}`;
+}
+
+function isAllowedGatewayRedirect(rawUrl: string, provider: "epoint" | "stripe"): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (provider === "epoint") {
+      return host === "epoint.az" || host.endsWith(".epoint.az");
+    }
+    return host === "checkout.stripe.com" || host.endsWith(".stripe.com");
+  } catch {
+    return false;
+  }
+}
+
+export function signEpointPayload(dataB64: string, privateKey: string): string {
+  return Buffer.from(
+    crypto.createHash("sha1").update(`${privateKey}${dataB64}${privateKey}`).digest(),
+  ).toString("base64");
+}
+
+export function verifyEpointWebhook(
+  dataB64: string,
+  signatureB64: string,
+  privateKey: string,
+): { ok: true; reservationId: string; outcome: "PAID" | "FAILED" } | { ok: false } {
+  if (!dataB64 || !signatureB64 || !privateKey) return { ok: false };
+  const expectedSig = signEpointPayload(dataB64, privateKey);
+  if (!timingSafeHexOrStrEqual(signatureB64, expectedSig)) {
+    return { ok: false };
+  }
+  try {
+    const decoded = JSON.parse(Buffer.from(dataB64, "base64").toString("utf8")) as {
+      order_id?: string;
+      status?: string;
+    };
+    if (!decoded.order_id || typeof decoded.order_id !== "string") {
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      reservationId: decoded.order_id,
+      outcome: decoded.status === "success" ? "PAID" : "FAILED",
+    };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export function verifyStripeWebhookSignature(
+  rawBody: string,
+  sigHeader: string,
+  webhookSecret: string,
+  nowEpochSeconds = Math.floor(Date.now() / 1000),
+): boolean {
+  if (!rawBody || !sigHeader || !webhookSecret) return false;
+
+  const parts = sigHeader.split(",").map((part) => part.trim());
+  let timestamp = "";
+  const signatures: string[] = [];
+
+  for (const part of parts) {
+    const [k, v] = part.split("=", 2);
+    if (k === "t" && v) timestamp = v;
+    if (k === "v1" && v) signatures.push(v);
+  }
+
+  const parsedTs = Number.parseInt(timestamp, 10);
+  if (!Number.isFinite(parsedTs) || Math.abs(nowEpochSeconds - parsedTs) > 300 || signatures.length === 0) {
+    return false;
+  }
+
+  const expected = crypto
+    .createHmac("sha256", webhookSecret)
+    .update(`${timestamp}.${rawBody}`, "utf8")
+    .digest("hex");
+
+  return signatures.some((sig) => timingSafeHexOrStrEqual(sig, expected));
+}
+
+export function verifyGenericHmacWebhookSignature(
+  rawBody: string,
+  sigHeader: string,
+  secret: string,
+): boolean {
+  if (!sigHeader || !secret) return false;
+  const cleaned = sigHeader.startsWith("sha256=") ? sigHeader.slice(7) : sigHeader;
+  const expectedHmac = crypto.createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
+  return timingSafeHexOrStrEqual(cleaned, expectedHmac) || timingSafeHexOrStrEqual(sigHeader, secret);
+}
+
+export async function createHostedCheckoutSession(input: {
+  reservationId: string;
+  amountQepik: number;
+  venueName: string;
+  date: string;
+  lang: "az" | "en" | "ru";
+  origin: string;
+}): Promise<
+  | { provider: "sandbox"; mode: "sandbox"; redirectUrl: null }
+  | { provider: "epoint" | "stripe"; mode: "live"; redirectUrl: string }
+> {
+  const gateway = getPaymentGatewayStatus();
+  if (gateway.mode === "sandbox") {
+    return { provider: "sandbox", mode: "sandbox", redirectUrl: null };
+  }
+
+  if (gateway.provider === "epoint") {
+    const publicKey = process.env.EPOINT_PUBLIC_KEY!.trim();
+    const privateKey = process.env.EPOINT_PRIVATE_KEY!.trim();
+    const amountAzn = Number((Math.max(100, input.amountQepik) / 100).toFixed(2));
+    const safeLang = input.lang === "en" || input.lang === "ru" ? input.lang : "az";
+
+    const payload = {
+      public_key: publicKey,
+      amount: amountAzn,
+      currency: "AZN",
+      language: safeLang,
+      order_id: input.reservationId,
+      description: `İS-TAG Deposit: ${input.venueName} (${input.date})`.slice(0, 120),
+      success_redirect_url: `${input.origin}/payment/${encodeURIComponent(input.reservationId)}?gateway=epoint&status=success`,
+      error_redirect_url: `${input.origin}/payment/${encodeURIComponent(input.reservationId)}?gateway=epoint&status=error`,
+    };
+
+    const dataB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
+    const signature = signEpointPayload(dataB64, privateKey);
+
+    const res = await fetch("https://epoint.az/api/1/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ data: dataB64, signature }).toString(),
+    });
+
+    const json = (await res.json().catch(() => null)) as {
+      status?: string;
+      redirect_url?: string;
+      message?: string;
+    } | null;
+
+    if (!res.ok || json?.status !== "success" || !json.redirect_url || !isAllowedGatewayRedirect(json.redirect_url, "epoint")) {
+      throw new Error(json?.message ?? "Epoint ödəniş sessiyası yaradıla bilmədi.");
+    }
+
+    return { provider: "epoint", mode: "live", redirectUrl: json.redirect_url };
+  }
+
+  // Stripe Checkout
+  const secretKey = process.env.STRIPE_SECRET_KEY!.trim();
+  const params = new URLSearchParams();
+  params.set("mode", "payment");
+  params.set(
+    "success_url",
+    `${input.origin}/payment/${encodeURIComponent(input.reservationId)}?gateway=stripe&session_id={CHECKOUT_SESSION_ID}`,
+  );
+  params.set(
+    "cancel_url",
+    `${input.origin}/payment/${encodeURIComponent(input.reservationId)}?gateway=stripe&status=cancelled`,
+  );
+  params.set("line_items[0][quantity]", "1");
+  params.set("line_items[0][price_data][currency]", "azn");
+  params.set("line_items[0][price_data][unit_amount]", String(Math.max(100, Math.round(input.amountQepik))));
+  params.set(
+    "line_items[0][price_data][product_data][name]",
+    `${input.venueName} — Beh ödənişi (${input.date})`.slice(0, 120),
+  );
+  params.set("metadata[reservationId]", input.reservationId);
+
+  const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${secretKey}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: params.toString(),
+  });
+
+  const json = (await res.json().catch(() => null)) as {
+    url?: string;
+    error?: { message?: string };
+  } | null;
+
+  if (!res.ok || !json?.url || !isAllowedGatewayRedirect(json.url, "stripe")) {
+    throw new Error(json?.error?.message ?? "Stripe ödəniş sessiyası yaradıla bilmədi.");
+  }
+
+  return { provider: "stripe", mode: "live", redirectUrl: json.url };
+}
+
+export async function verifyHostedPaymentStatus(input: {
+  gateway: "epoint" | "stripe";
+  reservationId: string;
+  sessionId?: string;
+}): Promise<{ verified: boolean; outcome: "PAID" | "FAILED" }> {
+  if (input.gateway === "epoint") {
+    const publicKey = process.env.EPOINT_PUBLIC_KEY?.trim();
+    const privateKey = process.env.EPOINT_PRIVATE_KEY?.trim();
+    if (!publicKey || !privateKey) return { verified: false, outcome: "FAILED" };
+
+    const dataB64 = Buffer.from(
+      JSON.stringify({ public_key: publicKey, order_id: input.reservationId }),
+      "utf8",
+    ).toString("base64");
+    const signature = signEpointPayload(dataB64, privateKey);
+
+    const res = await fetch("https://epoint.az/api/1/get-status", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ data: dataB64, signature }).toString(),
+      cache: "no-store",
+    }).catch(() => null);
+
+    if (!res || !res.ok) return { verified: false, outcome: "FAILED" };
+    const json = (await res.json().catch(() => null)) as { status?: string } | null;
+    const paid = json?.status === "success";
+    return { verified: paid, outcome: paid ? "PAID" : "FAILED" };
+  }
+
+  // Stripe session lookup
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey || !input.sessionId) return { verified: false, outcome: "FAILED" };
+
+  const res = await fetch(
+    `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(input.sessionId)}`,
+    {
+      method: "GET",
+      headers: { Authorization: `Bearer ${secretKey}` },
+      cache: "no-store",
+    },
+  ).catch(() => null);
+
+  if (!res || !res.ok) return { verified: false, outcome: "FAILED" };
+  const json = (await res.json().catch(() => null)) as {
+    payment_status?: string;
+    metadata?: { reservationId?: string };
+  } | null;
+
+  const paid =
+    json?.payment_status === "paid" &&
+    json?.metadata?.reservationId === input.reservationId;
+  return { verified: paid, outcome: paid ? "PAID" : "FAILED" };
+}
