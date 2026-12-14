@@ -1,0 +1,16 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getPartnerVenueMenu } from "@/lib/mockStore";
+import { apiError, requireRole } from "@/lib/partnerAuth";
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ venueId: string }> },
+) {
+  const auth = requireRole(request, "PARTNER");
+  if (!auth.ok) return auth.response;
+
+  const { venueId } = await params;
+  const res = getPartnerVenueMenu(auth.user.id, venueId);
+  if (res.status !== 200) return apiError(res.status, res.code, res.message);
+  return NextResponse.json(res.menu);
+}

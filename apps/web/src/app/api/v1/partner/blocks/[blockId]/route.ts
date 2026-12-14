@@ -1,0 +1,18 @@
+import { NextRequest, NextResponse } from "next/server";
+import { deletePartnerBlock } from "@/lib/mockStore";
+import { apiError, requireRole } from "@/lib/partnerAuth";
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ blockId: string }> },
+) {
+  const auth = requireRole(request, "PARTNER");
+  if (!auth.ok) return auth.response;
+
+  const { blockId } = await params;
+  const res = deletePartnerBlock(auth.user.id, blockId);
+  if (res.status !== 204) {
+    return apiError(res.status, res.code, res.message);
+  }
+  return new NextResponse(null, { status: 204 });
+}

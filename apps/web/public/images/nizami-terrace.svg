@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="rest" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#191410"/><stop offset="60%" stop-color="#3a281a"/><stop offset="100%" stop-color="#1d1814"/>
+    </linearGradient>
+    <radialGradient id="spot" cx="50%" cy="48%" r="45%">
+      <stop offset="0%" stop-color="#ffcf7d" stop-opacity="0.55"/><stop offset="100%" stop-color="#191410" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#rest)"/>
+  <rect width="800" height="500" fill="url(#spot)"/>
+  <!-- Dining table -->
+  <ellipse cx="400" cy="390" rx="280" ry="110" fill="#2c1d12" stroke="#755233" stroke-width="3"/>
+  <!-- Fine dining plates & wine glasses -->
+  <circle cx="400" cy="365" r="78" fill="#f7f4ef"/>
+  <circle cx="400" cy="365" r="52" fill="#e8dfd2"/>
+  <circle cx="400" cy="365" r="26" fill="#708d47"/>
+  <circle cx="395" cy="360" r="12" fill="#d96b43"/>
+  <!-- Candle glow -->
+  <rect x="240" y="230" width="16" height="50" rx="4" fill="#f5efe6"/>
+  <ellipse cx="248" cy="220" rx="6" ry="12" fill="#ffbe4f"/>
+  <rect x="544" y="230" width="16" height="50" rx="4" fill="#f5efe6"/>
+  <ellipse cx="552" cy="220" rx="6" ry="12" fill="#ffbe4f"/>
+</svg>

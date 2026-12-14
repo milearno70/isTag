@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e2b1b"/><stop offset="55%" stop-color="#3c4b2b"/><stop offset="100%" stop-color="#22190e"/>
+    </linearGradient>
+    <radialGradient id="warm" cx="50%" cy="42%" r="55%">
+      <stop offset="0%" stop-color="#ffd582" stop-opacity="0.65"/><stop offset="100%" stop-color="#1e2b1b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#sky)"/>
+  <rect width="800" height="500" fill="url(#warm)"/>
+  <!-- Garden trees -->
+  <g fill="#263d21" opacity="0.85">
+    <ellipse cx="110" cy="240" rx="110" ry="150"/><ellipse cx="690" cy="230" rx="120" ry="160"/>
+    <ellipse cx="230" cy="180" rx="80" ry="100"/><ellipse cx="570" cy="185" rx="85" ry="105"/>
+  </g>
+  <!-- Stone courtyard arch -->
+  <path d="M290 420 V190 C290 105 510 105 510 190 V420 Z" fill="#9a7d58" fill-opacity="0.4" stroke="#d9bc8c" stroke-opacity="0.45" stroke-width="3"/>
+  <!-- String lights -->
+  <g stroke="#f6d58e" stroke-opacity="0.5" fill="none" stroke-width="1.5">
+    <path d="M0 90 Q200 155 400 110 T800 95"/><path d="M0 140 Q220 205 420 155 T800 145"/>
+  </g>
+  <g fill="#ffe9a8">
+    <circle cx="90" cy="118" r="4"/><circle cx="190" cy="134" r="4"/><circle cx="300" cy="126" r="4"/>
+    <circle cx="410" cy="112" r="4"/><circle cx="520" cy="122" r="4"/><circle cx="640" cy="116" r="4"/>
+    <circle cx="140" cy="168" r="3.5"/><circle cx="270" cy="176" r="3.5"/><circle cx="490" cy="166" r="3.5"/><circle cx="660" cy="162" r="3.5"/>
+  </g>
+  <!-- Garden table -->
+  <polygon points="270,500 365,305 435,305 530,500" fill="#efe8dc" fill-opacity="0.92"/>
+  <g fill="#f7c86a"><circle cx="382" cy="340" r="4"/><circle cx="418" cy="340" r="4"/><circle cx="372" cy="395" r="4.5"/><circle cx="428" cy="395" r="4.5"/></g>
+</svg>

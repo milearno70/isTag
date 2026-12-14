@@ -1,0 +1,793 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useState } from "react";
+import { useApp } from "@/components/AppProvider";
+import { formatWholeAzn } from "@/lib/format";
+import { LANG_OPTIONS, pickLang } from "@/lib/i18n";
+import { venues } from "@/lib/mockData";
+
+type ActiveDrawer = null | "edit" | "favorites" | "notifications" | "settings" | "help" | "partnerAccess";
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "IS";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
+}
+
+export function ProfileView() {
+  const {
+    lang,
+    setLang,
+    dark,
+    setDarkMode,
+    user,
+    logout,
+    openOtpModal,
+    profileMeta,
+    saveProfileMeta,
+    favoriteIds,
+    toggleFavorite,
+    notify,
+  } = useApp();
+
+  const [drawer, setDrawer] = useState<ActiveDrawer>(null);
+  const [actionsExpanded, setActionsExpanded] = useState(false);
+  const [editName, setEditName] = useState(profileMeta.name);
+  const [editEmail, setEditEmail] = useState(profileMeta.email);
+  const [notifRead, setNotifRead] = useState(false);
+
+  const displayName = user?.name || profileMeta.name;
+  const displaySub = user
+    ? `${user.phone}${profileMeta.email ? ` · ${profileMeta.email}` : ""}`
+    : profileMeta.email;
+  const initials = getInitials(displayName);
+  const favoriteVenues = venues.filter((v) => favoriteIds.includes(v.id));
+  const unreadCount = notifRead ? 0 : 2;
+
+  const openEditDrawer = () => {
+    setEditName(user?.name || profileMeta.name);
+    setEditEmail(profileMeta.email);
+    setDrawer("edit");
+  };
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedName = editName.trim() || "Aysel Mammadova";
+    const cleanedEmail = editEmail.trim() || "aysel@example.com";
+    saveProfileMeta({ name: cleanedName, email: cleanedEmail });
+    setDrawer(null);
+    notify(
+      pickLang(lang, {
+        az: "Profil məlumatları yeniləndi",
+        en: "Profile updated",
+        ru: "Профиль обновлён",
+      }),
+    );
+  };
+
+  const notifications = [
+    {
+      id: "n1",
+      title: pickLang(lang, {
+        az: "Shirvanshah Garden — Hold aktivdir",
+        en: "Shirvanshah Garden — Hold active",
+        ru: "Shirvanshah Garden — Бронь активна",
+      }),
+      body: pickLang(lang, {
+        az: "22 Dekabr tarixi üçün 15 dəqiqəlik beh müddəti mövcuddur.",
+        en: "15-minute deposit hold window is active for Dec 22.",
+        ru: "Доступно 15-минутное удержание даты на 22 декабря.",
+      }),
+      href: "/reservations",
+    },
+    {
+      id: "n2",
+      title: pickLang(lang, {
+        az: "Buta Palace təsdiqləndi",
+        en: "Buta Palace booking confirmed",
+        ru: "Buta Palace подтверждён",
+      }),
+      body: pickLang(lang, {
+        az: "PDF qəbz və zal detalları şəxsi kabinetdə hazırdır.",
+        en: "Your PDF receipt and hall details are ready in Reservations.",
+        ru: "PDF-квитанция и детали зала готовы в разделе бронирований.",
+      }),
+      href: "/reservations",
+    },
+  ];
+
+  const menuRows: {
+    id: string;
+    label: string;
+    href?: string;
+    action?: () => void;
+    badge?: number;
+    icon: React.ReactNode;
+  }[] = [
+    {
+      id: "reservations",
+      label: pickLang(lang, { az: "Rezervasiyalarım", en: "My Reservations", ru: "Мои бронирования" }),
+      href: "/reservations",
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <path d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+      ),
+    },
+    {
+      id: "upcoming",
+      label: pickLang(lang, { az: "Yaxınlaşan tədbirlər", en: "Upcoming Reservations", ru: "Предстоящие события" }),
+      href: "/reservations",
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+      ),
+    },
+    {
+      id: "pending",
+      label: pickLang(lang, { az: "Gözləyən sorğular", en: "Pending Requests", ru: "Ожидающие запросы" }),
+      href: "/reservations",
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 8v4l2.5 2.5" />
+        </svg>
+      ),
+    },
+    {
+      id: "history",
+      label: pickLang(lang, { az: "Rezervasiya tarixçəsi", en: "Reservation History", ru: "История бронирований" }),
+      href: "/reservations",
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+          <path d="M8 10h8M8 14h5" />
+        </svg>
+      ),
+    },
+    {
+      id: "favorites",
+      label: pickLang(lang, { az: "Seçilmişlər", en: "Favorites", ru: "Избранное" }),
+      action: () => setDrawer("favorites"),
+      badge: favoriteVenues.length > 0 ? favoriteVenues.length : undefined,
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+        </svg>
+      ),
+    },
+    {
+      id: "notifications",
+      label: pickLang(lang, { az: "Bildirişlər", en: "Notifications", ru: "Уведомления" }),
+      action: () => {
+        setDrawer("notifications");
+        setNotifRead(true);
+      },
+      badge: unreadCount > 0 ? unreadCount : undefined,
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+        </svg>
+      ),
+    },
+    {
+      id: "personal",
+      label: pickLang(lang, { az: "Şəxsi məlumatlar", en: "Personal Information", ru: "Личные данные" }),
+      action: openEditDrawer,
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+      ),
+    },
+    {
+      id: "settings",
+      label: pickLang(lang, { az: "Hesab tənzimləmələri", en: "Account Settings", ru: "Настройки аккаунта" }),
+      action: () => setDrawer("settings"),
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+        </svg>
+      ),
+    },
+    {
+      id: "help",
+      label: pickLang(lang, { az: "Kömək və dəstək", en: "Help & Support", ru: "Помощь и поддержка" }),
+      action: () => setDrawer("help"),
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+          <circle cx="12" cy="17" r=".5" fill="currentColor" />
+        </svg>
+      ),
+    },
+  ];
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 pt-6 sm:px-6">
+      {/* Breadcrumb */}
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 dark:text-slate-400">
+        <Link href="/" className="hover:text-slate-800 dark:hover:text-slate-200">
+          {pickLang(lang, { az: "Ana səhifə", en: "Home", ru: "Главная" })}
+        </Link>
+        <span className="mx-1.5">›</span>
+        <span className="font-medium text-[#153375] dark:text-[#F2B84B]">
+          {pickLang(lang, { az: "Profil", en: "Profile", ru: "Профиль" })}
+        </span>
+      </nav>
+
+      {/* Top Page Title + Settings Gear */}
+      <header className="mt-5 flex items-center justify-between">
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+          {pickLang(lang, { az: "Profil", en: "Profile", ru: "Профиль" })}
+        </h1>
+        <button
+          type="button"
+          onClick={() => setDrawer("settings")}
+          aria-label={pickLang(lang, { az: "Tənzimləmələr", en: "Settings", ru: "Настройки" })}
+          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+          </svg>
+        </button>
+      </header>
+
+      {/* Centered Avatar & Name */}
+      <section className="mt-6 flex flex-col items-center text-center">
+        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#DCE6FA] text-xl font-extrabold text-[#153375] shadow-xs dark:bg-slate-800 dark:text-[#F2B84B]">
+          {initials}
+        </div>
+        <h2 className="mt-3.5 text-lg font-extrabold text-slate-900 dark:text-white">{displayName}</h2>
+        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{displaySub}</p>
+
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={openEditDrawer}
+            className="rounded-lg border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            {pickLang(lang, { az: "Profili redaktə et", en: "Edit Profile", ru: "Редактировать" })}
+          </button>
+          {user && (
+            <span className="rounded-lg bg-[#EEF3FC] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#153375] dark:bg-slate-800 dark:text-[#F2B84B]">
+              {user.role}
+            </span>
+          )}
+        </div>
+      </section>
+
+      {/* Grouped Navigation Card */}
+      <section className="mt-7 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          {menuRows.map((row) => {
+            const inner = (
+              <div className="flex w-full items-center justify-between px-5 py-3.5 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/70">
+                <span className="flex items-center gap-3 text-xs sm:text-[13px] font-semibold text-slate-800 dark:text-slate-100">
+                  <span className="text-slate-400 dark:text-slate-400">{row.icon}</span>
+                  <span>{row.label}</span>
+                </span>
+                <span className="flex items-center gap-2">
+                  {typeof row.badge === "number" && (
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#EEF3FC] px-1.5 text-[11px] font-bold text-[#153375] dark:bg-slate-800 dark:text-[#F2B84B]">
+                      {row.badge}
+                    </span>
+                  )}
+                  <span className="text-slate-400 text-sm">›</span>
+                </span>
+              </div>
+            );
+
+            return (
+              <li key={row.id}>
+                {row.href ? (
+                  <Link href={row.href} className="block">
+                    {inner}
+                  </Link>
+                ) : (
+                  <button type="button" onClick={row.action} className="block w-full">
+                    {inner}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {/* Quick Links Card */}
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+          {pickLang(lang, { az: "Sürətli keçidlər", en: "Quick Links", ru: "Быстрые ссылки" })}
+        </h3>
+        <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <Link
+            href="/reservations"
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-[#153375] transition hover:bg-slate-50 dark:border-slate-700 dark:text-[#F2B84B] dark:hover:bg-slate-800"
+          >
+            <span>{pickLang(lang, { az: "Rezervasiyalarım", en: "My Reservations", ru: "Мои бронирования" })}</span>
+            <span aria-hidden="true">↗</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setDrawer("favorites")}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-[#153375] transition hover:bg-slate-50 dark:border-slate-700 dark:text-[#F2B84B] dark:hover:bg-slate-800"
+          >
+            <span>{pickLang(lang, { az: "Seçilmiş məkanlar", en: "Favorite Venues", ru: "Избранные площадки" })}</span>
+            <span aria-hidden="true">↗</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setDrawer("notifications");
+              setNotifRead(true);
+            }}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-[#153375] transition hover:bg-slate-50 dark:border-slate-700 dark:text-[#F2B84B] dark:hover:bg-slate-800"
+          >
+            <span>{pickLang(lang, { az: "Bildirişlər", en: "Notifications", ru: "Уведомления" })}</span>
+            <span aria-hidden="true">↗</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setDrawer("settings")}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-[#153375] transition hover:bg-slate-50 dark:border-slate-700 dark:text-[#F2B84B] dark:hover:bg-slate-800"
+          >
+            <span>{pickLang(lang, { az: "Tənzimləmələr", en: "Settings", ru: "Настройки" })}</span>
+            <span aria-hidden="true">↗</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setDrawer("help")}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-[#153375] transition hover:bg-slate-50 dark:border-slate-700 dark:text-[#F2B84B] dark:hover:bg-slate-800"
+          >
+            <span>{pickLang(lang, { az: "Kömək və dəstək", en: "Help & Support", ru: "Помощь и поддержка" })}</span>
+            <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Partner Access Card */}
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+          {pickLang(lang, { az: "Partnyor və İdarəçi Girişi", en: "Partner Access", ru: "Доступ партнёра" })}
+        </h3>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          {pickLang(lang, {
+            az: "Məkan idarəetməsi və ya platforma nəzarəti üçün SMS OTP rolu ilə panelə keçid edin.",
+            en: "Switch to Partner Operations or Administrator Panel using SMS OTP role authentication.",
+            ru: "Перейдите в панель партнёра или администратора после входа по SMS OTP.",
+          })}
+        </p>
+
+        <div className="mt-3.5">
+          {user?.role === "ADMIN" ? (
+            <Link
+              href="/admin"
+              className="flex w-full items-center justify-center rounded-xl border border-[#F2B84B]/70 bg-[#FFF8E6] px-4 py-2.5 text-xs font-bold text-[#153375] transition hover:bg-[#FFF0CC] dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-[#F2B84B]"
+            >
+              {pickLang(lang, {
+                az: "Administrator Panelinə keç",
+                en: "Open Administrator Panel",
+                ru: "Открыть панель администратора",
+              })}
+            </Link>
+          ) : user?.role === "PARTNER" ? (
+            <Link
+              href="/partner"
+              className="flex w-full items-center justify-center rounded-xl border border-[#F2B84B]/70 bg-[#FFF8E6] px-4 py-2.5 text-xs font-bold text-[#153375] transition hover:bg-[#FFF0CC] dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-[#F2B84B]"
+            >
+              {pickLang(lang, {
+                az: "Partnyor Panelinə keç",
+                en: "Open Partner Panel",
+                ru: "Открыть панель партнёра",
+              })}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setDrawer("partnerAccess")}
+              className="flex w-full items-center justify-center rounded-xl border border-[#F2B84B]/70 bg-[#FFF8E6] px-4 py-2.5 text-xs font-bold text-[#153375] transition hover:bg-[#FFF0CC] dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-[#F2B84B]"
+            >
+              {pickLang(lang, {
+                az: "Partnyor / Administrator Panelinə keç",
+                en: "Switch to Administrator Panel",
+                ru: "Перейти в панель администратора",
+              })}
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Account Actions Card */}
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+        <button
+          type="button"
+          onClick={() => setActionsExpanded((v) => !v)}
+          className="flex w-full items-center justify-center px-5 py-3.5 text-xs font-bold text-slate-800 transition hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800/70"
+        >
+          {pickLang(lang, { az: "Hesab əməliyyatları", en: "Account Actions", ru: "Действия с аккаунтом" })}
+        </button>
+
+        {actionsExpanded && (
+          <div className="flex flex-wrap items-center justify-center gap-2.5 border-t border-slate-100 px-5 py-4 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => openOtpModal()}
+              className="rounded-xl bg-[#153375] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0E265A]"
+            >
+              {user
+                ? pickLang(lang, { az: "Hesabı dəyiş (SMS OTP)", en: "Switch Account (SMS OTP)", ru: "Сменить аккаунт (SMS OTP)" })
+                : pickLang(lang, { az: "SMS OTP ilə daxil ol", en: "Sign in with SMS OTP", ru: "Войти по SMS OTP" })}
+            </button>
+
+            {user && (
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="rounded-xl border border-rose-200 px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/30"
+              >
+                {pickLang(lang, { az: "Çıxış et", en: "Sign out", ru: "Выйти" })}
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Contextual Modals for Profile Sub-actions */}
+      {drawer === "edit" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                {pickLang(lang, { az: "Profili redaktə et", en: "Edit Profile", ru: "Редактировать профиль" })}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDrawer(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleSaveProfile} className="mt-4 space-y-3">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                {pickLang(lang, { az: "Ad və soyad", en: "Full name", ru: "Имя и фамилия" })}
+                <input
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                {pickLang(lang, { az: "E-poçt ünvanı", en: "Email address", ru: "Электронная почта" })}
+                <input
+                  type="email"
+                  required
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                />
+              </label>
+              {user && (
+                <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+                  {pickLang(lang, { az: "Təsdiqlənmiş nömrə:", en: "Verified phone:", ru: "Подтверждённый номер:" })}{" "}
+                  <strong>{user.phone}</strong>
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDrawer(null)}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                >
+                  {pickLang(lang, { az: "Ləğv et", en: "Cancel", ru: "Отмена" })}
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-[#153375] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0E265A]"
+                >
+                  {pickLang(lang, { az: "Yadda saxla", en: "Save changes", ru: "Сохранить" })}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {drawer === "favorites" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                {pickLang(lang, {
+                  az: `Seçilmiş məkanlar (${favoriteVenues.length})`,
+                  en: `Favorite Venues (${favoriteVenues.length})`,
+                  ru: `Избранные площадки (${favoriteVenues.length})`,
+                })}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDrawer(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                ✕
+              </button>
+            </div>
+
+            {favoriteVenues.length === 0 ? (
+              <div className="mt-4 rounded-xl border border-dashed border-slate-200 p-6 text-center dark:border-slate-700">
+                <p className="text-xs text-slate-500">
+                  {pickLang(lang, {
+                    az: "Hələ bəyənilmiş məkan yoxdur.",
+                    en: "You haven't saved any venues yet.",
+                    ru: "Вы ещё не добавили площадки в избранное.",
+                  })}
+                </p>
+                <Link
+                  href="/venues"
+                  onClick={() => setDrawer(null)}
+                  className="mt-3 inline-block rounded-lg bg-[#153375] px-4 py-2 text-xs font-semibold text-white"
+                >
+                  {pickLang(lang, { az: "Məkanları kəşf et", en: "Explore venues", ru: "Смотреть площадки" })}
+                </Link>
+              </div>
+            ) : (
+              <ul className="mt-4 space-y-2.5">
+                {favoriteVenues.map((v) => (
+                  <li
+                    key={v.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-2.5 dark:border-slate-800"
+                  >
+                    <Link
+                      href={`/venues/${v.id}`}
+                      onClick={() => setDrawer(null)}
+                      className="flex min-w-0 flex-1 items-center gap-3"
+                    >
+                      <Image
+                        src={v.coverUrl}
+                        alt={v.name}
+                        width={64}
+                        height={48}
+                        unoptimized
+                        className="h-12 w-16 shrink-0 rounded-lg object-cover"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-slate-900 dark:text-white">{v.name}</p>
+                        <p className="text-[11px] text-slate-500">{formatWholeAzn(v.minPerPerson)}</p>
+                      </div>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => toggleFavorite(v.id)}
+                      className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    >
+                      {pickLang(lang, { az: "Sil", en: "Remove", ru: "Убрать" })}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {drawer === "notifications" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                {pickLang(lang, { az: "Bildirişlər", en: "Notifications", ru: "Уведомления" })}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDrawer(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                ✕
+              </button>
+            </div>
+            <ul className="mt-4 space-y-2.5">
+              {notifications.map((n) => (
+                <li key={n.id}>
+                  <Link
+                    href={n.href}
+                    onClick={() => setDrawer(null)}
+                    className="block rounded-xl border border-slate-200 p-3.5 transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/70"
+                  >
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">{n.title}</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{n.body}</p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {drawer === "settings" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                {pickLang(lang, { az: "Hesab tənzimləmələri", en: "Account Settings", ru: "Настройки аккаунта" })}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDrawer(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-5">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {pickLang(lang, { az: "Dil seçimi", en: "Language", ru: "Язык интерфейса" })}
+                </p>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {LANG_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      onClick={() => setLang(opt.code)}
+                      className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        lang === opt.code
+                          ? "border-[#153375] bg-[#153375] text-white"
+                          : "border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {pickLang(lang, { az: "Görünüş rejimi", en: "Appearance", ru: "Оформление" })}
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDarkMode(false)}
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      !dark
+                        ? "border-[#153375] bg-[#EEF3FC] text-[#153375]"
+                        : "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                    }`}
+                  >
+                    ☀ {pickLang(lang, { az: "İşıqlı rejim", en: "Light mode", ru: "Светлая тема" })}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDarkMode(true)}
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      dark
+                        ? "border-[#F2B84B] bg-slate-800 text-[#F2B84B]"
+                        : "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                    }`}
+                  >
+                    ☾ {pickLang(lang, { az: "Qaranlıq rejim", en: "Dark mode", ru: "Тёмная тема" })}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {drawer === "help" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                {pickLang(lang, { az: "Kömək və dəstək", en: "Help & Support", ru: "Помощь и поддержка" })}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDrawer(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="mt-4 space-y-3 text-xs text-slate-600 dark:text-slate-300">
+              <p>
+                {pickLang(lang, {
+                  az: "Rezervasiya, beh ödənişi və menyu dəyişiklikləri ilə bağlı Bakı konsyerj komandamız hər gün 09:00–22:00 xidmətinizdədir.",
+                  en: "Our Baku event concierge team is available daily 09:00–22:00 for booking assistance, deposit holds, and custom menus.",
+                  ru: "Наша служба поддержки в Баку работает ежедневно с 09:00 до 22:00 по вопросам бронирования и депозитов.",
+                })}
+              </p>
+              <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-800">
+                <p className="font-bold text-slate-900 dark:text-white">+994 12 000 00 00</p>
+                <p className="mt-0.5 text-slate-500">concierge@istag.az</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {drawer === "partnerAccess" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                {pickLang(lang, {
+                  az: "Partnyor və Admin Portalları",
+                  en: "Partner & Admin Portals",
+                  ru: "Порталы партнёра и админа",
+                })}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDrawer(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {pickLang(lang, {
+                az: "Aşağıdakı demo hesablarla SMS OTP girişi edərək müvafiq paneli aça bilərsiniz:",
+                en: "Sign in with the corresponding SMS OTP demo account to open either portal:",
+                ru: "Войдите с соответствующим демо-номером по SMS OTP для доступа к панели:",
+              })}
+            </p>
+            <div className="mt-4 space-y-2.5 text-xs">
+              <Link
+                href="/partner"
+                onClick={() => setDrawer(null)}
+                className="flex items-center justify-between rounded-xl border border-slate-200 p-3.5 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800"
+              >
+                <div>
+                  <p className="font-bold text-slate-900 dark:text-white">
+                    {pickLang(lang, { az: "Partnyor Paneli", en: "Partner Panel", ru: "Панель партнёра" })}
+                  </p>
+                  <p className="text-slate-500">+994502223344 · OTP: 123456</p>
+                </div>
+                <span className="font-semibold text-[#153375] dark:text-[#F2B84B]">→</span>
+              </Link>
+              <Link
+                href="/admin"
+                onClick={() => setDrawer(null)}
+                className="flex items-center justify-between rounded-xl border border-[#F2B84B]/70 bg-[#FFF8E6] p-3.5 hover:bg-[#FFF0CC] dark:border-amber-700/60 dark:bg-amber-950/30"
+              >
+                <div>
+                  <p className="font-bold text-[#153375] dark:text-[#F2B84B]">
+                    {pickLang(lang, { az: "Super Admin Paneli", en: "Administrator Panel", ru: "Панель администратора" })}
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-300">+994509990000 · OTP: 123456</p>
+                </div>
+                <span className="font-semibold text-[#153375] dark:text-[#F2B84B]">→</span>
+              </Link>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDrawer(null);
+                openOtpModal();
+              }}
+              className="mt-4 w-full rounded-xl bg-[#153375] py-2.5 text-xs font-semibold text-white hover:bg-[#0E265A]"
+            >
+              {pickLang(lang, { az: "SMS OTP ilə daxil ol", en: "Sign in with SMS OTP", ru: "Войти по SMS OTP" })}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

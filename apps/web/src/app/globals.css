@@ -1,8 +1,59 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --brand-navy: #153375;
+  --brand-navy-dark: #0b1e4b;
+  --brand-navy-hover: #0e265a;
+  --brand-gold: #c98620;
+  --brand-gold-bright: #f2b84b;
+  --surface-main: #ffffff;
+  --surface-subtle: #f7f9fc;
+  --surface-warm: #f5f1e8;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --border-subtle: #e2e8f0;
+  --shadow-card: 0 10px 30px -12px rgba(15, 23, 42, 0.14);
+}
+
+html.dark {
+  color-scheme: dark;
+  --surface-main: #0b1120;
+  --surface-subtle: #111827;
+  --surface-warm: #1e2433;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --border-subtle: #1e293b;
+}
 
 body {
-  background: #f8fafc;
-  color: #0f172a;
-  color-scheme: light;
-  font-family: system-ui, sans-serif;
+  background: var(--surface-main);
+  color: var(--text-primary);
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  transition: background-color 150ms ease, color 150ms ease;
 }
+
+.font-serif-accent {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+/* Custom thin horizontal scrollbar matching Figma category track */
+.thin-track::-webkit-scrollbar {
+  height: 8px;
+}
+.thin-track::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+html.dark .thin-track::-webkit-scrollbar-track {
+  background: #1e293b;
+}
+.thin-track::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 9999px;
+}
+html.dark .thin-track::-webkit-scrollbar-thumb {
+  background: #475569;
+}
+

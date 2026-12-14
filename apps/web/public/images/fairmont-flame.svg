@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="s" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f2544"/><stop offset="50%" stop-color="#1d4470"/><stop offset="100%" stop-color="#3b2615"/>
+    </linearGradient>
+    <radialGradient id="centerGlow" cx="55%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#ffdfa0" stop-opacity="0.6"/><stop offset="100%" stop-color="#0f2544" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#s)"/>
+  <rect width="800" height="500" fill="url(#centerGlow)"/>
+  <!-- Panoramic ballroom glass frames -->
+  <g stroke="#9dc3e6" stroke-opacity="0.25" stroke-width="3">
+    <line x1="160" y1="0" x2="160" y2="380"/><line x1="320" y1="0" x2="320" y2="380"/>
+    <line x1="480" y1="0" x2="480" y2="380"/><line x1="640" y1="0" x2="640" y2="380"/>
+  </g>
+  <!-- Floral centerpiece & dining setting -->
+  <rect x="0" y="340" width="800" height="160" fill="#f3ebe0" fill-opacity="0.88"/>
+  <g opacity="0.92">
+    <circle cx="400" cy="320" r="64" fill="#d94e4e"/><circle cx="360" cy="330" r="44" fill="#f29f3d"/>
+    <circle cx="445" cy="328" r="46" fill="#f7c85c"/><circle cx="405" cy="285" r="42" fill="#e56b6f"/>
+    <circle cx="385" cy="345" r="32" fill="#2d6a4f"/><circle cx="430" cy="350" r="28" fill="#40916c"/>
+  </g>
+  <g fill="#ffffff" stroke="#d4af37" stroke-width="2">
+    <ellipse cx="210" cy="410" rx="52" ry="18"/><ellipse cx="590" cy="410" rx="52" ry="18"/>
+  </g>
+</svg>

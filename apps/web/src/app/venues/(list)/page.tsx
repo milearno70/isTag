@@ -1,40 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { FilterForm } from "@/components/FilterForm";
-import { VenueCardView } from "@/components/VenueCardView";
+import { VenuesExplorer } from "@/components/VenuesExplorer";
 import { listVenues } from "@/lib/api/server";
 import { parseFilters, type SearchParams } from "@/lib/filters";
 
-export const metadata: Metadata = { title: "Məkanlar" };
+export const metadata: Metadata = { title: "Explore Venues" };
 
 export default async function VenuesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const filters = parseFilters(await searchParams);
-  const { items, page, pageSize, total } = await listVenues(filters);
-  const pages = Math.ceil(total / pageSize);
-  const href = (target: number) => {
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries({ ...filters, page: target })) if (v !== undefined) params.set(k, String(v));
-    return `/venues?${params}`;
-  };
+  const { items } = await listVenues(filters);
 
-  return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Məkanlar</h1>
-      <FilterForm key={JSON.stringify(filters)} values={filters} />
-      {items.length === 0 ? (
-        <p>Bu filtrlərə uyğun məkan tapılmadı. <Link href="/venues" className="underline">Filtrləri sıfırla</Link></p>
-      ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((venue) => <li key={venue.id}><VenueCardView venue={venue} /></li>)}
-        </ul>
-      )}
-      {pages > 1 && (
-        <nav aria-label="Səhifələr" className="flex gap-4">
-          {page > 1 && <Link href={href(page - 1)}>← Əvvəlki</Link>}
-          <span>{page} / {pages}</span>
-          {page < pages && <Link href={href(page + 1)}>Növbəti →</Link>}
-        </nav>
-      )}
-    </div>
-  );
+  return <VenuesExplorer initialVenues={items} initialFilters={filters} />;
 }
