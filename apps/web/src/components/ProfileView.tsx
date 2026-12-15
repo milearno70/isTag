@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import type { components } from "@/lib/api/schema";
+import { updateFirestoreUserProfile } from "@/lib/firestoreRepo";
 import { formatWholeAzn } from "@/lib/format";
 import { LANG_OPTIONS, pickLang } from "@/lib/i18n";
 import { venues } from "@/lib/mockData";
@@ -27,6 +28,10 @@ export function ProfileView() {
     dark,
     setDarkMode,
     user,
+    firebaseUser,
+    authBusy,
+    signInWithGoogle,
+    refreshUser,
     logout,
     openOtpModal,
     profileMeta,
@@ -75,11 +80,24 @@ export function ProfileView() {
     setDrawer("edit");
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanedName = editName.trim() || "Aysel Mammadova";
     const cleanedEmail = editEmail.trim() || "aysel@example.com";
     saveProfileMeta({ name: cleanedName, email: cleanedEmail });
+
+    if (firebaseUser) {
+      await updateFirestoreUserProfile(firebaseUser.uid, { name: cleanedName }).catch(() => null);
+      await refreshUser();
+    } else if (user) {
+      await fetch("/api/v1/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: cleanedName }),
+      }).catch(() => null);
+      await refreshUser();
+    }
+
     setDrawer(null);
     notify(
       pickLang(lang, {
@@ -475,6 +493,19 @@ export function ProfileView() {
 
         {actionsExpanded && (
           <div className="flex flex-wrap items-center justify-center gap-2.5 border-t border-slate-100 px-5 py-4 dark:border-slate-800">
+            {!firebaseUser && (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => void signInWithGoogle()}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:hover:bg-slate-800"
+              >
+                {authBusy
+                  ? pickLang(lang, { az: "Qoşulur...", en: "Connecting...", ru: "Подключение..." })
+                  : pickLang(lang, { az: "Google ilə daxil ol", en: "Sign in with Google", ru: "Войти через Google" })}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => openOtpModal()}

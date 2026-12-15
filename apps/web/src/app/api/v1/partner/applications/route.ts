@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { submitPartnerApplication } from "@/lib/mockStore";
+import { submitPartnerVenueApplication } from "@/lib/mockStore";
 
 const CATEGORIES = new Set(["WEDDING_HALL", "RESTAURANT", "LOUNGE"] as const);
 
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     ? (rawCategory as "WEDDING_HALL" | "RESTAURANT" | "LOUNGE")
     : "WEDDING_HALL";
 
-  const result = submitPartnerApplication({ venueName, category, contactPhone });
+  const result = submitPartnerVenueApplication({ venueName, category, contactPhone });
   if (result.status !== 201) {
     return NextResponse.json(
       { code: result.code, message: result.message, details: [] },

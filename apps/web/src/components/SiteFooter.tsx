@@ -12,6 +12,8 @@ export function SiteFooter() {
   const {
     lang,
     user,
+    authBusy,
+    signInWithGoogle,
     logout,
     profileOpen,
     setProfileOpen,
@@ -34,6 +36,7 @@ export function SiteFooter() {
   const [resendTimer, setResendTimer] = useState(0);
   const [otpError, setOtpError] = useState<string | null>(null);
   const [otpBusy, setOtpBusy] = useState(false);
+  const [otpLiveSms, setOtpLiveSms] = useState(false);
 
   useEffect(() => {
     if (resendTimer <= 0) return;
@@ -67,21 +70,30 @@ export function SiteFooter() {
       });
       const data = (await res.json().catch(() => ({}))) as {
         resendAfterSeconds?: number;
+        smsSent?: boolean;
         message?: string;
       };
       if (!res.ok) {
         setOtpError(data.message ?? pickLang(lang, { az: "Kod göndərilmədi.", en: "Failed to send code.", ru: "Не удалось отправить код." }));
         return;
       }
+      const isLive = Boolean(data.smsSent);
+      setOtpLiveSms(isLive);
       setPhoneInput(cleaned);
       setOtpStep("code");
       setResendTimer(data.resendAfterSeconds ?? 60);
       notify(
-        pickLang(lang, {
-          az: "SMS təsdiq kodu göndərildi (Demo: 123456)",
-          en: "OTP sent (Demo code: 123456)",
-          ru: "SMS-код отправлен (Демо: 123456)",
-        }),
+        isLive
+          ? pickLang(lang, {
+              az: "Telefonunuza SMS təsdiq kodu göndərildi.",
+              en: "Verification SMS sent to your phone.",
+              ru: "SMS с кодом отправлено на ваш номер.",
+            })
+          : pickLang(lang, {
+              az: "SMS təsdiq kodu göndərildi (Demo: 123456)",
+              en: "OTP sent (Demo code: 123456)",
+              ru: "SMS-код отправлен (Демо: 123456)",
+            }),
       );
     } finally {
       setOtpBusy(false);
@@ -282,63 +294,98 @@ export function SiteFooter() {
                 )}
 
                 {otpStep === "phone" ? (
-                  <form onSubmit={handleRequestOtp} className="mt-4 space-y-3">
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                      {pickLang(lang, {
-                        az: "Telefon nömrəsi (+994)",
-                        en: "Phone number (+994)",
-                        ru: "Номер телефона (+994)",
-                      })}
-                      <input
-                        type="tel"
-                        required
-                        value={phoneInput}
-                        onChange={(e) => setPhoneInput(e.target.value)}
-                        placeholder="+994501234567"
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                      />
-                    </label>
-                    <div className="flex flex-wrap gap-1.5 text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => setPhoneInput("+994501234567")}
-                        className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
-                      >
-                        {pickLang(lang, { az: "Demo Müştəri", en: "Demo Customer", ru: "Демо Клиент" })}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPhoneInput("+994502223344")}
-                        className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
-                      >
-                        {pickLang(lang, { az: "Demo Partnyor", en: "Demo Partner", ru: "Демо Партнёр" })}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPhoneInput("+994509990000")}
-                        className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
-                      >
-                        {pickLang(lang, { az: "Demo Admin", en: "Demo Admin", ru: "Демо Админ" })}
-                      </button>
-                    </div>
+                  <div className="mt-4 space-y-3">
                     <button
-                      type="submit"
-                      disabled={otpBusy}
-                      className="w-full rounded-lg bg-[#153375] py-2.5 text-sm font-semibold text-white hover:bg-[#0E265A] disabled:opacity-60"
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => void signInWithGoogle()}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:hover:bg-slate-800"
                     >
-                      {otpBusy
-                        ? pickLang(lang, { az: "Göndərilir...", en: "Sending...", ru: "Отправка..." })
-                        : pickLang(lang, { az: "SMS kod göndər", en: "Send SMS code", ru: "Отправить SMS-код" })}
+                      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
+                        <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.09.73-2.48 1.16-4.22 1.16-3.24 0-5.99-2.19-6.97-5.13H1.03v3.14C3.05 21.17 7.21 24 12 24z" />
+                        <path fill="#FBBC05" d="M5.03 14.02c-.25-.73-.39-1.51-.39-2.32s.14-1.59.39-2.32V6.24H1.03C.37 7.56 0 9.04 0 11.7s.37 4.14 1.03 5.46l4-3.14z" />
+                        <path fill="#EA4335" d="M12 4.75c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.05 2.83 1.03 6.96l4 3.14c.98-2.94 3.73-5.35 6.97-5.35z" />
+                      </svg>
+                      <span>
+                        {authBusy
+                          ? pickLang(lang, { az: "Qoşulur...", en: "Connecting...", ru: "Подключение..." })
+                          : pickLang(lang, { az: "Google ilə daxil ol", en: "Continue with Google", ru: "Войти через Google" })}
+                      </span>
                     </button>
-                  </form>
+
+                    <div className="relative flex items-center py-1">
+                      <div className="grow border-t border-slate-200 dark:border-slate-800" />
+                      <span className="mx-3 text-[11px] font-medium uppercase text-slate-400">
+                        {pickLang(lang, { az: "və ya", en: "or", ru: "или" })}
+                      </span>
+                      <div className="grow border-t border-slate-200 dark:border-slate-800" />
+                    </div>
+
+                    <form onSubmit={handleRequestOtp} className="space-y-3">
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                        {pickLang(lang, {
+                          az: "Telefon nömrəsi (+994)",
+                          en: "Phone number (+994)",
+                          ru: "Номер телефона (+994)",
+                        })}
+                        <input
+                          type="tel"
+                          required
+                          value={phoneInput}
+                          onChange={(e) => setPhoneInput(e.target.value)}
+                          placeholder="+994501234567"
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                        />
+                      </label>
+                      <div className="flex flex-wrap gap-1.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setPhoneInput("+994501234567")}
+                          className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                        >
+                          {pickLang(lang, { az: "Demo Müştəri", en: "Demo Customer", ru: "Демо Клиент" })}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPhoneInput("+994502223344")}
+                          className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                        >
+                          {pickLang(lang, { az: "Demo Partnyor", en: "Demo Partner", ru: "Демо Партнёр" })}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPhoneInput("+994509990000")}
+                          className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                        >
+                          {pickLang(lang, { az: "Demo Admin", en: "Demo Admin", ru: "Демо Админ" })}
+                        </button>
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={otpBusy}
+                        className="w-full rounded-lg bg-[#153375] py-2.5 text-sm font-semibold text-white hover:bg-[#0E265A] disabled:opacity-60"
+                      >
+                        {otpBusy
+                          ? pickLang(lang, { az: "Göndərilir...", en: "Sending...", ru: "Отправка..." })
+                          : pickLang(lang, { az: "SMS kod göndər", en: "Send SMS code", ru: "Отправить SMS-код" })}
+                      </button>
+                    </form>
+                  </div>
                 ) : (
                   <form onSubmit={handleVerifyOtp} className="mt-4 space-y-3">
                     <p className="rounded-lg bg-[#EEF3FC] px-3 py-2 text-xs text-[#153375] dark:bg-slate-800 dark:text-[#F2B84B]">
-                      {pickLang(lang, {
-                        az: `${phoneInput} nömrəsinə kod göndərildi. Demo kod: 123456`,
-                        en: `Code sent to ${phoneInput}. Demo code: 123456`,
-                        ru: `Код отправлен на ${phoneInput}. Демо-код: 123456`,
-                      })}
+                      {otpLiveSms
+                        ? pickLang(lang, {
+                            az: `${phoneInput} nömrəsinə SMS təsdiq kodu göndərildi.`,
+                            en: `Verification code sent via SMS to ${phoneInput}.`,
+                            ru: `Код подтверждения отправлен по SMS на ${phoneInput}.`,
+                          })
+                        : pickLang(lang, {
+                            az: `${phoneInput} nömrəsinə kod göndərildi. Demo kod: 123456`,
+                            en: `Code sent to ${phoneInput}. Demo code: 123456`,
+                            ru: `Код отправлен на ${phoneInput}. Демо-код: 123456`,
+                          })}
                     </p>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                       {pickLang(lang, {
