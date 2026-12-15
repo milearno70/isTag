@@ -52,6 +52,15 @@ describe("SMS OTP gateway & hashed challenge security", () => {
       expect(verifyOtpCode(lockPhone, "000000").status).toBe(400);
     }
     expect(verifyOtpCode(lockPhone, "654321").status).toBe(429);
+
+    // Expired OTP returns 400 OTP_EXPIRED
+    const expPhone = "+994508889902";
+    expect(requestOtpCode(expPhone, { customCodeHash: hashOtpValue(expPhone, "112233") }).status).toBe(202);
+    const challenge = getStore().otps.get(expPhone);
+    if (challenge) challenge.expiresAt = Date.now() - 1000;
+    const expiredRes = verifyOtpCode(expPhone, "112233");
+    expect(expiredRes.status).toBe(400);
+    if (expiredRes.status !== 200) expect(expiredRes.code).toBe("OTP_EXPIRED");
   });
 });
 

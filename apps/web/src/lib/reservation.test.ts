@@ -39,11 +39,15 @@ describe("reservation helpers", () => {
 import {
   addVenueReview,
   applyPaymentWebhook,
+  cancelUserReservation,
+  createPartnerBlock,
   createUserReservation,
+  getStore,
   getUserReservation,
   listPartnerOrders,
   listVenueReviews,
   queryCatalogVenues,
+  startReservationDeposit,
   WEBHOOK_SECRET,
 } from "./mockStore";
 
@@ -145,4 +149,59 @@ describe("reservation & catalog store rules", () => {
     expect(content).toContain("Cinare Eliyeva");
     expect(listPartnerOrders("00000000-0000-4000-9000-000000000002").length).toBeGreaterThan(0);
   });
+
+  it("0, mənfi və zal tutumunu aşan qonaq sayını 422 ilə bloklayır", () => {
+    const cust = { id: "cust-cap", phone: "+994501112233", role: "CUSTOMER" as const };
+    for (const guests of [0, -10, 5000]) {
+      const res = createUserReservation(cust, `cap-${guests}`, "2027-08-10", {
+        hallId: "00000000-0000-4000-8000-000000000501", // capacity 80
+        packageId: "00000000-0000-4000-8200-000000000501",
+        guests,
+        swaps: [],
+        extraDishIds: [],
+      });
+      expect(res.status).toBe(422);
+    }
+  });
+
+  it("başqasının bron ID-sinə girişi 403 ilə bloklayır və partnyor bloku ilə toqquşmanı tutur", () => {
+    const owner = { id: "cust-owner", phone: "+994501119988", role: "CUSTOMER" as const };
+    const intruder = { id: "cust-intruder", phone: "+994502229988", role: "CUSTOMER" as const };
+    const partnerId = "00000000-0000-4000-9000-000000000002";
+    const hallId = "00000000-0000-4000-8000-000000000101";
+
+    // Partner blocks date -> customer booking fails with 409
+    const blocked = createPartnerBlock(partnerId, hallId, "2027-09-20");
+    expect(blocked.status).toBe(201);
+    const onBlocked = createUserReservation(owner, "on-blocked", "2027-09-20", {
+      hallId,
+      packageId: "00000000-0000-4000-8200-000000000101",
+      guests: 100,
+      swaps: [],
+      extraDishIds: [],
+    });
+    expect(onBlocked.status).toBe(409);
+
+    // Customer holds date -> partner block fails with 409, and intruder gets 403
+    const held = createUserReservation(owner, "owner-hold", "2027-09-21", {
+      hallId,
+      packageId: "00000000-0000-4000-8200-000000000101",
+      guests: 100,
+      swaps: [],
+      extraDishIds: [],
+    });
+    expect(held.status).toBe(201);
+    if (held.status !== 201) return;
+
+    expect(createPartnerBlock(partnerId, hallId, "2027-09-21").status).toBe(409);
+    expect(getUserReservation(intruder.id, held.reservation.id).status).toBe(403);
+    expect(cancelUserReservation(intruder.id, held.reservation.id).status).toBe(403);
+    expect(startReservationDeposit(intruder.id, held.reservation.id).status).toBe(403);
+
+    // Expired hold blocks starting new deposit with 410
+    const stored = getStore().reservations.get(held.reservation.id);
+    if (stored) stored.expiresAt = new Date(Date.now() - 10_000).toISOString();
+    expect(startReservationDeposit(owner.id, held.reservation.id).status).toBe(410);
+  });
 });
+

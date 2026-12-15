@@ -40,5 +40,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ code: "ERROR", message: res.message, details: [] }, { status: res.status });
   }
 
-  return NextResponse.json({ ok: true }, { status: 200 });
+  const after = getUserReservation(user.id, reservationId);
+  const lateRefundQueued =
+    outcome === "PAID" &&
+    after.status === 200 &&
+    (after.reservation.status === "EXPIRED" || after.reservation.status === "CANCELLED");
+
+  return NextResponse.json({ ok: true, lateRefundQueued }, { status: 200 });
 }

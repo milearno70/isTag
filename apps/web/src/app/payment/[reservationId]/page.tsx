@@ -271,6 +271,12 @@ export default function PaymentGatewayPage() {
         );
         return;
       }
+      const data = (await res.json().catch(() => ({}))) as { lateRefundQueued?: boolean };
+      if (data.lateRefundQueued) {
+        setLateRefundQueued(true);
+        setReservation((prev) => (prev ? { ...prev, status: "EXPIRED" } : prev));
+        return;
+      }
       router.push(`/reservations/${encodeURIComponent(reservationId)}`);
     } catch {
       setError(
