@@ -29,13 +29,30 @@ html.dark {
 body {
   background: var(--surface-main);
   color: var(--text-primary);
-  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans), "Plus Jakarta Sans Variable", system-ui, -apple-system, sans-serif;
   overflow-x: hidden;
   transition: background-color 150ms ease, color 150ms ease;
 }
 
+/* Visible keyboard focus for every interactive element */
+:where(a, button, input, select, textarea, summary, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--brand-gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 .font-serif-accent {
-  font-family: var(--font-serif), Georgia, serif;
+  font-family: var(--font-serif), "Playfair Display Variable", Georgia, serif;
 }
 
 /* Custom thin horizontal scrollbar matching Figma category track */
