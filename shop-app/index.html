@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShopApp | Ana səhifə</title>
+  <meta name="description" content="ShopApp: onlayn mağaza">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-inner">
+        <div>
+          <h1>Sevdiyiniz məhsullar, əlverişli qiymətlərlə</h1>
+          <p>Elektronikadan geyimə qədər minlərlə seçim. Sürətli, rahat və təhlükəsiz alış-veriş.</p>
+          <div class="hero-actions">
+            <a class="btn btn-light btn-lg" href="shop.html">Alış-verişə başla</a>
+            <a class="btn btn-outline btn-lg" href="contact.html">Bizimlə əlaqə</a>
+          </div>
+        </div>
+        <div class="hero-art" id="hero-art" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Kateqoriyalar</h2>
+        </div>
+        <div class="category-grid" id="category-grid"></div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top:0">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Seçilmiş məhsullar</h2>
+          <a class="link-more" href="shop.html">Hamısına bax →</a>
+        </div>
+        <div class="product-grid" id="featured-grid"></div>
+      </div>
+    </section>
+  </main>
+  <footer id="site-footer"></footer>
+  <div id="toast-container" aria-live="polite"></div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/cart.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/home.js"></script>
+</body>
+</html>

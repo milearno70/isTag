@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Qeydiyyat | ShopApp</title>
+  <meta name="description" content="ShopApp: onlayn mağaza">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main>
+    <div class="auth-wrap">
+      <div class="auth-card">
+        <h1>Qeydiyyat</h1>
+        <p class="sub">Yeni hesab yaradın.</p>
+        <form id="register-form" novalidate>
+          <div class="form-alert" role="alert" hidden></div>
+          <div class="field">
+            <label for="reg-username">İstifadəçi adı</label>
+            <input type="text" id="reg-username" name="username" placeholder="İstifadəçi adı" autocomplete="username">
+          </div>
+          <div class="field">
+            <label for="reg-email">Email</label>
+            <input type="email" id="reg-email" name="email" placeholder="ad@example.com" autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="reg-password">Şifrə</label>
+            <input type="password" id="reg-password" name="password" placeholder="Minimum 6 simvol" autocomplete="new-password">
+          </div>
+          <div class="field">
+            <label for="reg-confirm">Şifrə təkrarı</label>
+            <input type="password" id="reg-confirm" name="confirm" placeholder="Şifrəni təkrar yazın" autocomplete="new-password">
+          </div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg">Qeydiyyatdan keç</button>
+        </form>
+        <p class="auth-switch">Artıq hesabınız var? <a href="login.html">Daxil olun</a></p>
+      </div>
+    </div>
+  </main>
+  <footer id="site-footer"></footer>
+  <div id="toast-container" aria-live="polite"></div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/cart.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/ui.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daxil ol | ShopApp</title>
+  <meta name="description" content="ShopApp: onlayn mağaza">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main>
+    <div class="auth-wrap">
+      <div class="auth-card">
+        <h1>Daxil ol</h1>
+        <p class="sub">Hesabınıza daxil olmaq üçün məlumatları yazın.</p>
+        <form id="login-form" novalidate>
+          <div class="form-alert" role="alert" hidden></div>
+          <div class="field">
+            <label for="login-email">Email</label>
+            <input type="email" id="login-email" name="email" placeholder="ad@example.com" autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="login-password">Şifrə</label>
+            <input type="password" id="login-password" name="password" placeholder="Şifrəniz" autocomplete="current-password">
+          </div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg">Daxil ol</button>
+        </form>
+        <p class="auth-switch">Hesabınız yoxdur? <a href="register.html">Qeydiyyatdan keçin</a></p>
+        <p class="demo-note">Demo admin: <strong>admin@shop.az</strong> / <strong>admin123</strong></p>
+      </div>
+    </div>
+  </main>
+  <footer id="site-footer"></footer>
+  <div id="toast-container" aria-live="polite"></div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/cart.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/ui.js"></script>
+
+</body>
+</html>

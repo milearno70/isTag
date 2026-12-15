@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Səbət | ShopApp</title>
+  <meta name="description" content="ShopApp: onlayn mağaza">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main>
+    <div class="container">
+      <div class="page-head"><h1>Alış-veriş səbəti</h1></div>
+
+      <div class="empty-state" id="cart-empty" hidden>
+        <div class="empty-icon">🛒</div>
+        <h2>Səbətiniz boşdur</h2>
+        <p>Hələ səbətə heç bir məhsul əlavə etməmisiniz.</p>
+        <a class="btn btn-primary btn-lg" href="shop.html">Alış-verişə başla</a>
+      </div>
+
+      <div class="cart-layout" id="cart-layout" hidden>
+        <div>
+          <div class="cart-list" id="cart-list"></div>
+          <p style="margin-top:14px"><button type="button" class="link-remove" id="clear-cart">Səbəti təmizlə</button></p>
+        </div>
+        <aside class="summary">
+          <h2>Sifariş xülasəsi</h2>
+          <div class="summary-row"><span>Məhsul sayı</span><span id="sum-count">0</span></div>
+          <div class="summary-row"><span>Ara cəm</span><span id="sum-subtotal">0.00 ₼</span></div>
+          <div class="summary-row total"><span>Ümumi</span><span id="sum-total">0.00 ₼</span></div>
+          <button type="button" class="btn btn-primary btn-block btn-lg" id="checkout-btn">Sifarişi tamamla</button>
+          <a class="btn btn-outline btn-block" href="shop.html">Alış-verişə davam et</a>
+        </aside>
+      </div>
+    </div>
+  </main>
+  <footer id="site-footer"></footer>
+  <div id="toast-container" aria-live="polite"></div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/cart.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/cartpage.js"></script>
+</body>
+</html>

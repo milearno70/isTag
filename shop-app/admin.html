@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin Panel | ShopApp</title>
+  <meta name="description" content="ShopApp: onlayn mağaza">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main>
+    <div class="container">
+      <div class="empty-state access-denied" id="admin-guard" hidden>
+        <div class="empty-icon">🔒</div>
+        <h2>Giriş məhdudlaşdırılıb</h2>
+        <p id="guard-text"></p>
+        <a class="btn btn-primary" id="guard-login" href="login.html">Daxil ol</a>
+      </div>
+
+      <div id="admin-content" hidden>
+        <div class="page-head"><h1>Admin Panel</h1><p>Məhsulları idarə edin. Dəyişikliklər dərhal mağazada görünür.</p></div>
+
+        <div class="admin-layout">
+          <section class="panel">
+            <h2 id="form-title">Yeni məhsul əlavə et</h2>
+            <form id="product-form" novalidate>
+              <div class="field">
+                <label for="p-name">Ad</label>
+                <input type="text" id="p-name" name="name" placeholder="Məhsulun adı">
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="p-price">Qiymət (₼)</label>
+                  <input type="number" id="p-price" name="price" step="0.01" min="0" placeholder="0.00">
+                </div>
+                <div class="field">
+                  <label for="p-stock">Stok</label>
+                  <input type="number" id="p-stock" name="stock" min="0" step="1" placeholder="0">
+                </div>
+              </div>
+              <div class="field">
+                <label for="p-category">Kateqoriya</label>
+                <input type="text" id="p-category" name="category" list="category-list" placeholder="Məs: Elektronika">
+                <datalist id="category-list"></datalist>
+              </div>
+              <div class="field">
+                <label for="image-url">Şəkil URL</label>
+                <input type="url" id="image-url" name="image" placeholder="https://...">
+              </div>
+              <div class="field">
+                <label for="image-file">və ya fayl seçin</label>
+                <input type="file" id="image-file" name="imageFile" accept="image/*">
+                <span class="hint">Böyük şəkillər avtomatik kiçildilir.</span>
+                <img id="image-preview" class="img-preview" alt="Şəkil önbaxışı" hidden>
+              </div>
+              <div class="field">
+                <label for="p-desc">Təsvir</label>
+                <textarea id="p-desc" name="description" placeholder="Məhsul haqqında ətraflı məlumat"></textarea>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="submit-btn">Əlavə et</button>
+                <button type="button" class="btn btn-outline" id="cancel-btn" hidden>Ləğv et</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel">
+            <h2>Məhsullar</h2>
+            <div class="stats">
+              <div class="stat"><strong id="stat-products">0</strong><small>Məhsul</small></div>
+              <div class="stat"><strong id="stat-categories">0</strong><small>Kateqoriya</small></div>
+              <div class="stat"><strong id="stat-stock">0</strong><small>Ümumi stok</small></div>
+            </div>
+            <div class="table-wrap">
+              <table class="data">
+                <thead><tr><th>Şəkil</th><th>Ad</th><th>Kateqoriya</th><th>Qiymət</th><th>Stok</th><th>Əməliyyat</th></tr></thead>
+                <tbody id="product-rows"></tbody>
+              </table>
+            </div>
+            <p class="hint" id="table-empty" hidden style="padding:16px 0">Hələ məhsul yoxdur. Soldakı formadan əlavə edin.</p>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+  <footer id="site-footer"></footer>
+  <div id="toast-container" aria-live="polite"></div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/cart.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
