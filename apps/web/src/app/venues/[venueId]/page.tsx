@@ -3,12 +3,9 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { VenueDetailView } from "@/components/VenueDetailView";
 import { ApiError, getVenue, getVenueMenu } from "@/lib/api/server";
-import { listVenueReviews } from "@/lib/mockStore";
+import { VENUE_META } from "@/lib/mockData";
 
-type Props = {
-  params: Promise<{ venueId: string }>;
-  searchParams: Promise<{ date?: string; guests?: string }>;
-};
+type Props = { params: Promise<{ venueId: string }> };
 
 const load = cache(async (venueId: string) => {
   try {
@@ -25,23 +22,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: venue.name, description: venue.description };
 }
 
-export default async function VenuePage({ params, searchParams }: Props) {
-  const { venueId } = await params;
-  const sp = await searchParams;
-  const { venue, menu } = await load(venueId);
-  const initialReviews = listVenueReviews(venue.id);
+export default async function VenuePage({ params }: Props) {
+  const { venue, menu } = await load((await params).venueId);
+  const meta = VENUE_META[venue.id];
 
-  const initialDate = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : undefined;
-  const initialGuests =
-    sp.guests && /^[1-9]\d*$/.test(sp.guests) ? Number(sp.guests) : undefined;
-
-  return (
-    <VenueDetailView
-      venue={venue}
-      menu={menu}
-      initialReviews={initialReviews}
-      initialDate={initialDate}
-      initialGuests={initialGuests}
-    />
-  );
+  return <VenueDetailView venue={venue} menu={menu} meta={meta} />;
 }

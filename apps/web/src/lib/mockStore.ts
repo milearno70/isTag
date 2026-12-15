@@ -1,22 +1,9 @@
 import crypto from "node:crypto";
-import type { components, operations } from "./api/schema";
-import { todayInBaku } from "./format";
-import { getMockVenueById, getMockVenueMenu, getMockVenues, venues, VENUE_META } from "./mockData";
+import fs from "node:fs";
+import path from "node:path";
+import type { components } from "./api/schema";
+import { getMockVenueById, getMockVenueMenu, venues, VENUE_META } from "./mockData";
 import { isValidAzPhone, isValidOtpCode } from "./reservation";
-import { hashOtpValue, verifyHashedOtp } from "./smsGateway";
-
-type VenueQuery = NonNullable<operations["listVenues"]["parameters"]["query"]>;
-type VenuePage = operations["listVenues"]["responses"][200]["content"]["application/json"];
-
-export interface VenueReview {
-  id: string;
-  venueId: string;
-  authorName: string;
-  rating: number;
-  comment: string;
-  eventType: string;
-  createdAt: string;
-}
 
 export type User = components["schemas"]["User"];
 export type Reservation = components["schemas"]["Reservation"];
@@ -33,8 +20,7 @@ export type Payment = components["schemas"]["Payment"];
 export type Refund = components["schemas"]["Refund"];
 
 interface OtpChallenge {
-  codeHash: string;
-  externalVerify?: boolean;
+  code: string;
   expiresAt: number;
   resendAllowedAt: number;
   attempts: number;
@@ -43,6 +29,14 @@ interface OtpChallenge {
 interface StoredReservation extends Reservation {
   userId: string;
   idempotencyKey?: string;
+}
+
+export interface PartnerApplication {
+  id: string;
+  venueName: string;
+  phone: string;
+  status: "NEW" | "REVIEWED";
+  createdAt: string;
 }
 
 interface MockStore {
@@ -58,10 +52,91 @@ interface MockStore {
   rejectionReasons: Map<string, string>; // venueId -> reason
   payments: Payment[];
   refunds: Refund[];
-  reviews: Map<string, VenueReview[]>; // venueId -> reviews
+  partnerApplications: PartnerApplication[];
+}
+
+interface SerializedStore {
+  usersByPhone: [string, User][];
+  sessions: [string, string][];
+  reservations: [string, StoredReservation][];
+  idempotencyIndex: [string, string][];
+  blocks: Block[];
+  partnerVenueIds: [string, string[]][];
+  menus: [string, Menu][];
+  adminVenues: AdminVenue[];
+  rejectionReasons: [string, string][];
+  payments: Payment[];
+  refunds: Refund[];
+  partnerApplications?: PartnerApplication[];
 }
 
 const g = globalThis as unknown as { __istagStore?: MockStore };
+
+function isTestRuntime(): boolean {
+  return Boolean(process.env.VITEST) || process.env.NODE_ENV === "test";
+}
+
+function getStoreFilePath(): string {
+  return path.join(process.cwd(), ".data", "istag-store.json");
+}
+
+function saveStoreToDisk(store: MockStore): void {
+  if (isTestRuntime()) return;
+  try {
+    const filePath = getStoreFilePath();
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const payload: SerializedStore = {
+      usersByPhone: Array.from(store.usersByPhone.entries()),
+      sessions: Array.from(store.sessions.entries()),
+      reservations: Array.from(store.reservations.entries()),
+      idempotencyIndex: Array.from(store.idempotencyIndex.entries()),
+      blocks: store.blocks,
+      partnerVenueIds: Array.from(store.partnerVenueIds.entries()),
+      menus: Array.from(store.menus.entries()),
+      adminVenues: store.adminVenues,
+      rejectionReasons: Array.from(store.rejectionReasons.entries()),
+      payments: store.payments,
+      refunds: store.refunds,
+      partnerApplications: store.partnerApplications,
+    };
+    const tmpPath = `${filePath}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(payload), "utf8");
+    fs.renameSync(tmpPath, filePath);
+  } catch {
+    // Ignore disk persistence errors in restricted environments
+  }
+}
+
+function loadStoreFromDisk(): MockStore | null {
+  if (isTestRuntime()) return null;
+  try {
+    const filePath = getStoreFilePath();
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, "utf8");
+    const parsed = JSON.parse(raw) as SerializedStore;
+    if (!parsed || !Array.isArray(parsed.usersByPhone)) return null;
+    const seed = createInitialStore();
+    return {
+      usersByPhone: new Map(parsed.usersByPhone),
+      sessions: new Map(parsed.sessions ?? []),
+      otps: new Map(),
+      reservations: new Map(parsed.reservations ?? []),
+      idempotencyIndex: new Map(parsed.idempotencyIndex ?? []),
+      blocks: Array.isArray(parsed.blocks) ? parsed.blocks : seed.blocks,
+      partnerVenueIds: new Map(parsed.partnerVenueIds ?? Array.from(seed.partnerVenueIds.entries())),
+      menus: new Map(parsed.menus ?? []),
+      adminVenues: Array.isArray(parsed.adminVenues) ? parsed.adminVenues : seed.adminVenues,
+      rejectionReasons: new Map(parsed.rejectionReasons ?? []),
+      payments: Array.isArray(parsed.payments) ? parsed.payments : seed.payments,
+      refunds: Array.isArray(parsed.refunds) ? parsed.refunds : seed.refunds,
+      partnerApplications: Array.isArray(parsed.partnerApplications)
+        ? parsed.partnerApplications
+        : seed.partnerApplications,
+    };
+  } catch {
+    return null;
+  }
+}
 
 function cloneMenu(menu: Menu): Menu {
   return {
@@ -244,130 +319,53 @@ function createInitialStore(): MockStore {
         createdAt: new Date(now - 86400 * 1000 * 3).toISOString(),
       },
     ],
-    reviews: new Map<string, VenueReview[]>([
-      [
-        "00000000-0000-4000-8000-000000000001",
-        [
-          {
-            id: "rev-1",
-            venueId: "00000000-0000-4000-8000-000000000001",
-            authorName: "Nigar & Kamran",
-            rating: 5,
-            eventType: "Toy mərasimi · 350 qonaq",
-            comment: "Zalın akustikası, işıqlandırması və Şah Plovun təqdimatı möhtəşəm idi. Qonaqların hamısı çox razı qaldı.",
-            createdAt: "2026-11-18T18:30:00.000Z",
-          },
-          {
-            id: "rev-2",
-            venueId: "00000000-0000-4000-8000-000000000001",
-            authorName: "Rəşad Əliyev",
-            rating: 5,
-            eventType: "Nişan · 160 qonaq",
-            comment: "Chamber Salon ailəvi tədbirimiz üçün ideal ölçüdə idi. Menyu kalkulyatorundakı qiymətlə yekun hesab tam üst-üstə düşdü.",
-            createdAt: "2026-10-29T14:15:00.000Z",
-          },
-        ],
-      ],
-      [
-        "00000000-0000-4000-8000-000000000002",
-        [
-          {
-            id: "rev-3",
-            venueId: "00000000-0000-4000-8000-000000000002",
-            authorName: "Səbinə Həsənova",
-            rating: 5,
-            eventType: "Açıq hava toyu · 180 qonaq",
-            comment: "Zeytun ağacları altındakı axşam işıqlandırması nağıl kimi idi. Açıq mərasim sahəsi də xüsusi gözəllik qatdı.",
-            createdAt: "2026-10-12T19:00:00.000Z",
-          },
-        ],
-      ],
-      [
-        "00000000-0000-4000-8000-000000000003",
-        [
-          {
-            id: "rev-4",
-            venueId: "00000000-0000-4000-8000-000000000003",
-            authorName: "Tural Məmmədli",
-            rating: 5,
-            eventType: "Korporativ qala · 280 qonaq",
-            comment: "Bakı buxtasına açılan panorama və 5 ulduzlu xidmət səviyyəsi qonaqlarımızı heyran etdi.",
-            createdAt: "2026-11-05T20:10:00.000Z",
-          },
-        ],
-      ],
-    ]),
+    partnerApplications: [
+      {
+        id: "00000000-0000-4000-9500-000000000001",
+        venueName: "Absheron Pearl Garden",
+        phone: "+994503112233",
+        status: "NEW",
+        createdAt: new Date(now - 3600 * 1000 * 5).toISOString(),
+      },
+    ],
   };
 }
 
 export function getStore(): MockStore {
   if (!g.__istagStore) {
-    g.__istagStore = createInitialStore();
+    g.__istagStore = loadStoreFromDisk() ?? createInitialStore();
   }
   return g.__istagStore;
 }
 
-const RUNTIME_WEBHOOK_FALLBACK = crypto.randomBytes(32).toString("hex");
 export const DEMO_OTP_CODE = "123456";
-export const WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET?.trim() || RUNTIME_WEBHOOK_FALLBACK;
+export const WEBHOOK_SECRET = "istag-demo-webhook-secret";
 
-export function getWebhookSecret(): string {
-  return process.env.PAYMENT_WEBHOOK_SECRET?.trim() || WEBHOOK_SECRET;
-}
-
-function timingSafeStringEqual(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
-
-export function checkOtpRequestAllowed(phone: string):
-  | { ok: true }
-  | { ok: false; status: 400 | 429; code: string; message: string } {
+export function requestOtpCode(phone: string):
+  | { status: 202; resendAfterSeconds: number }
+  | { status: 400 | 429; code: string; message: string } {
   if (!isValidAzPhone(phone)) {
     return {
-      ok: false,
       status: 400,
       code: "INVALID_PHONE",
       message: "Telefon nömrəsi +994XXXXXXXXX formatında olmalıdır.",
     };
   }
+
   const store = getStore();
   const now = Date.now();
   const existing = store.otps.get(phone);
   if (existing && now < existing.resendAllowedAt) {
     const wait = Math.ceil((existing.resendAllowedAt - now) / 1000);
     return {
-      ok: false,
       status: 429,
       code: "TOO_MANY_REQUESTS",
       message: `Yeni kod üçün ${wait} saniyə gözləyin.`,
     };
   }
-  return { ok: true };
-}
 
-export function requestOtpCode(
-  phone: string,
-  options?: { customCodeHash?: string; externalVerify?: boolean },
-):
-  | { status: 202; resendAfterSeconds: number }
-  | { status: 400 | 429; code: string; message: string } {
-  const check = checkOtpRequestAllowed(phone);
-  if (!check.ok) {
-    return {
-      status: check.status,
-      code: check.code,
-      message: check.message,
-    };
-  }
-
-  const now = Date.now();
-  const codeHash = options?.customCodeHash ?? hashOtpValue(phone, DEMO_OTP_CODE);
-  getStore().otps.set(phone, {
-    codeHash,
-    externalVerify: options?.externalVerify,
+  store.otps.set(phone, {
+    code: DEMO_OTP_CODE,
     expiresAt: now + 5 * 60 * 1000,
     resendAllowedAt: now + 60 * 1000,
     attempts: 0,
@@ -376,48 +374,9 @@ export function requestOtpCode(
   return { status: 202, resendAfterSeconds: 60 };
 }
 
-export function getActiveOtpChallenge(phone: string): {
-  status: 200;
-  externalVerify: boolean;
-} | { status: 400 | 429; code: string; message: string } {
-  if (!isValidAzPhone(phone)) {
-    return {
-      status: 400,
-      code: "INVALID_INPUT",
-      message: "Telefon və ya 6 rəqəmli kod formatı yanlışdır.",
-    };
-  }
-  const store = getStore();
-  const challenge = store.otps.get(phone);
-  if (!challenge) {
-    return {
-      status: 400,
-      code: "OTP_NOT_FOUND",
-      message: "Bu nömrə üçün aktiv OTP sorğusu yoxdur. Yenidən kod göndərin.",
-    };
-  }
-  if (Date.now() > challenge.expiresAt) {
-    store.otps.delete(phone);
-    return {
-      status: 400,
-      code: "OTP_EXPIRED",
-      message: "Kodun vaxtı bitib. Zəhmət olmasa yeni kod göndərin.",
-    };
-  }
-  if (challenge.attempts >= 5) {
-    return {
-      status: 429,
-      code: "TOO_MANY_ATTEMPTS",
-      message: "Çox sayda yanlış cəhd. Yeni kod istəyin.",
-    };
-  }
-  return { status: 200, externalVerify: Boolean(challenge.externalVerify) };
-}
-
 export function verifyOtpCode(
   phone: string,
   code: string,
-  options?: { externalVerified?: boolean },
 ):
   | { status: 200; user: User; sessionToken: string }
   | { status: 400 | 429; code: string; message: string } {
@@ -456,11 +415,7 @@ export function verifyOtpCode(
     };
   }
 
-  const matched = challenge.externalVerify
-    ? Boolean(options?.externalVerified)
-    : verifyHashedOtp(phone, code, challenge.codeHash);
-
-  if (!matched) {
+  if (challenge.code !== code.trim()) {
     challenge.attempts += 1;
     return {
       status: 400,
@@ -484,6 +439,7 @@ export function verifyOtpCode(
 
   const sessionToken = crypto.randomUUID();
   store.sessions.set(sessionToken, user.id);
+  saveStoreToDisk(store);
 
   return { status: 200, user, sessionToken };
 }
@@ -501,68 +457,25 @@ export function getUserBySession(sessionToken: string | undefined): User | null 
 
 export function destroySession(sessionToken: string | undefined) {
   if (!sessionToken) return;
-  getStore().sessions.delete(sessionToken);
-}
-
-export function updateUserName(userId: string, name: string): User | null {
-  const cleaned = name.trim();
-  if (!cleaned) return null;
   const store = getStore();
-  for (const user of store.usersByPhone.values()) {
-    if (user.id === userId) {
-      user.name = cleaned.slice(0, 80);
-      return { ...user };
-    }
+  if (store.sessions.delete(sessionToken)) {
+    saveStoreToDisk(store);
   }
-  return null;
-}
-
-export function isHallFreeOnDate(hallId: string, date: string): boolean {
-  refreshExpiredReservations();
-  const store = getStore();
-  if (store.blocks.some((b) => b.hallId === hallId && b.date === date)) {
-    return false;
-  }
-  for (const r of store.reservations.values()) {
-    if (
-      r.hallId === hallId &&
-      r.date === date &&
-      (r.status === "HELD" || r.status === "CONFIRMED" || r.status === "COMPLETED")
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-export function queryCatalogVenues(query: VenueQuery = {}): VenuePage {
-  if (!query.date) {
-    return getMockVenues(query);
-  }
-  const page = query.page ?? 1;
-  const pageSize = query.pageSize ?? 12;
-  const minGuests = query.guests ?? 1;
-  const allMatching = getMockVenues({ ...query, page: 1, pageSize: 100 }).items;
-  const availableOnDate = allMatching.filter((v) => {
-    const halls = VENUE_META[v.id]?.halls ?? [];
-    return halls.some((h) => h.capacity >= minGuests && isHallFreeOnDate(h.id, query.date!));
-  });
-  return {
-    items: availableOnDate.slice((page - 1) * pageSize, page * pageSize),
-    page,
-    pageSize,
-    total: availableOnDate.length,
-  };
 }
 
 /** Reconcile expired HELD reservations automatically. */
 export function refreshExpiredReservations() {
   const store = getStore();
   const now = Date.now();
+  let changed = false;
   for (const r of store.reservations.values()) {
     if (r.status === "HELD" && r.expiresAt && now > Date.parse(r.expiresAt)) {
       r.status = "EXPIRED";
+      changed = true;
     }
+  }
+  if (changed) {
+    saveStoreToDisk(store);
   }
 }
 
@@ -634,14 +547,6 @@ export function createUserReservation(
     }
   }
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < todayInBaku()) {
-    return {
-      status: 400,
-      code: "INVALID_DATE",
-      message: "Keçmiş tarix üçün rezervasiya yaratmaq olmaz. Zəhmət olmasa gələcək tarix seçin.",
-    };
-  }
-
   // Locate venue for hallId
   let matchedVenue: (typeof venues)[number] | null = null;
   for (const v of venues) {
@@ -704,6 +609,7 @@ export function createUserReservation(
 
   store.reservations.set(reservation.id, reservation);
   store.idempotencyIndex.set(idemComposite, reservation.id);
+  saveStoreToDisk(store);
 
   return { status: 201, reservation: stripInternal(reservation) };
 }
@@ -738,13 +644,15 @@ export function cancelUserReservation(
   reservationId: string,
 ): { status: 200; reservation: Reservation } | { status: 403 | 404 | 409; message: string } {
   refreshExpiredReservations();
-  const r = getStore().reservations.get(reservationId);
+  const store = getStore();
+  const r = store.reservations.get(reservationId);
   if (!r) return { status: 404, message: "Rezervasiya tapılmadı." };
   if (r.userId !== userId) return { status: 403, message: "Bu rezervasiyaya giriş icazəniz yoxdur." };
   if (r.status === "CANCELLED" || r.status === "EXPIRED" || r.status === "COMPLETED") {
     return { status: 409, message: "Bu rezervasiya artıq ləğv edilə bilməz." };
   }
   r.status = "CANCELLED";
+  saveStoreToDisk(store);
   return { status: 200, reservation: stripInternal(r) };
 }
 
@@ -770,8 +678,7 @@ export function applyPaymentWebhook(
   reservationId: string,
   outcome: "PAID" | "FAILED",
 ): { status: 204 } | { status: 400 | 401 | 404; message: string } {
-  const expectedSecret = getWebhookSecret();
-  if (!signature || !timingSafeStringEqual(signature, expectedSecret)) {
+  if (signature !== WEBHOOK_SECRET) {
     return { status: 401, message: "Yanlış webhook imzası." };
   }
   refreshExpiredReservations();
@@ -779,39 +686,52 @@ export function applyPaymentWebhook(
   const r = store.reservations.get(reservationId);
   if (!r) return { status: 404, message: "Rezervasiya tapılmadı." };
 
-  if (outcome === "PAID" && r.status === "HELD") {
-    r.status = "CONFIRMED";
-    const alreadyPaid = store.payments.some((p) => p.reservationId === r.id && p.status === "PAID");
-    if (!alreadyPaid) {
-      store.payments.unshift({
-        id: crypto.randomUUID(),
-        reservationId: r.id,
-        amount: r.quote.deposit,
-        status: "PAID",
-        createdAt: new Date().toISOString(),
-      });
-    }
-  } else if (outcome === "PAID" && r.status === "EXPIRED") {
-    const paymentId = `pay_${r.id}`;
-    const existingPaid = store.payments.find((p) => p.id === paymentId || (p.reservationId === r.id && p.status === "PAID"));
-    if (!existingPaid) {
+  const alreadyPaid = store.payments.some((p) => p.reservationId === r.id && p.status === "PAID");
+
+  if (outcome === "PAID") {
+    if (r.status === "HELD") {
+      r.status = "CONFIRMED";
+      if (!alreadyPaid) {
+        store.payments.unshift({
+          id: crypto.randomUUID(),
+          reservationId: r.id,
+          amount: r.quote.deposit,
+          status: "PAID",
+          createdAt: new Date().toISOString(),
+        });
+      }
+      saveStoreToDisk(store);
+    } else if (r.status === "CONFIRMED") {
+      // Idempotent retry: ensure at least one PAID payment exists without duplicating
+      if (!alreadyPaid) {
+        store.payments.unshift({
+          id: crypto.randomUUID(),
+          reservationId: r.id,
+          amount: r.quote.deposit,
+          status: "PAID",
+          createdAt: new Date().toISOString(),
+        });
+        saveStoreToDisk(store);
+      }
+    } else if ((r.status === "EXPIRED" || r.status === "CANCELLED") && !alreadyPaid) {
+      // Late payment after hold expired or was cancelled: record payment + pending refund so funds are never lost
+      const nowIso = new Date().toISOString();
+      const paymentId = crypto.randomUUID();
       store.payments.unshift({
         id: paymentId,
         reservationId: r.id,
         amount: r.quote.deposit,
         status: "PAID",
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       });
-    }
-    const alreadyRefunded = store.refunds.some((ref) => ref.paymentId === (existingPaid?.id ?? paymentId));
-    if (!alreadyRefunded) {
       store.refunds.unshift({
         id: crypto.randomUUID(),
-        paymentId: existingPaid?.id ?? paymentId,
+        paymentId,
         amount: r.quote.deposit,
         status: "PENDING",
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       });
+      saveStoreToDisk(store);
     }
   } else if (outcome === "FAILED" && r.status === "HELD") {
     store.payments.unshift({
@@ -821,6 +741,7 @@ export function applyPaymentWebhook(
       status: "FAILED",
       createdAt: new Date().toISOString(),
     });
+    saveStoreToDisk(store);
   }
   return { status: 204 };
 }
@@ -1005,6 +926,7 @@ export function createPartnerBlock(
     date,
   };
   store.blocks.push(block);
+  saveStoreToDisk(store);
   return { status: 201, block };
 }
 
@@ -1029,6 +951,7 @@ export function deletePartnerBlock(
   }
 
   store.blocks.splice(idx, 1);
+  saveStoreToDisk(store);
   return { status: 204 };
 }
 
@@ -1071,6 +994,7 @@ export function createPartnerDish(
     available: input.available,
   };
   menu.extras.push(dish);
+  saveStoreToDisk(getStore());
   return { status: 201, dish: { ...dish } };
 }
 
@@ -1117,7 +1041,10 @@ export function updatePartnerDish(
         if (d.id === dishId) apply(d);
       }
     }
-    if (updated) return { status: 200, dish: updated };
+    if (updated) {
+      saveStoreToDisk(getStore());
+      return { status: 200, dish: updated };
+    }
   }
 
   return { status: 404, code: "NOT_FOUND", message: "Yemək tapılmadı." };
@@ -1167,6 +1094,7 @@ export function createPartnerPackage(
     dishes,
   };
   menu.packages.push(pkg);
+  saveStoreToDisk(getStore());
   return { status: 201, pkg: { ...pkg, dishes: pkg.dishes.map((d) => ({ ...d })) } };
 }
 
@@ -1204,6 +1132,7 @@ export function updatePartnerPackage(
     pkg.type = input.type;
     pkg.pricePerPerson = input.pricePerPerson;
     pkg.dishes = dishes;
+    saveStoreToDisk(getStore());
 
     return { status: 200, pkg: { ...pkg, dishes: pkg.dishes.map((d) => ({ ...d })) } };
   }
@@ -1256,11 +1185,11 @@ export function verifyAdminVenue(
   }
 
   venue.status = nextStatus;
+  store.rejectionReasons.delete(venueId);
   if (decision === "REJECT" && reason) {
     store.rejectionReasons.set(venueId, reason.trim());
-  } else {
-    store.rejectionReasons.delete(venueId);
   }
+  saveStoreToDisk(store);
 
   return { status: 200, venue: { ...venue } };
 }
@@ -1277,12 +1206,14 @@ export function setAdminVenueCommission(
     };
   }
 
-  const venue = getStore().adminVenues.find((v) => v.id === venueId);
+  const store = getStore();
+  const venue = store.adminVenues.find((v) => v.id === venueId);
   if (!venue) {
     return { status: 404, code: "NOT_FOUND", message: "Məkan tapılmadı." };
   }
 
   venue.commissionBps = commissionBps;
+  saveStoreToDisk(store);
   return { status: 200, venue: { ...venue } };
 }
 
@@ -1331,71 +1262,50 @@ export function createAdminRefund(
     createdAt: new Date().toISOString(),
   };
   store.refunds.unshift(refund);
+  saveStoreToDisk(store);
   return { status: 201, refund: { ...refund } };
 }
 
-// --- Partner Applications & Venue Reviews ---
-
-export function submitPartnerApplication(input: {
-  venueName: string;
-  category: "WEDDING_HALL" | "RESTAURANT" | "LOUNGE";
-  contactPhone: string;
-}): { status: 201; venue: AdminVenue } | { status: 400; code: string; message: string } {
-  const venueName = input.venueName.trim();
-  const contactPhone = input.contactPhone.trim();
-  if (venueName.length < 2 || contactPhone.length < 7) {
-    return {
-      status: 400,
-      code: "INVALID_APPLICATION",
-      message: "Məkan adı və əlaqə nömrəsi düzgün daxil edilməlidir.",
-    };
+export function submitPartnerApplication(
+  venueName: string,
+  phone: string,
+): { status: 201; application: PartnerApplication } | { status: 400; code: string; message: string } {
+  const cleanName = venueName.trim();
+  const cleanPhone = phone.replace(/\s+/g, "");
+  if (cleanName.length < 2) {
+    return { status: 400, code: "INVALID_NAME", message: "Məkan adı ən azı 2 simvol olmalıdır." };
   }
-
-  const venue: AdminVenue = {
-    id: crypto.randomUUID(),
-    name: venueName.slice(0, 120),
-    category: input.category,
-    status: "PENDING",
-    commissionBps: 800,
-  };
-  getStore().adminVenues.unshift(venue);
-  return { status: 201, venue: { ...venue } };
-}
-
-export function listVenueReviews(venueId: string): VenueReview[] {
-  return [...(getStore().reviews.get(venueId) ?? [])].sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt),
-  );
-}
-
-export function addVenueReview(
-  venueId: string,
-  user: User,
-  input: { rating: number; eventType?: string; comment: string },
-): { status: 201; review: VenueReview } | { status: 400 | 404; code: string; message: string } {
-  if (!venues.some((v) => v.id === venueId)) {
-    return { status: 404, code: "NOT_FOUND", message: "Məkan tapılmadı." };
-  }
-  const comment = input.comment.trim();
-  if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5 || comment.length < 5) {
-    return {
-      status: 400,
-      code: "INVALID_REVIEW",
-      message: "Reytinq 1–5 arası tam ədəd, rəy isə ən azı 5 simvol olmalıdır.",
-    };
+  if (!isValidAzPhone(cleanPhone)) {
+    return { status: 400, code: "INVALID_PHONE", message: "Əlaqə nömrəsi +994XXXXXXXXX formatında olmalıdır." };
   }
 
   const store = getStore();
-  const review: VenueReview = {
+  const application: PartnerApplication = {
     id: crypto.randomUUID(),
-    venueId,
-    authorName: user.name?.trim() || `Qonaq ${user.phone.slice(-4)}`,
-    rating: input.rating,
-    eventType: input.eventType?.trim() || "Tədbir",
-    comment: comment.slice(0, 500),
+    venueName: cleanName,
+    phone: cleanPhone,
+    status: "NEW",
     createdAt: new Date().toISOString(),
   };
-  const existing = store.reviews.get(venueId) ?? [];
-  store.reviews.set(venueId, [review, ...existing]);
-  return { status: 201, review: { ...review } };
+  store.partnerApplications.unshift(application);
+  saveStoreToDisk(store);
+  return { status: 201, application: { ...application } };
 }
+
+export function listPartnerApplications(): PartnerApplication[] {
+  return [...getStore().partnerApplications].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function reviewPartnerApplication(
+  applicationId: string,
+): { status: 200; application: PartnerApplication } | { status: 404; code: string; message: string } {
+  const store = getStore();
+  const app = store.partnerApplications.find((a) => a.id === applicationId);
+  if (!app) {
+    return { status: 404, code: "NOT_FOUND", message: "Müraciət tapılmadı." };
+  }
+  app.status = "REVIEWED";
+  saveStoreToDisk(store);
+  return { status: 200, application: { ...app } };
+}
+

@@ -2,17 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import type { components } from "@/lib/api/schema";
-import { auth } from "@/lib/firebase";
-import { listFirestoreReservations, updateFirestoreUserProfile } from "@/lib/firestoreRepo";
-import { formatMoney, formatWholeAzn } from "@/lib/format";
+import { formatWholeAzn } from "@/lib/format";
 import { LANG_OPTIONS, pickLang } from "@/lib/i18n";
 import { venues } from "@/lib/mockData";
-import { getRemainingSeconds } from "@/lib/reservation";
 
 type Reservation = components["schemas"]["Reservation"];
+
 type ActiveDrawer = null | "edit" | "favorites" | "notifications" | "settings" | "help" | "partnerAccess";
 
 function getInitials(name: string): string {
@@ -29,11 +27,6 @@ export function ProfileView() {
     dark,
     setDarkMode,
     user,
-    firebaseUser,
-    authChecked,
-    authBusy,
-    signInWithGoogle,
-    setUser,
     logout,
     openOtpModal,
     profileMeta,
@@ -51,25 +44,14 @@ export function ProfileView() {
   const [liveReservations, setLiveReservations] = useState<Reservation[]>([]);
 
   useEffect(() => {
-    if (!authChecked || !user) return;
+    if (!user) return;
     let cancelled = false;
-    const fbUser = firebaseUser ?? auth.currentUser;
-    Promise.all([
-      fetch("/api/v1/reservations?scope=active", { cache: "no-store" })
-        .then((res) => (res.ok ? (res.json() as Promise<{ items: Reservation[] }>) : { items: [] }))
-        .catch(() => ({ items: [] as Reservation[] })),
-      fbUser ? listFirestoreReservations(fbUser.uid).catch(() => [] as Reservation[]) : Promise.resolve([] as Reservation[]),
-    ])
-      .then(([apiData, fsItems]) => {
-        if (cancelled) return;
-        const fsSet = new Set(fsItems.map((r) => r.id));
-        const merged = [
-          ...fsItems.filter((r) => r.status === "HELD" || r.status === "CONFIRMED"),
-          ...(apiData.items ?? []).filter(
-            (r) => !fsSet.has(r.id) && (r.status === "HELD" || r.status === "CONFIRMED"),
-          ),
-        ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-        setLiveReservations(merged);
+    fetch("/api/v1/reservations?scope=active", { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<{ items: Reservation[] }>) : { items: [] }))
+      .then((data) => {
+        if (!cancelled) {
+          setLiveReservations(data.items ?? []);
+        }
       })
       .catch(() => {
         if (!cancelled) setLiveReservations([]);
@@ -77,64 +59,7 @@ export function ProfileView() {
     return () => {
       cancelled = true;
     };
-  }, [authChecked, firebaseUser, user]);
-
-  useEffect(() => {
-    if (!drawer) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setDrawer(null);
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [drawer]);
-
-  const notifications = useMemo(() => {
-    if (!user) return [];
-    return liveReservations
-      .filter((r) => !(r.status === "HELD" && getRemainingSeconds(r.expiresAt) <= 0))
-      .slice(0, 5)
-      .map((r) =>
-        r.status === "HELD"
-          ? {
-              id: r.id,
-              title: `${r.venueName} — ${pickLang(lang, {
-                az: "Hold aktivdir",
-                en: "Hold active",
-                ru: "Бронь активна",
-              })}`,
-              body: `${r.date} · ${r.guests} ${pickLang(lang, {
-                az: "qonaq",
-                en: "guests",
-                ru: "гостей",
-              })} · ${pickLang(lang, {
-                az: `Beh (${formatMoney(r.quote.deposit)}) ödənişi gözlənilir.`,
-                en: `Deposit (${formatMoney(r.quote.deposit)}) awaiting payment.`,
-                ru: `Ожидается оплата депозита (${formatMoney(r.quote.deposit)}).`,
-              })}`,
-              href: `/reservations/${r.id}`,
-            }
-          : {
-              id: r.id,
-              title: `${r.venueName} — ${pickLang(lang, {
-                az: "Rezervasiya təsdiqləndi",
-                en: "Booking confirmed",
-                ru: "Бронь подтверждена",
-              })}`,
-              body: `${r.date} · ${r.guests} ${pickLang(lang, {
-                az: "qonaq",
-                en: "guests",
-                ru: "гостей",
-              })} · ${pickLang(lang, {
-                az: "PDF qəbz və zal detalları hazırdır.",
-                en: "PDF receipt and hall details are ready.",
-                ru: "PDF-квитанция и детали зала готовы.",
-              })}`,
-              href: `/reservations/${r.id}`,
-            },
-      );
-  }, [user, liveReservations, lang]);
+  }, [user]);
 
   const displayName = user?.name || profileMeta.name;
   const displaySub = user
@@ -142,7 +67,7 @@ export function ProfileView() {
     : profileMeta.email;
   const initials = getInitials(displayName);
   const favoriteVenues = venues.filter((v) => favoriteIds.includes(v.id));
-  const unreadCount = notifications.length > 0 && !notifRead ? notifications.length : 0;
+  const activeReservations = user ? liveReservations : [];
 
   const openEditDrawer = () => {
     setEditName(user?.name || profileMeta.name);
@@ -150,25 +75,11 @@ export function ProfileView() {
     setDrawer("edit");
   };
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
+  const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanedName = editName.trim() || "Aysel Mammadova";
     const cleanedEmail = editEmail.trim() || "aysel@example.com";
     saveProfileMeta({ name: cleanedName, email: cleanedEmail });
-    if (firebaseUser) {
-      await updateFirestoreUserProfile(firebaseUser.uid, { name: cleanedName });
-      setUser(user ? { ...user, name: cleanedName } : null);
-    } else if (user) {
-      const res = await fetch("/api/v1/auth/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: cleanedName }),
-      });
-      if (res.ok) {
-        const updated = (await res.json()) as typeof user;
-        setUser(updated);
-      }
-    }
     setDrawer(null);
     notify(
       pickLang(lang, {
@@ -178,6 +89,69 @@ export function ProfileView() {
       }),
     );
   };
+
+  const notifications =
+    activeReservations.length > 0
+      ? activeReservations.slice(0, 5).map((r) => ({
+          id: r.id,
+          title:
+            r.status === "HELD"
+              ? pickLang(lang, {
+                  az: `${r.venueName} — Hold aktivdir`,
+                  en: `${r.venueName} — Hold active`,
+                  ru: `${r.venueName} — Бронь активна`,
+                })
+              : pickLang(lang, {
+                  az: `${r.venueName} təsdiqləndi`,
+                  en: `${r.venueName} confirmed`,
+                  ru: `${r.venueName} подтверждён`,
+                }),
+          body:
+            r.status === "HELD"
+              ? pickLang(lang, {
+                  az: `${r.date} tarixi (${r.guests} qonaq) üçün beh ödənişini tamamlayın.`,
+                  en: `Complete your deposit for ${r.date} (${r.guests} guests).`,
+                  ru: `Завершите оплату депозита на ${r.date} (${r.guests} гостей).`,
+                })
+              : pickLang(lang, {
+                  az: `${r.date} tarixi üçün PDF qəbz və zal detalları hazırdır.`,
+                  en: `Your PDF receipt and hall details for ${r.date} are ready.`,
+                  ru: `PDF-квитанция и детали на ${r.date} готовы.`,
+                }),
+          href: `/reservations/${r.id}`,
+        }))
+      : [
+          {
+            id: "n1",
+            title: pickLang(lang, {
+              az: "Shirvanshah Garden — Hold aktivdir",
+              en: "Shirvanshah Garden — Hold active",
+              ru: "Shirvanshah Garden — Бронь активна",
+            }),
+            body: pickLang(lang, {
+              az: "22 Dekabr tarixi üçün 15 dəqiqəlik beh müddəti mövcuddur.",
+              en: "15-minute deposit hold window is active for Dec 22.",
+              ru: "Доступно 15-минутное удержание даты на 22 декабря.",
+            }),
+            href: "/reservations?tab=pending",
+          },
+          {
+            id: "n2",
+            title: pickLang(lang, {
+              az: "Buta Palace təsdiqləndi",
+              en: "Buta Palace booking confirmed",
+              ru: "Buta Palace подтверждён",
+            }),
+            body: pickLang(lang, {
+              az: "PDF qəbz və zal detalları şəxsi kabinetdə hazırdır.",
+              en: "Your PDF receipt and hall details are ready in Reservations.",
+              ru: "PDF-квитанция и детали зала готовы в разделе бронирований.",
+            }),
+            href: "/reservations?tab=upcoming",
+          },
+        ];
+
+  const unreadCount = notifRead ? 0 : notifications.length;
 
   const menuRows: {
     id: string;
@@ -201,7 +175,7 @@ export function ProfileView() {
     {
       id: "upcoming",
       label: pickLang(lang, { az: "Yaxınlaşan tədbirlər", en: "Upcoming Reservations", ru: "Предстоящие события" }),
-      href: "/reservations",
+      href: "/reservations?tab=upcoming",
       icon: (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
           <circle cx="12" cy="12" r="9" />
@@ -212,7 +186,7 @@ export function ProfileView() {
     {
       id: "pending",
       label: pickLang(lang, { az: "Gözləyən sorğular", en: "Pending Requests", ru: "Ожидающие запросы" }),
-      href: "/reservations",
+      href: "/reservations?tab=pending",
       icon: (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
           <circle cx="12" cy="12" r="9" />
@@ -223,7 +197,7 @@ export function ProfileView() {
     {
       id: "history",
       label: pickLang(lang, { az: "Rezervasiya tarixçəsi", en: "Reservation History", ru: "История бронирований" }),
-      href: "/reservations",
+      href: "/reservations?tab=history",
       icon: (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
           <rect x="4" y="4" width="16" height="16" rx="2" />
@@ -501,17 +475,6 @@ export function ProfileView() {
 
         {actionsExpanded && (
           <div className="flex flex-wrap items-center justify-center gap-2.5 border-t border-slate-100 px-5 py-4 dark:border-slate-800">
-            {!firebaseUser && (
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={() => void signInWithGoogle()}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              >
-                {pickLang(lang, { az: "Google ilə daxil ol", en: "Continue with Google", ru: "Войти через Google" })}
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => openOtpModal()}
@@ -537,11 +500,7 @@ export function ProfileView() {
 
       {/* Contextual Modals for Profile Sub-actions */}
       {drawer === "edit" && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -602,11 +561,7 @@ export function ProfileView() {
       )}
 
       {drawer === "favorites" && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -683,11 +638,7 @@ export function ProfileView() {
       )}
 
       {drawer === "notifications" && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -696,63 +647,31 @@ export function ProfileView() {
               <button
                 type="button"
                 onClick={() => setDrawer(null)}
-                aria-label={pickLang(lang, { az: "Bağla", en: "Close", ru: "Закрыть" })}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 ✕
               </button>
             </div>
-            {notifications.length === 0 ? (
-              <div className="mt-4 rounded-xl border border-dashed border-slate-200 p-6 text-center dark:border-slate-700">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {user
-                    ? pickLang(lang, {
-                        az: "Hazırda aktiv bildiriş yoxdur.",
-                        en: "You have no active booking notifications.",
-                        ru: "Активных уведомлений пока нет.",
-                      })
-                    : pickLang(lang, {
-                        az: "Aktiv bron bildirişlərini görmək üçün hesabınıza daxil olun.",
-                        en: "Sign in to receive live updates for your holds and confirmations.",
-                        ru: "Войдите в аккаунт, чтобы видеть уведомления о бронях.",
-                      })}
-                </p>
-                <Link
-                  href={user ? "/venues" : "/reservations"}
-                  onClick={() => setDrawer(null)}
-                  className="mt-3 inline-block rounded-lg bg-[#153375] px-4 py-2 text-xs font-semibold text-white"
-                >
-                  {user
-                    ? pickLang(lang, { az: "Məkanları kəşf et", en: "Explore venues", ru: "Смотреть площадки" })
-                    : pickLang(lang, { az: "Bronlarım", en: "My Reservations", ru: "Мои брони" })}
-                </Link>
-              </div>
-            ) : (
-              <ul className="mt-4 space-y-2.5">
-                {notifications.map((n) => (
-                  <li key={n.id}>
-                    <Link
-                      href={n.href}
-                      onClick={() => setDrawer(null)}
-                      className="block rounded-xl border border-slate-200 p-3.5 transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/70"
-                    >
-                      <p className="text-xs font-bold text-slate-900 dark:text-white">{n.title}</p>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{n.body}</p>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ul className="mt-4 space-y-2.5">
+              {notifications.map((n) => (
+                <li key={n.id}>
+                  <Link
+                    href={n.href}
+                    onClick={() => setDrawer(null)}
+                    className="block rounded-xl border border-slate-200 p-3.5 transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/70"
+                  >
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">{n.title}</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{n.body}</p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       )}
 
       {drawer === "settings" && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -825,11 +744,7 @@ export function ProfileView() {
       )}
 
       {drawer === "help" && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -861,11 +776,7 @@ export function ProfileView() {
       )}
 
       {drawer === "partnerAccess" && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">

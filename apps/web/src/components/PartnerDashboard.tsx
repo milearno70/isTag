@@ -2,18 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { components } from "@/lib/api/schema";
-import { auth } from "@/lib/firebase";
-import {
-  createFirestoreHallBlock,
-  deleteFirestoreHallBlock,
-  getFirestoreVenueMenu,
-  listAllFirestoreReservations,
-  listFirestoreHallBlocks,
-  saveFirestoreVenueMenu,
-} from "@/lib/firestoreRepo";
 import { formatMoney } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
-import { getMockVenueById, getMockVenueMenu, venues as CATALOG_VENUES } from "@/lib/mockData";
 import { useApp } from "./AppProvider";
 
 type Venue = components["schemas"]["Venue"];
@@ -85,7 +75,6 @@ export function PartnerDashboard() {
   const [ordersPage, setOrdersPage] = useState(1);
   const ordersPageSize = 8;
 
-  const { firebaseUser } = useApp();
   const isPartner = user?.role === "PARTNER";
 
   useEffect(() => {
@@ -95,39 +84,27 @@ export function PartnerDashboard() {
       .then((res) => (res.ok ? (res.json() as Promise<Venue[]>) : []))
       .then((list) => {
         if (cancelled) return;
-        const effectiveList =
-          list.length > 0
-            ? list
-            : firebaseUser ?? auth.currentUser
-              ? CATALOG_VENUES.map((v) => getMockVenueById(v.id)).filter((v): v is Venue => v !== null)
-              : [];
-        setVenues(effectiveList);
+        setVenues(list);
         setVenuesLoadedFor(user.id);
-        if (effectiveList.length > 0) {
-          setSelectedVenueId((prev) =>
-            effectiveList.some((v) => v.id === prev) ? prev : effectiveList[0].id,
-          );
+        if (list.length > 0) {
+          setSelectedVenueId((prev) => (list.some((v) => v.id === prev) ? prev : list[0].id));
           setSelectedHallId((prev) => {
-            const firstHall = effectiveList[0].halls[0]?.id ?? "";
-            const hasPrev = effectiveList.some((v) => v.halls.some((h) => h.id === prev));
+            const firstHall = list[0].halls[0]?.id ?? "";
+            const hasPrev = list.some((v) => v.halls.some((h) => h.id === prev));
             return hasPrev ? prev : firstHall;
           });
         }
       })
       .catch(() => {
         if (!cancelled) {
-          const fallback =
-            firebaseUser ?? auth.currentUser
-              ? CATALOG_VENUES.map((v) => getMockVenueById(v.id)).filter((v): v is Venue => v !== null)
-              : [];
-          setVenues(fallback);
+          setVenues([]);
           setVenuesLoadedFor(user.id);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [authChecked, firebaseUser, isPartner, user]);
+  }, [authChecked, isPartner, user]);
 
   const activeVenue = useMemo(
     () => venues.find((v) => v.id === selectedVenueId) ?? venues[0] ?? null,
@@ -145,38 +122,17 @@ export function PartnerDashboard() {
     [calYear, calMonth],
   );
 
-  // Fetch calendar (API + Firestore hallBlocks)
+  // Fetch calendar
   useEffect(() => {
     if (!isPartner || !activeHallId) return;
     let cancelled = false;
-    Promise.all([
-      fetch(
-        `/api/v1/partner/halls/${encodeURIComponent(activeHallId)}/calendar?from=${from}&to=${to}`,
-        { cache: "no-store" },
-      )
-        .then((res) => (res.ok ? (res.json() as Promise<Availability[]>) : []))
-        .catch(() => [] as Availability[]),
-      listFirestoreHallBlocks(activeHallId).catch(() => []),
-    ])
-      .then(([data, fsBlocks]) => {
-        if (cancelled) return;
-        const baseRows: Availability[] =
-          data.length > 0
-            ? data
-            : Array.from({ length: daysInMonth }, (_, idx) => ({
-                date: `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(idx + 1).padStart(2, "0")}`,
-                status: "FREE" as const,
-              }));
-        const fsByDate = new Map(fsBlocks.map((b) => [b.date, b]));
-        const merged = baseRows.map((row) => {
-          const fsBlock = fsByDate.get(row.date);
-          if (!fsBlock) return row;
-          return {
-            date: row.date,
-            status: (fsBlock.kind === "BOOKING" ? "BOOKED" : "BLOCKED") as Availability["status"],
-          };
-        });
-        setAvailability(merged);
+    fetch(
+      `/api/v1/partner/halls/${encodeURIComponent(activeHallId)}/calendar?from=${from}&to=${to}`,
+      { cache: "no-store" },
+    )
+      .then((res) => (res.ok ? (res.json() as Promise<Availability[]>) : []))
+      .then((data) => {
+        if (!cancelled) setAvailability(data);
       })
       .catch(() => {
         if (!cancelled) setAvailability([]);
@@ -184,66 +140,44 @@ export function PartnerDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [isPartner, activeHallId, from, to, daysInMonth, calYear, calMonth, calTick]);
+  }, [isPartner, activeHallId, from, to, calTick]);
 
-  // Fetch menu (Firestore override -> Partner API -> Mock catalog fallback)
+  // Fetch menu
   useEffect(() => {
     if (!isPartner || !activeVenue) return;
     let cancelled = false;
-    Promise.all([
-      getFirestoreVenueMenu(activeVenue.id).catch(() => null),
-      fetch(`/api/v1/partner/venues/${encodeURIComponent(activeVenue.id)}/menu`, {
-        cache: "no-store",
-      })
-        .then((res) => (res.ok ? (res.json() as Promise<Menu>) : null))
-        .catch(() => null),
-    ])
-      .then(([fsMenu, apiMenu]) => {
-        if (!cancelled) {
-          setMenu(fsMenu ?? apiMenu ?? getMockVenueMenu(activeVenue.id));
-        }
+    fetch(`/api/v1/partner/venues/${encodeURIComponent(activeVenue.id)}/menu`, {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? (res.json() as Promise<Menu>) : null))
+      .then((data) => {
+        if (!cancelled) setMenu(data);
       })
       .catch(() => {
-        if (!cancelled) setMenu(getMockVenueMenu(activeVenue.id));
+        if (!cancelled) setMenu(null);
       });
     return () => {
       cancelled = true;
     };
   }, [isPartner, activeVenue, menuTick]);
 
-  // Fetch orders (API + Firestore reservations)
+  // Fetch orders
   useEffect(() => {
     if (!isPartner) return;
     let cancelled = false;
-    const fbUser = firebaseUser ?? auth.currentUser;
-    Promise.all([
-      fetch(`/api/v1/partner/orders?page=1&pageSize=50`, {
-        cache: "no-store",
-      })
-        .then((res) =>
-          res.ok
-            ? (res.json() as Promise<{ items: Reservation[]; total: number }>)
-            : { items: [], total: 0 },
-        )
-        .catch(() => ({ items: [] as Reservation[], total: 0 })),
-      fbUser ? listAllFirestoreReservations().catch(() => [] as Reservation[]) : Promise.resolve([] as Reservation[]),
-    ])
-      .then(([apiData, fsReservations]) => {
-        if (cancelled) return;
-        const venueIdSet = new Set(venues.map((v) => v.id));
-        const filteredFs =
-          venueIdSet.size > 0
-            ? fsReservations.filter((r) => venueIdSet.has(r.venueId))
-            : fsReservations;
-        const fsIds = new Set(filteredFs.map((r) => r.id));
-        const combined = [
-          ...filteredFs,
-          ...(apiData.items ?? []).filter((r) => !fsIds.has(r.id)),
-        ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-        const start = (ordersPage - 1) * ordersPageSize;
-        setOrders(combined.slice(start, start + ordersPageSize));
-        setOrdersTotal(combined.length);
+    fetch(`/api/v1/partner/orders?page=${ordersPage}&pageSize=${ordersPageSize}`, {
+      cache: "no-store",
+    })
+      .then((res) =>
+        res.ok
+          ? (res.json() as Promise<{ items: Reservation[]; total: number }>)
+          : { items: [], total: 0 },
+      )
+      .then((data) => {
+        if (!cancelled) {
+          setOrders(data.items ?? []);
+          setOrdersTotal(data.total ?? 0);
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -254,7 +188,7 @@ export function PartnerDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [firebaseUser, isPartner, ordersPage, calTick, venues]);
+  }, [isPartner, ordersPage, calTick]);
 
   const handleVenueChange = (venueId: string) => {
     setSelectedVenueId(venueId);
@@ -266,45 +200,40 @@ export function PartnerDashboard() {
 
   const handleBlockDate = useCallback(
     async (date: string) => {
-      if (!activeHallId || !activeVenue) return;
+      if (!activeHallId) return;
       setCalBusyDate(date);
       try {
-        const fbUser = firebaseUser ?? auth.currentUser;
         const res = await fetch(`/api/v1/partner/halls/${encodeURIComponent(activeHallId)}/blocks`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ date }),
-        }).catch(() => null);
-        const data = res ? ((await res.json().catch(() => ({}))) as { id?: string; message?: string }) : {};
-        let fsSaved = false;
-        if (fbUser) {
-          await createFirestoreHallBlock({
-            ownerId: fbUser.uid,
-            venueId: activeVenue.id,
-            hallId: activeHallId,
-            date,
-            kind: "PARTNER_BLOCK",
-          })
-            .then(() => {
-              fsSaved = true;
-            })
-            .catch(() => {});
-        }
-        if ((!res || !res.ok || !data.id) && !fsSaved) {
-          notify(data.message ?? "Tarixi bloklamaq mümkün olmadı.");
+        });
+        const data = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
+        if (!res.ok || !data.id) {
+          notify(
+            data.message ??
+              pickLang(lang, {
+                az: "Tarixi bloklamaq mümkün olmadı.",
+                en: "Could not block date.",
+                ru: "Не удалось заблокировать дату.",
+              }),
+          );
           return;
         }
-        setBlockIdMap((prev) => ({
-          ...prev,
-          [`${activeHallId}:${date}`]: data.id ?? `${activeHallId}__${date}`,
-        }));
+        setBlockIdMap((prev) => ({ ...prev, [`${activeHallId}:${date}`]: data.id! }));
         setCalTick((t) => t + 1);
-        notify(lang === "az" ? `${date} oflayn dolu kimi bloklandı` : `${date} blocked offline`);
+        notify(
+          pickLang(lang, {
+            az: `${date} oflayn dolu kimi bloklandı`,
+            en: `${date} blocked offline`,
+            ru: `Дата ${date} заблокирована офлайн`,
+          }),
+        );
       } finally {
         setCalBusyDate(null);
       }
     },
-    [activeHallId, activeVenue, firebaseUser, lang, notify],
+    [activeHallId, lang, notify],
   );
 
   const handleConfirmUnblock = useCallback(async () => {
@@ -315,21 +244,19 @@ export function PartnerDashboard() {
     setCalBusyDate(date);
     setUnblockConfirm(null);
     try {
-      const fbUser = firebaseUser ?? auth.currentUser;
       const res = await fetch(`/api/v1/partner/blocks/${encodeURIComponent(blockId)}`, {
         method: "DELETE",
-      }).catch(() => null);
-      let fsDeleted = false;
-      if (fbUser) {
-        await deleteFirestoreHallBlock(hallId, date)
-          .then(() => {
-            fsDeleted = true;
-          })
-          .catch(() => {});
-      }
-      if ((!res || !res.ok) && !fsDeleted) {
-        const err = res ? ((await res.json().catch(() => ({}))) as { message?: string }) : {};
-        notify(err.message ?? "Bloku ləğv etmək mümkün olmadı.");
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { message?: string };
+        notify(
+          err.message ??
+            pickLang(lang, {
+              az: "Bloku ləğv etmək mümkün olmadı.",
+              en: "Could not unblock date.",
+              ru: "Не удалось снять блокировку.",
+            }),
+        );
         return;
       }
       setBlockIdMap((prev) => {
@@ -338,11 +265,17 @@ export function PartnerDashboard() {
         return next;
       });
       setCalTick((t) => t + 1);
-      notify(lang === "az" ? `${date} tarixində blok ləğv edildi` : `Block removed for ${date}`);
+      notify(
+        pickLang(lang, {
+          az: `${date} tarixində blok ləğv edildi`,
+          en: `Block removed for ${date}`,
+          ru: `Блокировка для ${date} снята`,
+        }),
+      );
     } finally {
       setCalBusyDate(null);
     }
-  }, [blockIdMap, firebaseUser, lang, notify, unblockConfirm]);
+  }, [blockIdMap, lang, notify, unblockConfirm]);
 
   const allVenueDishes = useMemo(() => {
     if (!menu) return [];
@@ -372,32 +305,10 @@ export function PartnerDashboard() {
 
   const handleSaveDish = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeVenue || !menu) return;
+    if (!activeVenue) return;
     const pricePerPerson = Math.max(0, Math.round(Number(dishPriceAzn) * 100));
     setMenuBusy(true);
     try {
-      const fbUser = firebaseUser ?? auth.currentUser;
-      const targetId = editingDishId ?? `dish_${crypto.randomUUID().slice(0, 8)}`;
-      const savedDish: Dish = {
-        id: targetId,
-        name: dishName.trim(),
-        category: dishCategory.trim(),
-        pricePerPerson,
-        available: dishAvailable,
-      };
-      const nextMenu: Menu = editingDishId
-        ? {
-            packages: menu.packages.map((p) => ({
-              ...p,
-              dishes: p.dishes.map((d) => (d.id === targetId ? savedDish : d)),
-            })),
-            extras: menu.extras.map((d) => (d.id === targetId ? savedDish : d)),
-          }
-        : {
-            packages: menu.packages,
-            extras: [...menu.extras, savedDish],
-          };
-
       const url = editingDishId
         ? `/api/v1/partner/dishes/${encodeURIComponent(editingDishId)}`
         : `/api/v1/partner/venues/${encodeURIComponent(activeVenue.id)}/dishes`;
@@ -405,51 +316,39 @@ export function PartnerDashboard() {
         method: editingDishId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: savedDish.name,
-          category: savedDish.category,
+          name: dishName.trim(),
+          category: dishCategory.trim(),
           pricePerPerson,
           available: dishAvailable,
         }),
-      }).catch(() => null);
-
-      let fsSaved = false;
-      if (fbUser) {
-        await saveFirestoreVenueMenu(activeVenue.id, fbUser.uid, nextMenu)
-          .then(() => {
-            fsSaved = true;
-          })
-          .catch(() => {});
-      }
-
-      if ((!res || !res.ok) && !fsSaved) {
-        const data = res ? ((await res.json().catch(() => ({}))) as { message?: string }) : {};
-        notify(data.message ?? "Yemək yadda saxlanmadı.");
+      });
+      const data = (await res.json().catch(() => ({}))) as { message?: string };
+      if (!res.ok) {
+        notify(
+          data.message ??
+            pickLang(lang, {
+              az: "Yemək yadda saxlanmadı.",
+              en: "Failed to save dish.",
+              ru: "Не удалось сохранить блюдо.",
+            }),
+        );
         return;
       }
-
-      setMenu(nextMenu);
       resetDishForm();
       setMenuTick((t) => t + 1);
-      notify(editingDishId ? "Yemək yeniləndi" : "Yeni yemək əlavə edildi");
+      notify(
+        editingDishId
+          ? pickLang(lang, { az: "Yemək yeniləndi", en: "Dish updated", ru: "Блюдо обновлено" })
+          : pickLang(lang, { az: "Yeni yemək əlavə edildi", en: "Dish added", ru: "Блюдо добавлено" }),
+      );
     } finally {
       setMenuBusy(false);
     }
   };
 
   const handleToggleDishAvailability = async (d: Dish) => {
-    if (!activeVenue || !menu) return;
     setMenuBusy(true);
     try {
-      const fbUser = firebaseUser ?? auth.currentUser;
-      const toggled: Dish = { ...d, available: !d.available };
-      const nextMenu: Menu = {
-        packages: menu.packages.map((p) => ({
-          ...p,
-          dishes: p.dishes.map((item) => (item.id === d.id ? toggled : item)),
-        })),
-        extras: menu.extras.map((item) => (item.id === d.id ? toggled : item)),
-      };
-
       const res = await fetch(`/api/v1/partner/dishes/${encodeURIComponent(d.id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -459,21 +358,14 @@ export function PartnerDashboard() {
           pricePerPerson: d.pricePerPerson,
           available: !d.available,
         }),
-      }).catch(() => null);
-
-      let fsSaved = false;
-      if (fbUser) {
-        await saveFirestoreVenueMenu(activeVenue.id, fbUser.uid, nextMenu)
-          .then(() => {
-            fsSaved = true;
-          })
-          .catch(() => {});
-      }
-
-      if (res?.ok || fsSaved) {
-        setMenu(nextMenu);
+      });
+      if (res.ok) {
         setMenuTick((t) => t + 1);
-        notify(!d.available ? "Yemək aktivləşdirildi" : "Yemək müvəqqəti deaktiv edildi");
+        notify(
+          !d.available
+            ? pickLang(lang, { az: "Yemək aktivləşdirildi", en: "Dish enabled", ru: "Блюдо активировано" })
+            : pickLang(lang, { az: "Yemək müvəqqəti deaktiv edildi", en: "Dish paused", ru: "Блюдо скрыто" }),
+        );
       }
     } finally {
       setMenuBusy(false);
@@ -498,30 +390,10 @@ export function PartnerDashboard() {
 
   const handleSavePkg = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeVenue || !menu) return;
+    if (!activeVenue) return;
     const pricePerPerson = Math.max(0, Math.round(Number(pkgPriceAzn) * 100));
     setMenuBusy(true);
     try {
-      const fbUser = firebaseUser ?? auth.currentUser;
-      const targetPkgId = editingPkgId ?? `pkg_${crypto.randomUUID().slice(0, 8)}`;
-      const selectedDishes = allVenueDishes.filter((d) => pkgDishIds.includes(d.id));
-      const savedPkg: MenuPackage = {
-        id: targetPkgId,
-        name: pkgName.trim(),
-        type: pkgType,
-        pricePerPerson,
-        dishes: selectedDishes,
-      };
-      const nextMenu: Menu = editingPkgId
-        ? {
-            ...menu,
-            packages: menu.packages.map((p) => (p.id === targetPkgId ? savedPkg : p)),
-          }
-        : {
-            ...menu,
-            packages: [...menu.packages, savedPkg],
-          };
-
       const url = editingPkgId
         ? `/api/v1/partner/packages/${encodeURIComponent(editingPkgId)}`
         : `/api/v1/partner/venues/${encodeURIComponent(activeVenue.id)}/packages`;
@@ -529,32 +401,31 @@ export function PartnerDashboard() {
         method: editingPkgId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: savedPkg.name,
+          name: pkgName.trim(),
           type: pkgType,
           pricePerPerson,
           dishIds: pkgDishIds,
         }),
-      }).catch(() => null);
-
-      let fsSaved = false;
-      if (fbUser) {
-        await saveFirestoreVenueMenu(activeVenue.id, fbUser.uid, nextMenu)
-          .then(() => {
-            fsSaved = true;
-          })
-          .catch(() => {});
-      }
-
-      if ((!res || !res.ok) && !fsSaved) {
-        const data = res ? ((await res.json().catch(() => ({}))) as { message?: string }) : {};
-        notify(data.message ?? "Paket yadda saxlanmadı.");
+      });
+      const data = (await res.json().catch(() => ({}))) as { message?: string };
+      if (!res.ok) {
+        notify(
+          data.message ??
+            pickLang(lang, {
+              az: "Paket yadda saxlanmadı.",
+              en: "Failed to save package.",
+              ru: "Не удалось сохранить пакет.",
+            }),
+        );
         return;
       }
-
-      setMenu(nextMenu);
       resetPkgForm();
       setMenuTick((t) => t + 1);
-      notify(editingPkgId ? "Menyu paketi yeniləndi" : "Yeni menyu paketi yaradıldı");
+      notify(
+        editingPkgId
+          ? pickLang(lang, { az: "Menyu paketi yeniləndi", en: "Package updated", ru: "Пакет обновлён" })
+          : pickLang(lang, { az: "Yeni menyu paketi yaradıldı", en: "Package created", ru: "Пакет создан" }),
+      );
     } finally {
       setMenuBusy(false);
     }
@@ -722,9 +593,17 @@ export function PartnerDashboard() {
       </header>
 
       {loadingVenues ? (
-        <p className="mt-8 text-sm text-slate-500">Məkanlar yüklənir...</p>
+        <p className="mt-8 text-sm text-slate-500">
+          {pickLang(lang, { az: "Məkanlar yüklənir...", en: "Loading venues...", ru: "Загрузка площадок..." })}
+        </p>
       ) : !activeVenue ? (
-        <p className="mt-8 text-sm text-slate-500">Bu partnyora bağlı məkan tapılmadı.</p>
+        <p className="mt-8 text-sm text-slate-500">
+          {pickLang(lang, {
+            az: "Bu partnyora bağlı məkan tapılmadı.",
+            en: "No venues assigned to this partner.",
+            ru: "За этим партнёром не закреплено площадок.",
+          })}
+        </p>
       ) : tab === "calendar" ? (
         <section className="mt-6 space-y-5">
           <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
@@ -740,7 +619,8 @@ export function PartnerDashboard() {
                       : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
                   }`}
                 >
-                  {h.name} · {h.capacity} nəfər
+                  {h.name} · {h.capacity}{" "}
+                  {pickLang(lang, { az: "nəfər", en: "guests", ru: "гостей" })}
                 </button>
               ))}
             </div>
@@ -769,25 +649,35 @@ export function PartnerDashboard() {
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
               <p>
-                {lang === "az"
-                  ? "Boş günə 1 kliklə 'Oflayn Dolu' bloku qoyun. Bloklanmış günə kliklədikdə təsdiq pəncərəsi açılır."
-                  : "Click any free date to block offline in 1 click. Click a blocked date to unblock with confirmation."}
+                {pickLang(lang, {
+                  az: "Boş günə 1 kliklə 'Oflayn Dolu' bloku qoyun. Bloklanmış günə kliklədikdə təsdiq pəncərəsi açılır.",
+                  en: "Click any free date to block offline in 1 click. Click a blocked date to unblock with confirmation.",
+                  ru: "Нажмите на свободную дату для офлайн-блокировки. Повторное нажатие откроет подтверждение разблокировки.",
+                })}
               </p>
               <div className="flex flex-wrap items-center gap-3 font-medium">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Boş
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />{" "}
+                  {pickLang(lang, { az: "Boş", en: "Free", ru: "Свободно" })}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Oflayn Dolu
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />{" "}
+                  {pickLang(lang, { az: "Oflayn Dolu", en: "Blocked", ru: "Занято офлайн" })}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#153375]" /> Hold / Bron
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#153375]" />{" "}
+                  {pickLang(lang, { az: "Hold / Bron", en: "Hold / Booked", ru: "Бронь / Удержание" })}
                 </span>
               </div>
             </div>
 
             <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              {["B.e", "Ç.a", "Ç", "C.a", "C", "Ş", "B"].map((wd) => (
+              {(lang === "ru"
+                ? ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+                : lang === "en"
+                  ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+                  : ["B.e", "Ç.a", "Ç", "C.a", "C", "Ş", "B"]
+              ).map((wd) => (
                 <div key={wd} className="py-1">
                   {wd}
                 </div>
@@ -839,12 +729,12 @@ export function PartnerDashboard() {
                       {busy
                         ? "..."
                         : st === "FREE"
-                          ? "Boş · Blokla"
+                          ? pickLang(lang, { az: "Boş · Blokla", en: "Free · Block", ru: "Свободно" })
                           : st === "BLOCKED"
-                            ? "Oflayn Dolu"
+                            ? pickLang(lang, { az: "Oflayn Dolu", en: "Blocked", ru: "Офлайн-блок" })
                             : st === "HELD"
-                              ? "Hold (15d)"
-                              : "Təsdiqli Bron"}
+                              ? pickLang(lang, { az: "Hold (15d)", en: "Hold (15m)", ru: "Холд (15м)" })
+                              : pickLang(lang, { az: "Təsdiqli Bron", en: "Booked", ru: "Забронировано" })}
                     </span>
                   </button>
                 );
@@ -857,7 +747,11 @@ export function PartnerDashboard() {
           {/* Packages & Birthday Sets */}
           <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {lang === "az" ? "Menyu Paketləri və Ad Günü Setləri" : "Packages & Birthday Sets"}
+              {pickLang(lang, {
+                az: "Menyu Paketləri və Ad Günü Setləri",
+                en: "Packages & Birthday Sets",
+                ru: "Пакеты меню и праздничные сеты",
+              })}
             </h2>
 
             <div className="space-y-3">
@@ -874,7 +768,9 @@ export function PartnerDashboard() {
                       <h3 className="text-sm font-bold text-slate-900 dark:text-white">{p.name}</h3>
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
-                      {formatMoney(p.pricePerPerson)} / nəfər · {p.dishes.length} yemək daxildir
+                      {formatMoney(p.pricePerPerson)} /{" "}
+                      {pickLang(lang, { az: "nəfər", en: "guest", ru: "чел." })} · {p.dishes.length}{" "}
+                      {pickLang(lang, { az: "yemək daxildir", en: "dishes", ru: "блюд" })}
                     </p>
                   </div>
                   <button
@@ -882,7 +778,7 @@ export function PartnerDashboard() {
                     onClick={() => startEditPkg(p)}
                     className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
                   >
-                    Redaktə
+                    {pickLang(lang, { az: "Redaktə", en: "Edit", ru: "Изм." })}
                   </button>
                 </div>
               ))}
@@ -891,11 +787,13 @@ export function PartnerDashboard() {
             <form onSubmit={handleSavePkg} className="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  {editingPkgId ? "Paketi redaktə et" : "Yeni paket / ad günü seti"}
+                  {editingPkgId
+                    ? pickLang(lang, { az: "Paketi redaktə et", en: "Edit package", ru: "Редактировать пакет" })
+                    : pickLang(lang, { az: "Yeni paket / ad günü seti", en: "New package / birthday set", ru: "Новый пакет / сет" })}
                 </h3>
                 {editingPkgId && (
                   <button type="button" onClick={resetPkgForm} className="text-xs text-slate-400 hover:underline">
-                    Ləğv et
+                    {pickLang(lang, { az: "Ləğv et", en: "Cancel", ru: "Отмена" })}
                   </button>
                 )}
               </div>
@@ -905,7 +803,7 @@ export function PartnerDashboard() {
                   required
                   value={pkgName}
                   onChange={(e) => setPkgName(e.target.value)}
-                  placeholder="Setin adı (məs. Ad Günü Premium)"
+                  placeholder={pickLang(lang, { az: "Setin adı (məs. Ad Günü Premium)", en: "Package name", ru: "Название пакета" })}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
                 />
                 <div className="flex gap-2">
@@ -930,7 +828,9 @@ export function PartnerDashboard() {
               </div>
 
               <div>
-                <p className="mb-1.5 text-[11px] font-semibold text-slate-500">Daxil olan yeməklər:</p>
+                <p className="mb-1.5 text-[11px] font-semibold text-slate-500">
+                  {pickLang(lang, { az: "Daxil olan yeməklər:", en: "Included dishes:", ru: "Включённые блюда:" })}
+                </p>
                 <div className="grid max-h-40 gap-1.5 overflow-y-auto rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-800">
                   {allVenueDishes.map((d) => (
                     <label key={d.id} className="flex cursor-pointer items-center gap-2">
@@ -951,7 +851,9 @@ export function PartnerDashboard() {
                 disabled={menuBusy}
                 className="w-full rounded-xl bg-[#153375] py-2.5 text-xs font-semibold text-white hover:bg-[#0E265A] disabled:opacity-60"
               >
-                {editingPkgId ? "Paketi yenilə" : "+ Paket əlavə et"}
+                {editingPkgId
+                  ? pickLang(lang, { az: "Paketi yenilə", en: "Update package", ru: "Обновить пакет" })
+                  : pickLang(lang, { az: "+ Paket əlavə et", en: "+ Add package", ru: "+ Добавить пакет" })}
               </button>
             </form>
           </div>
@@ -959,7 +861,7 @@ export function PartnerDashboard() {
           {/* Dishes & Extras */}
           <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {lang === "az" ? "Yeməklər və Əlavələr" : "Dishes & Add-ons"}
+              {pickLang(lang, { az: "Yeməklər və Əlavələr", en: "Dishes & Add-ons", ru: "Блюда и дополнения" })}
             </h2>
 
             <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
@@ -985,14 +887,16 @@ export function PartnerDashboard() {
                           : "bg-slate-100 text-slate-500"
                       }`}
                     >
-                      {d.available ? "Aktiv" : "Deaktiv"}
+                      {d.available
+                        ? pickLang(lang, { az: "Aktiv", en: "Active", ru: "Активно" })
+                        : pickLang(lang, { az: "Deaktiv", en: "Paused", ru: "Скрыто" })}
                     </button>
                     <button
                       type="button"
                       onClick={() => startEditDish(d)}
                       className="rounded-lg border border-slate-200 px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
                     >
-                      Düzəlt
+                      {pickLang(lang, { az: "Düzəlt", en: "Edit", ru: "Изм." })}
                     </button>
                   </div>
                 </div>
@@ -1002,11 +906,13 @@ export function PartnerDashboard() {
             <form onSubmit={handleSaveDish} className="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  {editingDishId ? "Yeməyi redaktə et" : "Yeni yemək əlavə et"}
+                  {editingDishId
+                    ? pickLang(lang, { az: "Yeməyi redaktə et", en: "Edit dish", ru: "Редактировать блюдо" })
+                    : pickLang(lang, { az: "Yeni yemək əlavə et", en: "Add new dish", ru: "Добавить блюдо" })}
                 </h3>
                 {editingDishId && (
                   <button type="button" onClick={resetDishForm} className="text-xs text-slate-400 hover:underline">
-                    Ləğv et
+                    {pickLang(lang, { az: "Ləğv et", en: "Cancel", ru: "Отмена" })}
                   </button>
                 )}
               </div>
@@ -1016,7 +922,7 @@ export function PartnerDashboard() {
                   required
                   value={dishName}
                   onChange={(e) => setDishName(e.target.value)}
-                  placeholder="Yemək adı"
+                  placeholder={pickLang(lang, { az: "Yemək adı", en: "Dish name", ru: "Название блюда" })}
                   className="sm:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
                 />
                 <input
@@ -1025,7 +931,7 @@ export function PartnerDashboard() {
                   min={0}
                   value={dishPriceAzn}
                   onChange={(e) => setDishPriceAzn(e.target.value)}
-                  placeholder="Qiymət (AZN)"
+                  placeholder="AZN"
                   className="rounded-lg border border-slate-300 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
                 />
               </div>
@@ -1035,7 +941,7 @@ export function PartnerDashboard() {
                   required
                   value={dishCategory}
                   onChange={(e) => setDishCategory(e.target.value)}
-                  placeholder="Kateqoriya (məs. İsti yemək)"
+                  placeholder={pickLang(lang, { az: "Kateqoriya (məs. İsti yemək)", en: "Category", ru: "Категория" })}
                   className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
                 />
                 <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -1044,7 +950,7 @@ export function PartnerDashboard() {
                     checked={dishAvailable}
                     onChange={(e) => setDishAvailable(e.target.checked)}
                   />
-                  Əlçatan
+                  {pickLang(lang, { az: "Əlçatan", en: "Available", ru: "Доступно" })}
                 </label>
               </div>
 
@@ -1053,7 +959,9 @@ export function PartnerDashboard() {
                 disabled={menuBusy}
                 className="w-full rounded-xl bg-[#153375] py-2.5 text-xs font-semibold text-white hover:bg-[#0E265A] disabled:opacity-60"
               >
-                {editingDishId ? "Yeməyi yenilə" : "+ Yemək əlavə et"}
+                {editingDishId
+                  ? pickLang(lang, { az: "Yeməyi yenilə", en: "Update dish", ru: "Обновить блюдо" })
+                  : pickLang(lang, { az: "+ Yemək əlavə et", en: "+ Add dish", ru: "+ Добавить блюдо" })}
               </button>
             </form>
           </div>
@@ -1062,24 +970,28 @@ export function PartnerDashboard() {
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between pb-4">
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {lang === "az" ? "Gələn Sifarişlər" : "Incoming Orders"}
+              {pickLang(lang, { az: "Gələn Sifarişlər", en: "Incoming Orders", ru: "Входящие заказы" })}
             </h2>
-            <span className="text-xs text-slate-500">Cəmi: {ordersTotal}</span>
+            <span className="text-xs text-slate-500">
+              {pickLang(lang, { az: `Cəmi: ${ordersTotal}`, en: `Total: ${ordersTotal}`, ru: `Всего: ${ordersTotal}` })}
+            </span>
           </div>
 
           {orders.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-500">Hələ sifariş yoxdur.</p>
+            <p className="py-8 text-center text-sm text-slate-500">
+              {pickLang(lang, { az: "Hələ sifariş yoxdur.", en: "No orders yet.", ru: "Заказов пока нет." })}
+            </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-400 dark:border-slate-800">
                   <tr>
-                    <th className="py-2.5 pr-4">Məkan</th>
-                    <th className="py-2.5 pr-4">Tarix</th>
-                    <th className="py-2.5 pr-4">Qonaq</th>
-                    <th className="py-2.5 pr-4">Yekun</th>
-                    <th className="py-2.5 pr-4">Beh (20%)</th>
-                    <th className="py-2.5">Status</th>
+                    <th className="py-2.5 pr-4">{pickLang(lang, { az: "Məkan", en: "Venue", ru: "Площадка" })}</th>
+                    <th className="py-2.5 pr-4">{pickLang(lang, { az: "Tarix", en: "Date", ru: "Дата" })}</th>
+                    <th className="py-2.5 pr-4">{pickLang(lang, { az: "Qonaq", en: "Guests", ru: "Гости" })}</th>
+                    <th className="py-2.5 pr-4">{pickLang(lang, { az: "Yekun", en: "Total", ru: "Итого" })}</th>
+                    <th className="py-2.5 pr-4">{pickLang(lang, { az: "Beh (20%)", en: "Deposit (20%)", ru: "Депозит (20%)" })}</th>
+                    <th className="py-2.5">{pickLang(lang, { az: "Status", en: "Status", ru: "Статус" })}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1112,9 +1024,9 @@ export function PartnerDashboard() {
                 type="button"
                 disabled={ordersPage <= 1}
                 onClick={() => setOrdersPage((p) => Math.max(1, p - 1))}
-                className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-40"
+                className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-40 dark:border-slate-700"
               >
-                Əvvəlki
+                {pickLang(lang, { az: "Əvvəlki", en: "Previous", ru: "Назад" })}
               </button>
               <span className="font-semibold">
                 {ordersPage} / {totalPages}
@@ -1123,9 +1035,9 @@ export function PartnerDashboard() {
                 type="button"
                 disabled={ordersPage >= totalPages}
                 onClick={() => setOrdersPage((p) => Math.min(totalPages, p + 1))}
-                className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-40"
+                className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-40 dark:border-slate-700"
               >
-                Növbəti
+                {pickLang(lang, { az: "Növbəti", en: "Next", ru: "Далее" })}
               </button>
             </div>
           )}
@@ -1137,12 +1049,14 @@ export function PartnerDashboard() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-              {lang === "az" ? "Bloku ləğv etmək?" : "Remove offline block?"}
+              {pickLang(lang, { az: "Bloku ləğv etmək?", en: "Remove offline block?", ru: "Снять блокировку?" })}
             </h2>
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              {lang === "az"
-                ? `${unblockConfirm.date} tarixi müştərilər üçün yenidən onlayn bron edilə bilən olacaq.`
-                : `${unblockConfirm.date} will become available for online customer bookings again.`}
+              {pickLang(lang, {
+                az: `${unblockConfirm.date} tarixi müştərilər üçün yenidən onlayn bron edilə bilən olacaq.`,
+                en: `${unblockConfirm.date} will become available for online customer bookings again.`,
+                ru: `Дата ${unblockConfirm.date} снова станет доступна для онлайн-бронирования.`,
+              })}
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -1150,14 +1064,14 @@ export function PartnerDashboard() {
                 onClick={() => setUnblockConfirm(null)}
                 className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-300"
               >
-                {lang === "az" ? "Xeyr" : "Cancel"}
+                {pickLang(lang, { az: "Xeyr", en: "Cancel", ru: "Отмена" })}
               </button>
               <button
                 type="button"
                 onClick={() => void handleConfirmUnblock()}
                 className="rounded-xl bg-[#153375] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0E265A]"
               >
-                {lang === "az" ? "Bəli, bloku sil" : "Yes, unblock"}
+                {pickLang(lang, { az: "Bəli, bloku sil", en: "Yes, unblock", ru: "Да, разблокировать" })}
               </button>
             </div>
           </div>
