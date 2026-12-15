@@ -1,6 +1,7 @@
 {
   "name": "is-tag",
   "private": true,
+  "packageManager": "npm@10.9.9",
   "workspaces": [
     "apps/*"
   ],
@@ -10,10 +11,22 @@
     "start": "npm run start --workspace=apps/web",
     "lint": "npm run lint --workspace=apps/web",
     "typecheck": "npm run typecheck --workspace=apps/web",
-    "test": "npm run test --workspace=apps/web"
+    "test": "npm run test --workspace=apps/web",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:migrate:create": "prisma migrate dev --create-only",
+    "db:seed": "prisma db seed"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@prisma/client": "^6.19.3",
     "firebase": "^13.5.0"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.3",
+    "tsx": "^4.23.16"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
   }
 }

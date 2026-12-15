@@ -1,0 +1,212 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  VENUE_ADMIN
+  VENUE_STAFF
+  SUPER_ADMIN
+}
+
+enum VenueCategory {
+  WEDDING_HALL
+  RESTAURANT
+  LOUNGE
+}
+
+enum VenueStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum MenuItemKind {
+  MENU_SET
+  EXTRA
+}
+
+enum AvailabilityStatus {
+  FREE
+  HELD
+  BOOKED
+  BLOCKED
+}
+
+enum BookingSlot {
+  FULL_DAY
+  DAY
+  EVENING
+}
+
+enum BookingStatus {
+  HELD
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+model User {
+  id         String    @id @default(uuid()) @db.Uuid
+  phone      String    @unique @db.VarChar(32)
+  name       String    @db.VarChar(160)
+  role       UserRole  @default(CUSTOMER)
+  isVerified Boolean   @default(false) @map("is_verified")
+  venueId    String?   @map("venue_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  venues     Venue[]   @relation("VenueOwner")
+  staffVenue Venue?    @relation("VenueStaff", fields: [venueId], references: [id], onDelete: SetNull)
+  bookings   Booking[]
+  reviews    Review[]
+
+  @@index([role])
+  @@index([venueId])
+  @@map("users")
+}
+
+model Venue {
+  id            String        @id @default(uuid()) @db.Uuid
+  ownerId       String?       @map("owner_id") @db.Uuid
+  name          String        @db.VarChar(180)
+  slug          String        @unique @db.VarChar(200)
+  category      VenueCategory
+  status        VenueStatus   @default(APPROVED)
+  district      String        @db.VarChar(120)
+  address       String        @db.VarChar(300)
+  latitude      Decimal?      @db.Decimal(9, 6)
+  longitude     Decimal?      @db.Decimal(9, 6)
+  coverUrl      String?       @map("cover_url") @db.VarChar(500)
+  description   String        @db.Text
+  ratingAverage Decimal       @default(0) @map("rating_average") @db.Decimal(3, 2)
+  reviewCount   Int           @default(0) @map("review_count")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+  owner         User?         @relation("VenueOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  staff         User[]        @relation("VenueStaff")
+  halls         Hall[]
+  menuItems     MenuItem[]
+  bookings      Booking[]
+  reviews       Review[]
+
+  @@index([status, category])
+  @@index([district])
+  @@index([ownerId])
+  @@map("venues")
+}
+
+model Hall {
+  id           String                 @id @default(uuid()) @db.Uuid
+  venueId      String                 @map("venue_id") @db.Uuid
+  name         String                 @db.VarChar(180)
+  minCapacity  Int                    @default(1) @map("min_capacity")
+  maxCapacity  Int                    @map("max_capacity")
+  baseRentFee  Decimal                @default(0) @map("base_rent_fee") @db.Decimal(12, 2)
+  photos       Json
+  createdAt    DateTime               @default(now()) @map("created_at")
+  updatedAt    DateTime               @updatedAt @map("updated_at")
+  venue        Venue                  @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  availability AvailabilityCalendar[]
+  bookings     Booking[]
+
+  @@unique([venueId, name])
+  @@index([venueId, maxCapacity])
+  @@map("halls")
+}
+
+model MenuItem {
+  id             String       @id @default(uuid()) @db.Uuid
+  venueId        String       @map("venue_id") @db.Uuid
+  name           String       @db.VarChar(180)
+  kind           MenuItemKind
+  pricePerPerson Decimal?     @map("price_per_person") @db.Decimal(12, 2)
+  fixedPrice     Decimal?     @map("fixed_price") @db.Decimal(12, 2)
+  currency       String       @default("AZN") @db.Char(3)
+  discountPct    Decimal      @default(0) @map("discount_pct") @db.Decimal(5, 2)
+  items          Json
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  venue          Venue        @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@unique([venueId, name])
+  @@index([venueId, kind, active])
+  @@map("menu_items")
+}
+
+model AvailabilityCalendar {
+  id        String             @id @default(uuid()) @db.Uuid
+  hallId    String             @map("hall_id") @db.Uuid
+  date      DateTime           @db.Date
+  slot      BookingSlot
+  status    AvailabilityStatus @default(FREE)
+  note      String?            @db.VarChar(500)
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+  hall      Hall               @relation(fields: [hallId], references: [id], onDelete: Cascade)
+
+  @@unique([hallId, date, slot])
+  @@index([hallId, date, status])
+  @@index([date, status])
+  @@map("availability_calendar")
+}
+
+model Booking {
+  id             String        @id @default(uuid()) @db.Uuid
+  bookingCode    String        @unique @map("booking_code") @db.VarChar(32)
+  userId         String        @map("user_id") @db.Uuid
+  venueId        String        @map("venue_id") @db.Uuid
+  hallId         String        @map("hall_id") @db.Uuid
+  eventDate      DateTime      @map("event_date") @db.Date
+  slot           BookingSlot
+  guests         Int
+  baseRentFee    Decimal       @default(0) @map("base_rent_fee") @db.Decimal(12, 2)
+  pricePerPerson Decimal       @default(0) @map("price_per_person") @db.Decimal(12, 2)
+  totalAmount    Decimal       @map("total_amount") @db.Decimal(12, 2)
+  depositAmount  Decimal       @map("deposit_amount") @db.Decimal(12, 2)
+  discountPct    Decimal       @default(0) @map("discount_pct") @db.Decimal(5, 2)
+  currency       String        @default("AZN") @db.Char(3)
+  status         BookingStatus @default(HELD)
+  idempotencyKey String?       @map("idempotency_key") @db.VarChar(128)
+  expiresAt      DateTime?     @map("expires_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  user           User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  venue          Venue         @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  hall           Hall          @relation(fields: [hallId], references: [id], onDelete: Restrict)
+  review         Review?
+
+  @@unique([userId, idempotencyKey])
+  @@index([hallId, eventDate, slot, status])
+  @@index([venueId, eventDate, status])
+  @@index([userId, createdAt])
+  @@map("bookings")
+}
+
+model Review {
+  id               String   @id @default(uuid()) @db.Uuid
+  bookingId        String   @unique @map("booking_id") @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  venueId          String   @map("venue_id") @db.Uuid
+  overallScore     Int      @map("overall_score")
+  foodScore        Int      @map("food_score")
+  serviceScore     Int      @map("service_score")
+  cleanlinessScore Int      @map("cleanliness_score")
+  comment          String?  @db.Text
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  booking          Booking  @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  user             User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  venue            Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict)
+
+  @@index([venueId, createdAt])
+  @@index([userId, createdAt])
+  @@map("reviews")
+}

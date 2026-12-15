@@ -1,32 +1,35 @@
-# IS-TAG database schema plan
+# IS-TAG PostgreSQL schema
 
-The requested production model is relational and should use PostgreSQL with Prisma or an equivalent ORM. The supplied repository does not yet contain migrations, so this file is a target schema, not a claim that the managed database is already populated.
+Phase 1 adds the requested PostgreSQL 16 and Prisma foundation. The canonical model is `prisma/schema.prisma`, the initial migration is `prisma/migrations/20261215171800_init/migration.sql`, and the idempotent catalog/test-data seed is `prisma/seed.ts`.
 
-## Core entities
+## Local database strategy
 
-- `User(id, phone, name, role, createdAt, updatedAt)` — roles: USER/PARTNER/ADMIN.
-- `RestaurantBrand(id, name, slug, description, logoUrl, createdAt, updatedAt)` — optional grouping for chains.
-- `RestaurantBranch(id, brandId nullable, name, slug, address, district, latitude, longitude, phone, createdAt, updatedAt)` — every reservation belongs to one branch.
-- `Venue(id, branchId, type, status, coverUrl, rating, reviewCount, minPerPerson, maxCapacity)` — public discoverable venue record.
-- `Hall(id, venueId, name, capacity, description, createdAt, updatedAt)` — reservable unit.
-- `Menu(id, venueId, name, currency, active, createdAt, updatedAt)` and `MenuItem(id, menuId, category, name, description, pricePerPerson, available)`.
-- `Reservation(id, userId, hallId, date, startAt, endAt, guests, status, idempotencyKey, quoteTotal, depositAmount, createdAt, updatedAt)`.
-- `HallBlock(id, hallId, date, reason, createdBy, createdAt)`.
-- `Review(id, userId, venueId, rating, comment, eventType, createdAt, updatedAt)`.
-- `PartnerApplication(id, applicantUserId nullable, venueName, category, contactPhone, status, reviewedBy, reviewedAt)`.
-- `Payment(id, reservationId, provider, providerReference, amount, status, createdAt, updatedAt)`.
-- `Refund(id, paymentId, amount, status, reason, createdAt, updatedAt)`.
-- `UserPreference(id, userId unique, locale, darkMode, createdAt, updatedAt)`.
+The managed Webdev database capability is MySQL-compatible, while the production plan explicitly requires PostgreSQL 16. The repository therefore includes `docker-compose.yml` with a local `postgres:16-alpine` service. Start it with `docker compose up -d postgres`, copy `.env.example` to `.env`, then run `npm run db:migrate` and `npm run db:seed`. The Compose password is a development default only and must not be used in a deployed environment.
 
-## Integrity rules
+No production database credentials are committed. The current Preview/API mock boundary remains unchanged in Phase 1; endpoint migration to repository/service calls is a later, explicitly gated phase.
 
-1. Foreign keys use restrictive deletes for live reservations/payments; soft-delete or status transitions are preferred for public venues.
-2. Unique constraints: brand slug, branch slug within brand, venue slug, menu item identity within menu, `(userId, idempotencyKey)` for reservation creation.
-3. Index `Reservation(hallId, date, startAt, endAt)` and `HallBlock(hallId, date)` for availability.
-4. PostgreSQL exclusion constraint over a `tstzrange(startAt, endAt, '[)')` scoped by `hallId` must prevent overlapping reservations for active statuses. If event dates are day-level only, store a normalized day range and use a transaction plus exclusion constraint.
-5. Reservation creation must run in a transaction, re-check block status, and return a conflict on duplicate idempotency keys.
-6. Ratings should be derived from reviews or updated transactionally; clients must not supply the aggregate rating.
+## Seven core tables
 
-## Current status
+- `users` stores verified phone identities and the four production roles: `CUSTOMER`, `VENUE_ADMIN`, `VENUE_STAFF`, and `SUPER_ADMIN`.
+- `venues` stores the public venue catalogue, ownership, category/status, Baku location, cover/description, and transactional rating aggregate.
+- `halls` stores reservable units with `min_capacity`, `max_capacity`, `base_rent_fee`, and JSON `photos`.
+- `menu_items` stores both menu/birthday sets and extras. `items` preserves the existing dish payload while `price_per_person`, `fixed_price`, and `discount_pct` provide relational pricing fields.
+- `availability_calendar` stores one row per hall/date/slot for `FULL_DAY`, `DAY`, and `EVENING` availability states.
+- `bookings` stores the customer, venue, hall, event date/slot, `booking_code`, guest count, quote/deposit amounts, discount, status, and idempotency key.
+- `reviews` stores one review per booking with separate overall, food, service, and cleanliness scores.
 
-The current Preview uses the repository's deterministic mock/Firebase boundary. Implementing this schema is the next production backend milestone and is intentionally not represented as working until migrations and concurrency tests exist.
+## Integrity rules and indexes
+
+The migration includes foreign keys with restrictive deletion for users, venues, halls, and bookings; cascading deletion is limited to catalogue children and availability rows. It adds unique keys for phone, venue slug, hall name per venue, menu item name per venue, hall/date/slot availability, booking code, booking idempotency, and one review per booking.
+
+PostgreSQL checks enforce capacity, non-negative money/count fields, 0–100 discounts, and 1–5 review scores. The `btree_gist` exclusion constraint prevents active `HELD`/`CONFIRMED` bookings from overlapping in the same hall/date/slot range; `FULL_DAY` conflicts with both partial slots while `DAY` and `EVENING` can coexist. Review triggers require a completed booking owned by the reviewer and keep venue rating aggregates synchronized.
+
+Indexes cover venue discovery, ownership, hall capacity, menu availability, date/status availability lookup, booking conflict lookup, booking history, and review feeds.
+
+## Seed contents
+
+`prisma/seed.ts` imports the existing deterministic mock catalogue rather than duplicating it. It seeds all six Baku venues, their halls and hall photos, standard and birthday menu sets, extras, 120 days of availability slots, and one verified test user for each requested role. Re-running the seed is safe: catalogue records and users are upserted and availability uses duplicate-safe inserts.
+
+## Phase 1 boundary
+
+This phase establishes and validates the database contract only. The existing UI, translation keys, mock business logic, and API handlers are intentionally preserved. Repository/service extraction, endpoint cutover, RBAC enforcement, Redis locks, background jobs, and production provider wiring require the user's explicit confirmation to continue to Phase 2.
