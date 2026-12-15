@@ -9,8 +9,8 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { OfflineBanner } from "@/components/OfflineBanner";
 
 export const metadata: Metadata = {
-  title: { default: "İS-TAG | Extraordinary Event Venues in Azerbaijan", template: "%s | İS-TAG" },
-  description: "Discover and book Azerbaijan's most beautiful wedding halls, gardens, restaurants, and lounges.",
+  title: { default: "IS-TAG | Extraordinary places for meaningful moments", template: "%s | IS-TAG" },
+  description: "Discover, compare, and reserve Azerbaijan's most beautiful restaurants, halls, gardens, and lounges.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -20,7 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AppProvider>
           <a
             href="#main-content"
-            className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-[#153375] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+            className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-[#202321] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
           >
             Skip to content
           </a>

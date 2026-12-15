@@ -1,0 +1,15 @@
+{
+  "routes": [
+    { "path": "/", "title": "IS-TAG home" },
+    { "path": "/venues", "title": "Explore venues" },
+    { "path": "/venues/:venueId", "title": "Venue details" },
+    { "path": "/compare", "title": "Compare venues" },
+    { "path": "/live-map", "title": "Live venue map" },
+    { "path": "/profile", "title": "Profile" },
+    { "path": "/reservations", "title": "Reservations" },
+    { "path": "/reservations/:reservationId", "title": "Reservation details" },
+    { "path": "/payment/:reservationId", "title": "Reservation payment" },
+    { "path": "/partner", "title": "Partner dashboard" },
+    { "path": "/admin", "title": "Admin dashboard" }
+  ]
+}

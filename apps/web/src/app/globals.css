@@ -2,28 +2,29 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --brand-navy: #153375;
-  --brand-navy-dark: #0b1e4b;
-  --brand-navy-hover: #0e265a;
-  --brand-gold: #c98620;
-  --brand-gold-bright: #f2b84b;
-  --surface-main: #ffffff;
-  --surface-subtle: #f7f9fc;
-  --surface-warm: #f5f1e8;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --border-subtle: #e2e8f0;
-  --shadow-card: 0 10px 30px -12px rgba(15, 23, 42, 0.14);
+  --brand-navy: #202321;
+  --brand-navy-dark: #121513;
+  --brand-navy-hover: #343a36;
+  --brand-gold: #b99a62;
+  --brand-gold-bright: #d7bb83;
+  --brand-olive: #777d62;
+  --surface-main: #f8f6f1;
+  --surface-subtle: #fbfaf7;
+  --surface-warm: #e9e3d8;
+  --text-primary: #202321;
+  --text-secondary: #5d625d;
+  --border-subtle: #ded9cf;
+  --shadow-card: 0 14px 34px -18px rgba(32, 35, 33, 0.24);
 }
 
 html.dark {
   color-scheme: dark;
-  --surface-main: #0b1120;
-  --surface-subtle: #111827;
-  --surface-warm: #1e2433;
+  --surface-main: #121513;
+  --surface-subtle: #1b201d;
+  --surface-warm: #272c28;
   --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --border-subtle: #1e293b;
+  --text-secondary: #b9bdb7;
+  --border-subtle: #343a36;
 }
 
 body {
@@ -55,22 +56,21 @@ body {
   font-family: var(--font-serif), "Playfair Display Variable", Georgia, serif;
 }
 
-/* Custom thin horizontal scrollbar matching Figma category track */
+/* Custom thin horizontal scrollbar matching the editorial category rail */
 .thin-track::-webkit-scrollbar {
   height: 8px;
 }
 .thin-track::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #eeeae2;
   border-radius: 9999px;
 }
 html.dark .thin-track::-webkit-scrollbar-track {
-  background: #1e293b;
+  background: #29302b;
 }
 .thin-track::-webkit-scrollbar-thumb {
-  background: #94a3b8;
+  background: #aaa99e;
   border-radius: 9999px;
 }
 html.dark .thin-track::-webkit-scrollbar-thumb {
-  background: #475569;
+  background: #687067;
 }
-

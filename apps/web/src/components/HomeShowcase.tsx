@@ -408,6 +408,81 @@ export function HomeShowcase({ venues }: { venues: VenueCard[] }) {
           </div>
         </div>
       </section>
+
+      {/* How it works */}
+      <section className="mt-16 border-y border-[#DED9CF] py-14 dark:border-slate-800">
+        <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:items-end">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B99A62]">
+              {pickLang(lang, { az: "SADƏ VƏ DÜŞÜNÜLMÜŞ", en: "A CONSIDERED WAY TO BOOK", ru: "ПРОСТОЙ ПУТЬ К БРОНИ" })}
+            </p>
+            <h2 className="mt-2 text-3xl font-extrabold leading-tight tracking-tight text-[#202321] dark:text-white">
+              {pickLang(lang, { az: "Axtarışdan xatirəyə.", en: "From search to the moment.", ru: "От поиска к вашему событию." })}
+            </h2>
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-[#5D625D] dark:text-slate-300">
+              {pickLang(lang, {
+                az: "IS-TAG məkan, menyu və rezervasiya qərarlarını bir sakit axında birləşdirir.",
+                en: "IS-TAG brings the venue, the menu, and the reservation decision into one calm flow.",
+                ru: "IS-TAG объединяет площадку, меню и бронирование в одном понятном сценарии.",
+              })}
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {[
+              {
+                number: "01",
+                title: { az: "Kəşf edin", en: "Discover", ru: "Откройте" },
+                body: { az: "Tarixinizə, qonaq sayınıza və üslubunuza uyğun məkanları tapın.", en: "Find spaces that fit your date, guest count, and sense of occasion.", ru: "Найдите место под дату, число гостей и настроение события." },
+              },
+              {
+                number: "02",
+                title: { az: "Müqayisə edin", en: "Compare", ru: "Сравните" },
+                body: { az: "Üç məkana qədər detalları və menyuları yan-yana görün.", en: "See up to three venues and their details side by side.", ru: "Сравните до трёх площадок и их детали рядом." },
+              },
+              {
+                number: "03",
+                title: { az: "Bron edin", en: "Reserve", ru: "Забронируйте" },
+                body: { az: "Seçiminizi təsdiqləyin və xüsusi gününüzü planlamağa başlayın.", en: "Confirm your choice and start planning the part that matters.", ru: "Подтвердите выбор и начните планировать главное." },
+              },
+            ].map((step) => (
+              <div key={step.number} className="rounded-2xl border border-[#DED9CF] bg-white/70 p-5 dark:border-slate-800 dark:bg-slate-900/70">
+                <span className="font-serif-accent text-2xl italic text-[#B99A62]">{step.number}</span>
+                <h3 className="mt-6 text-sm font-bold text-[#202321] dark:text-white">{pickLang(lang, step.title)}</h3>
+                <p className="mt-2 text-xs leading-relaxed text-[#5D625D] dark:text-slate-400">{pickLang(lang, step.body)}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Partner CTA */}
+      <section className="mt-16 overflow-hidden rounded-3xl bg-[#202321] text-[#F8F6F1]">
+        <div className="grid gap-8 px-7 py-9 sm:px-10 lg:grid-cols-[1.25fr_0.75fr] lg:items-center lg:px-14 lg:py-12">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D7BB83]">
+              {pickLang(lang, { az: "MƏKAN SAHİBLƏRİ ÜÇÜN", en: "FOR VENUE PARTNERS", ru: "ДЛЯ ПАРТНЁРОВ" })}
+            </p>
+            <h2 className="mt-2 max-w-xl text-2xl font-extrabold leading-tight sm:text-3xl">
+              {pickLang(lang, { az: "Məkanınızı doğru qonaqlarla tanış edin.", en: "Put your space in front of the right guests.", ru: "Покажите вашу площадку правильным гостям." })}
+            </h2>
+            <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#C7CBC4]">
+              {pickLang(lang, {
+                az: "Məkan profili, menyu, təqvim və sorğuları bir paneldə idarə edin.",
+                en: "Manage your profile, menu, calendar, and incoming requests from one focused partner workspace.",
+                ru: "Управляйте профилем, меню, календарём и заявками в одной панели партнёра.",
+              })}
+            </p>
+          </div>
+          <div className="flex flex-col items-start gap-3 lg:items-end">
+            <Link href="/partner" className="inline-flex items-center gap-2 rounded-xl bg-[#D7BB83] px-5 py-3 text-xs font-bold text-[#202321] transition hover:bg-[#E5CE9D]">
+              {pickLang(lang, { az: "Partnyor panelinə keçin", en: "Explore the partner panel", ru: "Открыть панель партнёра" })}
+              <span aria-hidden="true">→</span>
+            </Link>
+            <span className="text-xs text-[#AEB5AA]">{pickLang(lang, { az: "Müraciət 2 dəqiqədən az çəkir.", en: "Applications take less than two minutes.", ru: "Заявка занимает менее двух минут." })}</span>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
