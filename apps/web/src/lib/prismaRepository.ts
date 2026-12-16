@@ -1,5 +1,5 @@
 import { Prisma, type BookingStatus } from "@prisma/client";
-import { computeStoreQuote, type Reservation, type Selection, type User } from "./mockStore";
+import type { Quote, Reservation, Selection, User } from "./mockStore";
 import { prisma } from "./prisma";
 
 // API money is in qəpik (integer); the database stores AZN DECIMAL(12,2).
@@ -39,6 +39,70 @@ async function ensureDatabaseUser(user: User) {
   });
 }
 
+type QuoteDish = { id: string; pricePerPerson: number; available: boolean };
+
+function readMenuDishes(value: Prisma.JsonValue): QuoteDish[] {
+  let raw: unknown = value;
+  if (raw && typeof raw === "object" && !Array.isArray(raw) && "dishes" in raw) {
+    raw = (raw as { dishes?: unknown }).dishes;
+  }
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const item = entry as Record<string, unknown>;
+    if (typeof item.id !== "string") return [];
+    const price = Number(item.pricePerPerson);
+    if (!Number.isFinite(price) || price < 0) return [];
+    return [{ id: item.id, pricePerPerson: Math.round(price), available: item.available !== false }];
+  });
+}
+
+export async function computePrismaQuote(selection: Selection): Promise<{ status: 200; quote: Quote } | { status: 404 | 422; message: string }> {
+  const hall = await prisma.hall.findUnique({
+    where: { id: selection.hallId },
+    select: { id: true, venueId: true, maxCapacity: true },
+  });
+  if (!hall) return { status: 404, message: "Seçilmiş zal tapılmadı." };
+  if (!Number.isInteger(selection.guests) || selection.guests < 1 || selection.guests > hall.maxCapacity) {
+    return { status: 422, message: `Qonaq sayı 1 ilə ${hall.maxCapacity} arasında olmalıdır.` };
+  }
+  const menuPackage = await prisma.menuItem.findFirst({
+    where: { id: selection.packageId, venueId: hall.venueId, kind: "MENU_SET", active: true },
+  });
+  if (!menuPackage || menuPackage.pricePerPerson === null) return { status: 404, message: "Seçilmiş menyu paketi tapılmadı." };
+
+  const extraRows = await prisma.menuItem.findMany({
+    where: { venueId: hall.venueId, kind: "EXTRA", active: true },
+  });
+  const packageDishes = readMenuDishes(menuPackage.items);
+  const extras = extraRows.flatMap((row) => readMenuDishes(row.items).map((dish) => ({
+    ...dish,
+    id: row.id,
+    pricePerPerson: Math.round(Number(row.pricePerPerson ?? row.fixedPrice ?? 0) * 100),
+    available: row.active && dish.available,
+  })));
+  const allDishes = new Map<string, QuoteDish>();
+  for (const dish of packageDishes) allDishes.set(dish.id, dish);
+  for (const dish of extras) allDishes.set(dish.id, dish);
+
+  let perPerson = Math.round(Number(menuPackage.pricePerPerson) * 100);
+  for (const swap of selection.swaps) {
+    const removed = packageDishes.find((dish) => dish.id === swap.removeDishId);
+    const added = allDishes.get(swap.addDishId);
+    if (!removed || !added || !added.available) return { status: 422, message: "Yemək dəyişimi düzgün deyil." };
+    perPerson += added.pricePerPerson - removed.pricePerPerson;
+  }
+  for (const extraId of new Set(selection.extraDishIds)) {
+    const extra = extras.find((dish) => dish.id === extraId && dish.available);
+    if (!extra) return { status: 422, message: "Əlavə yemək əlçatan deyil." };
+    perPerson += extra.pricePerPerson;
+  }
+  perPerson = Math.max(0, perPerson);
+  const total = perPerson * selection.guests;
+  const quote: Quote = { perPerson, total, deposit: Math.round(total * 0.2), currency: "AZN" };
+  return { status: 200, quote };
+}
+
 export async function createPrismaReservation(input: {
   user: User;
   idempotencyKey: string;
@@ -46,7 +110,7 @@ export async function createPrismaReservation(input: {
   selection: Selection;
   slot: "DAY" | "EVENING" | "FULL_DAY";
 }): Promise<Reservation> {
-  const priced = computeStoreQuote(input.selection);
+  const priced = await computePrismaQuote(input.selection);
   if (priced.status === 404) throw new Error(`not found: ${priced.message}`);
   if (priced.status !== 200) throw new Error(priced.message);
 
