@@ -143,17 +143,18 @@ export async function incrementOtpAttempts(phone: string) {
   if (!redis) {
     const fallback = fallbackState();
     const state = fallback.otp.get(phone);
-    if (state) {
-      state.attempts += 1;
-      fallback.otp.set(phone, state);
-    }
-    return state?.attempts ?? 0;
+    if (!state || state.attempts >= 5) return 0;
+    state.attempts += 1;
+    fallback.otp.set(phone, state);
+    return state.attempts;
   }
   const script = `
     local raw = redis.call('GET', KEYS[1])
     if not raw then return 0 end
     local state = cjson.decode(raw)
-    state.attempts = (state.attempts or 0) + 1
+    local attempts = tonumber(state.attempts or 0)
+    if attempts >= 5 then return 0 end
+    state.attempts = attempts + 1
     redis.call('SET', KEYS[1], cjson.encode(state), 'KEEPTTL')
     return state.attempts
   `;
