@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let challenge;
+  let challenge: Awaited<ReturnType<typeof getOtpState>>;
   try {
     challenge = await getOtpState(phone);
   } catch {
@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
   const user = persistenceEnabled
     ? { id: crypto.randomUUID(), phone, name: `Host ${phone.slice(-4)}`, role: "CUSTOMER" as const }
     : getOrCreateUserByPhone(phone);
-  let authenticatedUser;
+  let authenticatedUser: Awaited<ReturnType<typeof getUserBySessionAsync>>;
   try {
     await deleteOtpState(phone);
     await saveSession(sessionToken, user);
