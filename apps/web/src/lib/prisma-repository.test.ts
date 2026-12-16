@@ -150,7 +150,8 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
             headers: { "Content-Type": "application/json" },
           })));
         const refundKey = "refund-integration-" + crypto.randomUUID();
-        const refund = await createPrismaAdminRefund(firstPayment!.payment_id, reservation.quote.deposit, refundKey);
+        const refundAmountQepik = Math.max(1, Math.floor(reservation.quote.deposit / 2));
+        const refund = await createPrismaAdminRefund(firstPayment!.payment_id, refundAmountQepik, refundKey);
         expect(refund.status).toBe(201);
         if (refund.status !== 201) throw new Error("Refund request was not recorded");
         expect(refund.refund.status).toBe("PENDING");
@@ -159,10 +160,14 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
         if (reconciled.status === 200) expect(reconciled.refund.status).toBe("PROCESSED");
         const persistedRefund = await prisma.refund.findUnique({ where: { id: refund.refund.id } });
         expect(persistedRefund?.status).toBe("PROCESSED");
-        const replayedRefund = await createPrismaAdminRefund(firstPayment!.payment_id, reservation.quote.deposit, refundKey);
+        const paymentAfterPartialRefund = await prisma.payment.findUnique({ where: { id: firstPayment!.payment_id } });
+        expect(paymentAfterPartialRefund?.status).toBe("PARTIALLY_REFUNDED");
+        const listedPayment = (await listPrismaAdminPayments()).find((item) => item.id === firstPayment!.payment_id);
+        expect(listedPayment?.refundableAmount).toBe(reservation.quote.deposit - refundAmountQepik);
+        const replayedRefund = await createPrismaAdminRefund(firstPayment!.payment_id, refundAmountQepik, refundKey);
         expect(replayedRefund.status).toBe(200);
         if (replayedRefund.status === 200) expect(replayedRefund.refund.id).toBe(refund.refund.id);
-        const conflictingRefund = await createPrismaAdminRefund(firstPayment!.payment_id, Math.max(1, reservation.quote.deposit - 1), refundKey);
+        const conflictingRefund = await createPrismaAdminRefund(firstPayment!.payment_id, refundAmountQepik + 1, refundKey);
         expect(conflictingRefund.status).toBe(409);
       } finally {
         vi.unstubAllGlobals();
