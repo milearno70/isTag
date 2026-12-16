@@ -29,4 +29,10 @@ The managed project runs the existing workspace command `npm run dev --workspace
 
 ## Infrastructure boundaries
 
-The managed server and database capabilities are enabled for the project. The supplied application still uses its existing mock/Firebase adapters until a real database provider and migration set are added. The code explicitly exposes demo/unconfigured provider states rather than fabricating successful SMS or payment results.
+The managed server and database capabilities are enabled for the project. The application uses its existing mock/Firebase adapters by default, while the reservation write/read path can opt into the Prisma/PostgreSQL repository when `DATABASE_URL` is configured and `PRISMA_PERSISTENCE=true`. The code explicitly exposes demo/unconfigured provider states rather than fabricating successful SMS or payment results.
+
+## Phase 3 persistence cutover
+
+`lib/prismaRepository.ts` calls the PostgreSQL `istag_create_booking` function, which owns row locking, idempotency, cross-slot conflict detection, pricing, and the 15-minute hold. The reservations route selects this repository only when the feature flag is enabled; otherwise it retains the deterministic mock adapter used by Preview and unit tests. This makes the cutover reversible without hiding provider failures.
+
+The next milestone should migrate the remaining route families behind the same interface: catalogue and availability reads, menus and partner mutations, payment confirmation/refunds, reviews, and auth/session persistence. Each repository method should map API DTOs at the boundary, use Prisma transactions or the existing PostgreSQL functions for state transitions, and preserve the current mock adapter as a test double until parity tests pass. The isolated concurrency suite is `npm run test:db --workspace=apps/web` and requires a migrated PostgreSQL 16 instance.

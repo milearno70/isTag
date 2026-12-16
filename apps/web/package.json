@@ -11,6 +11,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
+    "test:db": "vitest run src/lib/prisma-concurrency.test.ts",
     "api:types": "openapi-typescript ../../docs/openapi.yaml -o src/lib/api/schema.d.ts"
   },
   "dependencies": {

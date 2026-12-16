@@ -6,6 +6,8 @@ import {
   listUserReservations,
   type Selection,
 } from "@/lib/mockStore";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { createPrismaReservation, listPrismaReservations } from "@/lib/prismaRepository";
 import { acquireReservationLock, releaseReservationLock } from "@/lib/redisState";
 
 function unauthorized() {
@@ -33,7 +35,9 @@ export async function GET(request: NextRequest) {
   const page = Math.max(1, Number(request.nextUrl.searchParams.get("page") ?? "1") || 1);
   const pageSize = Math.min(50, Math.max(1, Number(request.nextUrl.searchParams.get("pageSize") ?? "12") || 12));
 
-  const all = listUserReservations(user.id, scopeParam);
+  const all = isPrismaPersistenceEnabled()
+    ? await listPrismaReservations(user.id, scopeParam)
+    : listUserReservations(user.id, scopeParam);
   return NextResponse.json({
     items: all.slice((page - 1) * pageSize, page * pageSize),
     page,
@@ -84,6 +88,27 @@ export async function POST(request: NextRequest) {
 
   const rawSelection = body.selection as Selection & { slot?: "DAY" | "EVENING" | "FULL_DAY"; timeSlot?: "DAY" | "EVENING" | "FULL_DAY" };
   const slot = rawSelection.timeSlot ?? rawSelection.slot ?? "FULL_DAY";
+
+  if (isPrismaPersistenceEnabled()) {
+    try {
+      const reservation = await createPrismaReservation({
+        user,
+        idempotencyKey,
+        date: body.date,
+        selection: rawSelection,
+        slot,
+      });
+      return NextResponse.json(reservation, { status: 201 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Database reservation failed";
+      const status = /23P01|already|bağlı|tutulub|conflict/i.test(message) ? 409 : /P2025|not found|tapılmadı/i.test(message) ? 404 : 422;
+      return NextResponse.json(
+        { code: status === 409 ? "SLOT_UNAVAILABLE" : status === 404 ? "NOT_FOUND" : "UNPROCESSABLE", message: "Rezervasiya məlumatları yoxlanıla bilmədi.", details: [] },
+        { status },
+      );
+    }
+  }
+
   const lock = await acquireReservationLock({ hallId: rawSelection.hallId, date: body.date, slot }, `${user.id}:${idempotencyKey}`);
   if (!lock) {
     return NextResponse.json(

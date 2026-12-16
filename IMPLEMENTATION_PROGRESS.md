@@ -22,8 +22,8 @@
 - [x] Add the initial migration under `prisma/migrations/20261215171800_init`.
 - [x] Add `prisma/seed.ts` for six Baku venues, halls/photos, menu and birthday sets, extras, 120 days of availability slots, and all four requested test roles.
 - [x] Add a local PostgreSQL 16 Compose service and non-secret environment template.
-- [ ] Refactor API handlers from the mock store to Prisma repository/service calls; intentionally deferred to the backend persistence cutover.
-- [ ] Add a production database concurrency test against an isolated PostgreSQL environment.
+- [~] Begin the API persistence cutover with an opt-in Prisma repository for reservation creation/listing; remaining route families stay on the compatibility adapter until parity work is complete.
+- [x] Add an isolated PostgreSQL concurrency test for the atomic reservation function (skips when `DATABASE_URL` is absent).
 
 ## Phase 2 — Redis soft-locks and session state
 
@@ -55,6 +55,8 @@
 ## Known remaining work
 
 Live PostgreSQL repository persistence, cleanup of the legacy mock domain adapter, automatic expiry workers, live SMS delivery, and live payment provider configuration remain. Redis-backed routes require `REDIS_URL`; when it is absent, the sandbox/test compatibility adapter is used so the existing Preview and tests remain functional. The UI and safe integration boundaries remain in place; no live provider success is claimed.
+
+Phase 3 now has a reversible persistence seam: set `PRISMA_PERSISTENCE=true` with a migrated PostgreSQL 16 database to exercise the reservation repository. The next milestone is full repository parity for catalogue, partner/admin, payment, review, and session operations.
 
 ## Previous validation evidence
 

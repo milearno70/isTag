@@ -1,0 +1,83 @@
+import crypto from "node:crypto";
+import { Prisma } from "@prisma/client";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { prisma } from "./prisma";
+
+const databaseAvailable = Boolean(process.env.DATABASE_URL?.trim());
+
+describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => {
+  let venueId = "";
+  let hallId = "";
+  let firstUserId = "";
+  let secondUserId = "";
+  const eventDate = new Date(Date.now() + 370 * 24 * 60 * 60 * 1000);
+
+  beforeAll(async () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const venue = await prisma.venue.create({
+      data: {
+        name: `Concurrency Test Venue ${suffix}`,
+        slug: `concurrency-test-${suffix}`,
+        category: "WEDDING_HALL",
+        district: "Bakı",
+        address: "Test address",
+        description: "Temporary concurrency test fixture",
+        status: "APPROVED",
+      },
+    });
+    venueId = venue.id;
+    const hall = await prisma.hall.create({
+      data: {
+        venueId,
+        name: "Concurrency Hall",
+        minCapacity: 1,
+        maxCapacity: 500,
+        baseRentFee: 100,
+        photos: [],
+      },
+    });
+    hallId = hall.id;
+    const users = await Promise.all([
+      prisma.user.create({ data: { phone: `+99450${suffix}01`, name: "Test One", isVerified: true } }),
+      prisma.user.create({ data: { phone: `+99450${suffix}02`, name: "Test Two", isVerified: true } }),
+    ]);
+    firstUserId = users[0].id;
+    secondUserId = users[1].id;
+  });
+
+  afterAll(async () => {
+    if (hallId) await prisma.availabilityCalendar.deleteMany({ where: { hallId } });
+    if (hallId) await prisma.booking.deleteMany({ where: { hallId } });
+    if (hallId) await prisma.hall.delete({ where: { id: hallId } });
+    if (venueId) await prisma.venue.delete({ where: { id: venueId } });
+    if (firstUserId) await prisma.user.delete({ where: { id: firstUserId } });
+    if (secondUserId) await prisma.user.delete({ where: { id: secondUserId } });
+    await prisma.$disconnect();
+  });
+
+  it("allows one concurrent FULL_DAY booking and rejects the other", async () => {
+    const call = (userId: string, key: string) =>
+      prisma.$queryRaw<{ booking_id: string }[]>(Prisma.sql`
+        SELECT * FROM istag_create_booking(
+          ${userId}::uuid,
+          ${hallId}::uuid,
+          ${eventDate.toISOString().slice(0, 10)}::date,
+          ${"FULL_DAY"}::"BookingSlot",
+          ${80},
+          ARRAY[]::uuid[],
+          ${key},
+          ${30}::numeric
+        )
+      `);
+
+    const results = await Promise.allSettled([call(firstUserId, "concurrency-a"), call(secondUserId, "concurrency-b")]);
+    const fulfilled = results.filter(
+      (result): result is PromiseFulfilledResult<{ booking_id: string }[]> => result.status === "fulfilled",
+    );
+    const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(String(rejected[0].reason)).toMatch(/23P01|already|bron|slot/i);
+  });
+});
