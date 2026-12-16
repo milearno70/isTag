@@ -36,7 +36,13 @@ function fallbackState() {
 }
 
 function getRedis(): RedisLike | null {
-  if (isTestRuntime() || !process.env.REDIS_URL) return null;
+  if (isTestRuntime()) return null;
+  if (!process.env.REDIS_URL?.trim()) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Production requires REDIS_URL; in-memory OTP and lock fallbacks are not safe across instances.");
+    }
+    return null;
+  }
   if (!g.__istagRedis) {
     g.__istagRedis = new Redis(process.env.REDIS_URL, {
       lazyConnect: true,
