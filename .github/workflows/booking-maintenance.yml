@@ -1,0 +1,20 @@
+name: Booking lifecycle maintenance
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  maintenance:
+    if: ${{ secrets.ISTAG_CRON_URL != '' && secrets.CRON_SECRET != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Expire holds and complete past bookings
+        env:
+          ISTAG_CRON_URL: ${{ secrets.ISTAG_CRON_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            -X POST "${ISTAG_CRON_URL%/}/api/v1/internal/maintenance" \
+            -H "Authorization: Bearer ${CRON_SECRET}"
