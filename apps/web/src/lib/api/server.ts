@@ -1,5 +1,7 @@
 import { getMockVenueById } from "../mockData";
 import { getVenueMenuFromStore, queryCatalogVenues } from "../mockStore";
+import { isPrismaPersistenceEnabled } from "../prisma";
+import { getPrismaVenue, getPrismaVenueMenu, listPrismaCatalogVenues } from "../prismaRepository";
 import type { components, operations } from "./schema";
 
 export type VenueCard = components["schemas"]["VenueCard"];
@@ -30,6 +32,7 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export async function listVenues(query: VenueQuery = {}): Promise<VenuePage> {
+  if (isPrismaPersistenceEnabled()) return (await listPrismaCatalogVenues(query)) as VenuePage;
   if (!BASE) return queryCatalogVenues(query);
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
@@ -44,6 +47,11 @@ export async function listVenues(query: VenueQuery = {}): Promise<VenuePage> {
 }
 
 export async function getVenue(venueId: string): Promise<Venue> {
+  if (isPrismaPersistenceEnabled()) {
+    const venue = await getPrismaVenue(venueId);
+    if (!venue) throw new ApiError(404, "Məkan tapılmadı.");
+    return venue as Venue;
+  }
   if (!BASE) {
     const venue = getMockVenueById(venueId);
     if (!venue) throw new ApiError(404, "API xətası: 404");
@@ -60,6 +68,11 @@ export async function getVenue(venueId: string): Promise<Venue> {
 }
 
 export async function getVenueMenu(venueId: string): Promise<Menu> {
+  if (isPrismaPersistenceEnabled()) {
+    const menu = await getPrismaVenueMenu(venueId);
+    if (!menu) throw new ApiError(404, "Menyu tapılmadı.");
+    return menu;
+  }
   if (!BASE) {
     const menu = getVenueMenuFromStore(venueId);
     if (!menu) throw new ApiError(404, "API xətası: 404");
