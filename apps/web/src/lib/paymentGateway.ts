@@ -38,20 +38,32 @@ export function getPaymentGatewayStatus(): PaymentGatewayConfig {
 export function resolveSafeAppOrigin(request: NextRequest): string {
   const configured = process.env.APP_URL?.trim();
   if (configured) {
+    let parsed: URL;
     try {
-      const parsed = new URL(configured);
-      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-        return parsed.origin;
-      }
+      parsed = new URL(configured);
     } catch {
-      // Fall back to request headers
+      throw new Error("APP_URL must be a valid absolute URL.");
     }
+    if (
+      (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname !== "/" ||
+      parsed.search ||
+      parsed.hash ||
+      (process.env.NODE_ENV === "production" && parsed.protocol !== "https:")
+    ) {
+      throw new Error("APP_URL must be a trusted origin; production requires HTTPS.");
+    }
+    return parsed.origin;
   }
-  const rawHost = request.headers.get("x-forwarded-host") || request.headers.get("host") || "localhost:3000";
-  const host = /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : "localhost:3000";
-  const rawProto = request.headers.get("x-forwarded-proto");
-  const proto = rawProto === "https" || request.url.startsWith("https://") ? "https" : "http";
-  return `${proto}://${host}`;
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("APP_URL must be configured in production; forwarded host headers are not trusted.");
+  }
+
+  // In development use the framework request URL, never user-controlled forwarded-host headers.
+  return new URL(request.url).origin;
 }
 
 function isAllowedGatewayRedirect(rawUrl: string, provider: "epoint" | "stripe"): boolean {
