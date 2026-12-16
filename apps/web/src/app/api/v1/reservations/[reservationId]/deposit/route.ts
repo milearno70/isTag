@@ -38,7 +38,10 @@ export async function POST(
         lang: "az",
         origin: resolveSafeAppOrigin(request),
       });
-      return NextResponse.json({ paymentUrl: session.url }, { status: 200 });
+      const paymentUrl = session.mode === "sandbox"
+        ? `/payment/${encodeURIComponent(reservationId)}`
+        : session.redirectUrl;
+      return NextResponse.json({ paymentUrl }, { status: 200 });
     } catch (error) {
       return NextResponse.json({ code: "GATEWAY_ERROR", message: error instanceof Error ? error.message : "Ödəniş şlüzü xətası.", details: [] }, { status: 502 });
     }
