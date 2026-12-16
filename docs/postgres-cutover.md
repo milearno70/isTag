@@ -12,8 +12,8 @@ Set these values in the deployment environment, never in committed files:
 - Epoint: `EPOINT_PUBLIC_KEY` and `EPOINT_PRIVATE_KEY`.
 - Stripe: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Stripe is not enabled unless both are present.
 - `SMS_PROVIDER`: explicitly set to `twilio_verify`, `twilio`, or `webhook` in production. Sandbox is development/test only.
-- Twilio Verify: configure the Verify service credentials required by the SMS adapter.
-- Twilio SMS or webhook SMS: `OTP_HMAC_SECRET` with at least 32 bytes. Webhook SMS also requires its configured HTTPS endpoint and `SMS_WEBHOOK_TOKEN`.
+- Twilio Verify: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_VERIFY_SERVICE_SID`.
+- Twilio SMS: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and `OTP_HMAC_SECRET` with at least 32 bytes. Webhook SMS also requires `SMS_WEBHOOK_URL` (HTTPS) and `SMS_WEBHOOK_TOKEN`.
 - `CRON_SECRET`: random secret of at least 32 bytes for the internal maintenance endpoint.
 - `PAYMENT_WEBHOOK_SECRET`: only required when using the generic HMAC webhook adapter; its signature must be an HMAC-SHA256 digest, never the raw secret.
 
