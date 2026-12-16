@@ -1,10 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { applyPaymentWebhook, getWebhookSecret } from "@/lib/mockStore";
+import { applyPaymentWebhook, getReservationLockContext, getWebhookSecret } from "@/lib/mockStore";
 import {
   verifyEpointWebhook,
   verifyGenericHmacWebhookSignature,
   verifyStripeWebhookSignature,
 } from "@/lib/paymentGateway";
+import { extendReservationLock } from "@/lib/redisState";
+
+async function extendConfirmedReservationLock(reservationId: string, outcome: "PAID" | "FAILED") {
+  if (outcome !== "PAID") return;
+  const lock = getReservationLockContext(reservationId);
+  if (lock) {
+    await extendReservationLock({ hallId: lock.hallId, date: lock.date, slot: "FULL_DAY" }, lock.token, 24 * 60 * 60);
+  }
+}
 
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
@@ -46,6 +55,7 @@ export async function POST(request: NextRequest) {
     if (result.status !== 204 && result.status !== 404) {
       return NextResponse.json({ code: "ERROR", message: result.message, details: [] }, { status: result.status });
     }
+    await extendConfirmedReservationLock(reservationId, outcome);
     return new NextResponse(null, { status: 204 });
   }
 
@@ -84,6 +94,7 @@ export async function POST(request: NextRequest) {
         { status: result.status },
       );
     }
+    await extendConfirmedReservationLock(epointCheck.reservationId, epointCheck.outcome);
     return new NextResponse(null, { status: 204 });
   }
 
@@ -113,6 +124,8 @@ export async function POST(request: NextRequest) {
       { status: result.status },
     );
   }
+
+  await extendConfirmedReservationLock(reservationId, outcome);
 
   return new NextResponse(null, { status: 204 });
 }

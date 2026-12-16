@@ -1,9 +1,10 @@
+import { getUserBySessionAsync } from "@/lib/authSession";
 import { NextRequest, NextResponse } from "next/server";
-import { getUserBySession, updateUserName } from "@/lib/mockStore";
+import { updateUserName } from "@/lib/mockStore";
 
 export async function GET(request: NextRequest) {
   const token = request.cookies.get("session")?.value;
-  const user = getUserBySession(token);
+  const user = await getUserBySessionAsync(token);
   if (!user) {
     return NextResponse.json(
       { code: "UNAUTHORIZED", message: "Sessiya aktiv deyil.", details: [] },
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   const token = request.cookies.get("session")?.value;
-  const user = getUserBySession(token);
+  const user = await getUserBySessionAsync(token);
   if (!user) {
     return NextResponse.json(
       { code: "UNAUTHORIZED", message: "Sessiya aktiv deyil.", details: [] },

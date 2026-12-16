@@ -1,6 +1,8 @@
+import { getUserBySessionAsync } from "@/lib/authSession";
 import { NextRequest, NextResponse } from "next/server";
-import { applyPaymentWebhook, getUserBySession, getUserReservation, getWebhookSecret } from "@/lib/mockStore";
+import { applyPaymentWebhook, getReservationLockContext, getUserReservation, getWebhookSecret } from "@/lib/mockStore";
 import { getPaymentGatewayStatus } from "@/lib/paymentGateway";
+import { extendReservationLock } from "@/lib/redisState";
 
 export async function POST(request: NextRequest) {
   if (getPaymentGatewayStatus().mode === "live") {
@@ -14,7 +16,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const user = getUserBySession(request.cookies.get("session")?.value);
+  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
   if (!user) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
   }
@@ -38,6 +40,13 @@ export async function POST(request: NextRequest) {
   const res = applyPaymentWebhook(getWebhookSecret(), reservationId, outcome);
   if (res.status !== 204) {
     return NextResponse.json({ code: "ERROR", message: res.message, details: [] }, { status: res.status });
+  }
+
+  if (outcome === "PAID") {
+    const lock = getReservationLockContext(reservationId);
+    if (lock) {
+      await extendReservationLock({ hallId: lock.hallId, date: lock.date, slot: "FULL_DAY" }, lock.token, 24 * 60 * 60);
+    }
   }
 
   const after = getUserReservation(user.id, reservationId);

@@ -6,7 +6,7 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ packageId: string }> },
 ) {
-  const auth = requireRole(request, "PARTNER");
+  const auth = await requireRole(request, "PARTNER");
   if (!auth.ok) return auth.response;
 
   const raw = (await request.json().catch(() => null)) as Record<string, unknown> | null;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkOtpRequestAllowed, requestOtpCode } from "@/lib/mockStore";
+import { isValidAzPhone } from "@/lib/reservation";
 import { dispatchOtpViaSmsGateway } from "@/lib/smsGateway";
+import { getOtpResendTtl, saveOtpState } from "@/lib/redisState";
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -14,12 +15,18 @@ export async function POST(request: NextRequest) {
     body && typeof body === "object" && "phone" in body && typeof body.phone === "string"
       ? body.phone.trim()
       : "";
-
-  const allowed = checkOtpRequestAllowed(phone);
-  if (!allowed.ok) {
+  if (!isValidAzPhone(phone)) {
     return NextResponse.json(
-      { code: allowed.code, message: allowed.message, details: [] },
-      { status: allowed.status },
+      { code: "INVALID_PHONE", message: "Telefon nömrəsi +994XXXXXXXXX formatında olmalıdır.", details: [] },
+      { status: 400 },
+    );
+  }
+
+  const resendTtl = await getOtpResendTtl(phone);
+  if (resendTtl > 0) {
+    return NextResponse.json(
+      { code: "TOO_MANY_REQUESTS", message: `Yeni kod üçün ${resendTtl} saniyə gözləyin.`, details: [] },
+      { status: 429 },
     );
   }
 
@@ -31,21 +38,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const result = requestOtpCode(phone, {
-    customCodeHash: dispatch.codeHash,
-    externalVerify: dispatch.externalVerify,
-  });
-
-  if (result.status !== 202) {
-    return NextResponse.json(
-      { code: result.code, message: result.message, details: [] },
-      { status: result.status },
-    );
-  }
+  await saveOtpState(
+    phone,
+    {
+      codeHash: dispatch.codeHash,
+      externalVerify: dispatch.externalVerify,
+      expiresAt: Date.now() + 120_000,
+      attempts: 0,
+    },
+    60,
+  );
 
   return NextResponse.json(
     {
-      resendAfterSeconds: result.resendAfterSeconds,
+      resendAfterSeconds: 60,
       mode: dispatch.mode,
       provider: dispatch.provider,
       smsSent: dispatch.mode === "live",

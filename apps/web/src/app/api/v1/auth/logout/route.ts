@@ -1,9 +1,9 @@
+import { destroySessionAsync } from "@/lib/authSession";
 import { NextRequest, NextResponse } from "next/server";
-import { destroySession } from "@/lib/mockStore";
 
 export async function POST(request: NextRequest) {
   const token = request.cookies.get("session")?.value;
-  destroySession(token);
+  await destroySessionAsync(token);
 
   const isHttps =
     request.headers.get("x-forwarded-proto") === "https" || request.url.startsWith("https://");

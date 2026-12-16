@@ -1,6 +1,7 @@
+import { getUserBySessionAsync } from "@/lib/authSession";
 import { NextRequest, NextResponse } from "next/server";
 import { getFirestoreReservationAsCaller, verifyFirebaseBearerToken } from "@/lib/firebaseServerAuth";
-import { getUserBySession, getUserReservation } from "@/lib/mockStore";
+import { getUserReservation } from "@/lib/mockStore";
 import { createHostedCheckoutSession, resolveSafeAppOrigin } from "@/lib/paymentGateway";
 import { getRemainingSeconds } from "@/lib/reservation";
 
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!authoritativeReservation) {
-    const user = getUserBySession(request.cookies.get("session")?.value);
+    const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
     if (!user) {
       return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
     }

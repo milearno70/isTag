@@ -1,5 +1,6 @@
+import { getUserBySessionAsync } from "@/lib/authSession";
 import { NextRequest, NextResponse } from "next/server";
-import { addVenueReview, getUserBySession, listVenueReviews } from "@/lib/mockStore";
+import { addVenueReview, listVenueReviews } from "@/lib/mockStore";
 
 export async function GET(
   _request: NextRequest,
@@ -13,7 +14,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ venueId: string }> },
 ) {
-  const user = getUserBySession(request.cookies.get("session")?.value);
+  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
   if (!user) {
     return NextResponse.json(
       { code: "UNAUTHORIZED", message: "Rəy yazmaq üçün daxil olun.", details: [] },

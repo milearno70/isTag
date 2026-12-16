@@ -581,6 +581,22 @@ export function verifyOtpCode(
   return { status: 200, user, sessionToken };
 }
 
+export function getOrCreateUserByPhone(phone: string): User {
+  const store = getStore();
+  let user = store.usersByPhone.get(phone);
+  if (!user) {
+    user = {
+      id: crypto.randomUUID(),
+      phone,
+      name: `Host ${phone.slice(-4)}`,
+      role: "CUSTOMER",
+    };
+    store.usersByPhone.set(phone, user);
+    saveStoreToDisk(store);
+  }
+  return { ...user };
+}
+
 export function getUserBySession(sessionToken: string | undefined): User | null {
   if (!sessionToken) return null;
   const store = getStore();
@@ -879,6 +895,29 @@ export function createUserReservation(
   saveStoreToDisk(store);
 
   return { status: 201, reservation: stripInternal(reservation) };
+}
+
+export function findReservationByIdempotency(userId: string, idempotencyKey: string): Reservation | null {
+  const reservationId = getStore().idempotencyIndex.get(`${userId}:${idempotencyKey}`);
+  if (!reservationId) return null;
+  const reservation = getStore().reservations.get(reservationId);
+  return reservation ? stripInternal(reservation) : null;
+}
+
+export function getReservationLockToken(userId: string, reservationId: string): string | null {
+  const reservation = getStore().reservations.get(reservationId);
+  if (!reservation || reservation.userId !== userId || !reservation.idempotencyKey) return null;
+  return `${userId}:${reservation.idempotencyKey}`;
+}
+
+export function getReservationLockContext(reservationId: string) {
+  const reservation = getStore().reservations.get(reservationId);
+  if (!reservation || !reservation.idempotencyKey) return null;
+  return {
+    hallId: reservation.hallId,
+    date: reservation.date,
+    token: `${reservation.userId}:${reservation.idempotencyKey}`,
+  };
 }
 
 export function listUserReservations(userId: string, scope: "active" | "past"): Reservation[] {
@@ -1609,5 +1648,3 @@ export function reviewPartnerApplication(
   saveStoreToDisk(store);
   return { status: 200, application: { ...app } };
 }
-
-

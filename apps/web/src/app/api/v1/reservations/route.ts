@@ -1,10 +1,12 @@
+import { getUserBySessionAsync } from "@/lib/authSession";
 import { NextRequest, NextResponse } from "next/server";
 import {
   createUserReservation,
-  getUserBySession,
+  findReservationByIdempotency,
   listUserReservations,
   type Selection,
 } from "@/lib/mockStore";
+import { acquireReservationLock, releaseReservationLock } from "@/lib/redisState";
 
 function unauthorized() {
   return NextResponse.json(
@@ -14,7 +16,7 @@ function unauthorized() {
 }
 
 export async function GET(request: NextRequest) {
-  const user = getUserBySession(request.cookies.get("session")?.value);
+  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
   if (!user) return unauthorized();
   if (user.role !== "CUSTOMER") {
     return NextResponse.json({ code: "FORBIDDEN", message: "İcazə yoxdur.", details: [] }, { status: 403 });
@@ -41,7 +43,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const user = getUserBySession(request.cookies.get("session")?.value);
+  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
   if (!user) return unauthorized();
   if (user.role !== "CUSTOMER") {
     return NextResponse.json({ code: "FORBIDDEN", message: "İcazə yoxdur.", details: [] }, { status: 403 });
@@ -77,8 +79,22 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const result = createUserReservation(user, idempotencyKey, body.date, body.selection as Selection);
+  const existing = findReservationByIdempotency(user.id, idempotencyKey);
+  if (existing) return NextResponse.json(existing, { status: 201 });
+
+  const rawSelection = body.selection as Selection & { slot?: "DAY" | "EVENING" | "FULL_DAY"; timeSlot?: "DAY" | "EVENING" | "FULL_DAY" };
+  const slot = rawSelection.timeSlot ?? rawSelection.slot ?? "FULL_DAY";
+  const lock = await acquireReservationLock({ hallId: rawSelection.hallId, date: body.date, slot }, `${user.id}:${idempotencyKey}`);
+  if (!lock) {
+    return NextResponse.json(
+      { code: "SLOT_UNAVAILABLE", message: "Bu zal və vaxt aralığı artıq tutulub.", details: [] },
+      { status: 409 },
+    );
+  }
+
+  const result = createUserReservation(user, idempotencyKey, body.date, rawSelection);
   if (result.status !== 201) {
+    await releaseReservationLock(lock.keys, lock.token);
     return NextResponse.json(
       { code: result.code, message: result.message, details: [] },
       { status: result.status },

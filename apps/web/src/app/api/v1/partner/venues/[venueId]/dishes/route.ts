@@ -25,7 +25,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ venueId: string }> },
 ) {
-  const auth = requireRole(request, "PARTNER");
+  const auth = await requireRole(request, "PARTNER");
   if (!auth.ok) return auth.response;
 
   const body = parseDishBody(await request.json().catch(() => null));

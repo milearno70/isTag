@@ -3,7 +3,7 @@ import { listAdminPayments } from "@/lib/mockStore";
 import { requireRole } from "@/lib/partnerAuth";
 
 export async function GET(request: NextRequest) {
-  const auth = requireRole(request, "ADMIN");
+  const auth = await requireRole(request, "ADMIN");
   if (!auth.ok) return auth.response;
 
   const page = Math.max(1, Number(request.nextUrl.searchParams.get("page") ?? "1") || 1);

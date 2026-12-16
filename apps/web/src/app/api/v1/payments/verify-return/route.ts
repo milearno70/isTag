@@ -1,7 +1,9 @@
+import { getUserBySessionAsync } from "@/lib/authSession";
 import { NextRequest, NextResponse } from "next/server";
 import { getFirestoreReservationAsCaller, verifyFirebaseBearerToken } from "@/lib/firebaseServerAuth";
-import { applyPaymentWebhook, getUserBySession, getUserReservation, getWebhookSecret } from "@/lib/mockStore";
+import { applyPaymentWebhook, getReservationLockContext, getUserReservation, getWebhookSecret } from "@/lib/mockStore";
 import { verifyHostedPaymentStatus } from "@/lib/paymentGateway";
+import { extendReservationLock } from "@/lib/redisState";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as {
@@ -31,7 +33,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!isFirestoreOwned) {
-    const user = getUserBySession(request.cookies.get("session")?.value);
+    const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
     if (!user) {
       return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
     }
@@ -56,6 +58,13 @@ export async function POST(request: NextRequest) {
 
   if (!isFirestoreOwned) {
     applyPaymentWebhook(getWebhookSecret(), reservationId, "PAID");
+  }
+
+  if (!isFirestoreOwned) {
+    const lock = getReservationLockContext(reservationId);
+    if (lock) {
+      await extendReservationLock({ hallId: lock.hallId, date: lock.date, slot: "FULL_DAY" }, lock.token, 24 * 60 * 60);
+    }
   }
 
   return NextResponse.json({ verified: true, outcome: "PAID", isFirestore: isFirestoreOwned }, { status: 200 });

@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUserBySession, type User } from "./mockStore";
+import { getUserBySessionAsync } from "./authSession";
+import type { User } from "./mockStore";
 
-export function requireRole(
+export async function requireRole(
   request: NextRequest,
   role: User["role"],
-): { ok: true; user: User } | { ok: false; response: NextResponse } {
-  const user = getUserBySession(request.cookies.get("session")?.value);
+): Promise<{ ok: true; user: User } | { ok: false; response: NextResponse }> {
+  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
   if (!user) {
     return {
       ok: false,

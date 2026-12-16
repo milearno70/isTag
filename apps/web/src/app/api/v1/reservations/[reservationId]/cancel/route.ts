@@ -1,11 +1,13 @@
+import { getUserBySessionAsync } from "@/lib/authSession";
 import { NextRequest, NextResponse } from "next/server";
-import { cancelUserReservation, getUserBySession } from "@/lib/mockStore";
+import { cancelUserReservation, getReservationLockToken } from "@/lib/mockStore";
+import { releaseReservationLock } from "@/lib/redisState";
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ reservationId: string }> },
 ) {
-  const user = getUserBySession(request.cookies.get("session")?.value);
+  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
   if (!user) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
   }
@@ -20,6 +22,18 @@ export async function POST(
         details: [],
       },
       { status: result.status },
+    );
+  }
+
+  const token = getReservationLockToken(user.id, reservationId);
+  if (token) {
+    await releaseReservationLock(
+      [
+        `istag:lock:hall:${result.reservation.hallId}:${result.reservation.date}:FULL_DAY`,
+        `istag:lock:hall:${result.reservation.hallId}:${result.reservation.date}:DAY`,
+        `istag:lock:hall:${result.reservation.hallId}:${result.reservation.date}:EVENING`,
+      ],
+      token,
     );
   }
 

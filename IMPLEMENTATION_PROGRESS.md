@@ -22,8 +22,19 @@
 - [x] Add the initial migration under `prisma/migrations/20261215171800_init`.
 - [x] Add `prisma/seed.ts` for six Baku venues, halls/photos, menu and birthday sets, extras, 120 days of availability slots, and all four requested test roles.
 - [x] Add a local PostgreSQL 16 Compose service and non-secret environment template.
-- [ ] Refactor API handlers from the mock store to repository/service calls; intentionally paused until the user confirms the next phase.
+- [ ] Refactor API handlers from the mock store to Prisma repository/service calls; intentionally deferred to the backend persistence cutover.
 - [ ] Add a production database concurrency test against an isolated PostgreSQL environment.
+
+## Phase 2 — Redis soft-locks and session state
+
+- [x] Add `ioredis` and a Redis 7 Compose service with healthcheck and persistent volume.
+- [x] Move API OTP challenges, 60-second resend throttling, five-attempt counting, and seven-day HTTP sessions to the Redis state adapter.
+- [x] Convert API session and role guards to asynchronous Redis-backed lookups.
+- [x] Add atomic 15-minute reservation locks with `SET NX EX 900` semantics.
+- [x] Enforce cross-slot conflicts: `FULL_DAY` blocks `DAY` and `EVENING`, while either partial slot blocks `FULL_DAY`.
+- [x] Release locks on cancellation and failed reservation creation; extend confirmed-payment locks for one day.
+- [x] Preserve synchronous mock-store helpers for the existing unit-test suite when Redis is unavailable in the sandbox.
+- [x] Add unit coverage for cross-slot lock races and ownership-safe release.
 
 ## Phase 4 — Frontend
 
@@ -43,7 +54,7 @@
 
 ## Known remaining work
 
-Live PostgreSQL persistence, repository/service endpoint cutover, live SMS delivery, and live payment provider configuration require the next explicitly approved phase and provider setup. The UI and safe integration boundaries remain in place; no live success is claimed.
+Live PostgreSQL repository persistence, cleanup of the legacy mock domain adapter, automatic expiry workers, live SMS delivery, and live payment provider configuration remain. Redis-backed routes require `REDIS_URL`; when it is absent, the sandbox/test compatibility adapter is used so the existing Preview and tests remain functional. The UI and safe integration boundaries remain in place; no live provider success is claimed.
 
 ## Previous validation evidence
 

@@ -6,7 +6,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ blockId: string }> },
 ) {
-  const auth = requireRole(request, "PARTNER");
+  const auth = await requireRole(request, "PARTNER");
   if (!auth.ok) return auth.response;
 
   const { blockId } = await params;

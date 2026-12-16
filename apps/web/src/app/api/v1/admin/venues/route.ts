@@ -5,7 +5,7 @@ import { apiError, requireRole } from "@/lib/partnerAuth";
 const VALID_STATUSES = new Set<AdminVenue["status"]>(["PENDING", "APPROVED", "REJECTED"]);
 
 export async function GET(request: NextRequest) {
-  const auth = requireRole(request, "ADMIN");
+  const auth = await requireRole(request, "ADMIN");
   if (!auth.ok) return auth.response;
 
   const statusParam = request.nextUrl.searchParams.get("status");

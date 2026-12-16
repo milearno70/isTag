@@ -1,13 +1,14 @@
+import { getUserBySessionAsync } from "@/lib/authSession";
 import { NextRequest, NextResponse } from "next/server";
 import { formatMoney } from "@/lib/format";
-import { getUserBySession, getUserReservation } from "@/lib/mockStore";
+import { getUserReservation } from "@/lib/mockStore";
 import { buildReceiptPdf } from "@/lib/reservation";
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ reservationId: string }> },
 ) {
-  const user = getUserBySession(request.cookies.get("session")?.value);
+  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
   if (!user) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
   }

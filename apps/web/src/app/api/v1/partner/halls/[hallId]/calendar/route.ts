@@ -6,7 +6,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ hallId: string }> },
 ) {
-  const auth = requireRole(request, "PARTNER");
+  const auth = await requireRole(request, "PARTNER");
   if (!auth.ok) return auth.response;
 
   const { hallId } = await params;

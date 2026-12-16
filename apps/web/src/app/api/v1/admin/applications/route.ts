@@ -3,7 +3,7 @@ import { listPartnerApplications, reviewPartnerApplication } from "@/lib/mockSto
 import { apiError, requireRole } from "@/lib/partnerAuth";
 
 export async function GET(request: NextRequest) {
-  const auth = requireRole(request, "ADMIN");
+  const auth = await requireRole(request, "ADMIN");
   if (!auth.ok) return auth.response;
 
   const items = listPartnerApplications();
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const auth = requireRole(request, "ADMIN");
+  const auth = await requireRole(request, "ADMIN");
   if (!auth.ok) return auth.response;
 
   const body = (await request.json().catch(() => null)) as { id?: string } | null;

@@ -6,7 +6,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ venueId: string }> },
 ) {
-  const auth = requireRole(request, "ADMIN");
+  const auth = await requireRole(request, "ADMIN");
   if (!auth.ok) return auth.response;
 
   const raw = (await request.json().catch(() => null)) as Record<string, unknown> | null;
