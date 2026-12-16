@@ -647,14 +647,23 @@ export async function updatePrismaPartnerPackage(user: User, packageId: string, 
 
 
 export async function listPrismaAdminPayments() {
-  const rows = await prisma.payment.findMany({ orderBy: { createdAt: "desc" } });
-  return rows.map((payment) => ({
-    id: payment.id,
-    reservationId: payment.bookingId,
-    amount: Math.round(Number(payment.grossAmount) * 100),
-    status: payment.status === "SUCCEEDED" ? "PAID" as const : payment.status === "REFUNDED" || payment.status === "PARTIALLY_REFUNDED" ? "REFUNDED" as const : payment.status === "FAILED" ? "FAILED" as const : "PENDING" as const,
-    createdAt: payment.createdAt.toISOString(),
-  }));
+  const rows = await prisma.payment.findMany({
+    orderBy: { createdAt: "desc" },
+    include: { refunds: { select: { amount: true, status: true } } },
+  });
+  return rows.map((payment) => {
+    const reservedRefunds = payment.refunds
+      .filter((refund) => refund.status !== "REJECTED")
+      .reduce((sum, refund) => sum + Number(refund.amount), 0);
+    return {
+      id: payment.id,
+      reservationId: payment.bookingId,
+      amount: Math.round(Number(payment.grossAmount) * 100),
+      refundableAmount: Math.max(0, Math.round((Number(payment.grossAmount) - reservedRefunds) * 100)),
+      status: payment.status === "SUCCEEDED" || payment.status === "PARTIALLY_REFUNDED" ? "PAID" as const : payment.status === "REFUNDED" ? "REFUNDED" as const : payment.status === "FAILED" ? "FAILED" as const : "PENDING" as const,
+      createdAt: payment.createdAt.toISOString(),
+    };
+  });
 }
 
 export async function processPrismaRefund(refundId: string) {
