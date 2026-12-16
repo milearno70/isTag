@@ -31,10 +31,11 @@ function toApiReservation(row: BookingRow): Reservation {
 
 // Sessions are not yet persisted in PostgreSQL, so the phone number is the stable identity.
 async function ensureDatabaseUser(user: User) {
+  const role = user.role === "ADMIN" ? "SUPER_ADMIN" : user.role === "PARTNER" ? "VENUE_ADMIN" : "CUSTOMER";
   return prisma.user.upsert({
     where: { phone: user.phone },
-    update: {},
-    create: { phone: user.phone, name: user.name ?? `Host ${user.phone.slice(-4)}`, isVerified: true },
+    update: { name: user.name ?? `Host ${user.phone.slice(-4)}`, isVerified: true, role },
+    create: { phone: user.phone, name: user.name ?? `Host ${user.phone.slice(-4)}`, isVerified: true, role },
   });
 }
 
