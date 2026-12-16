@@ -213,7 +213,6 @@ export function MenuCalculator({ venue, menu: initialMenu, initialDate, initialG
 
     setBookingBusy(true);
     try {
-      const activeQuote = effectiveServerQuote ?? localQuote;
 
       const idemKey = idempotencyKeyRef.current || crypto.randomUUID();
       idempotencyKeyRef.current = idemKey;
