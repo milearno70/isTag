@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { verifyPrismaAdminVenue } from "@/lib/prismaRepository";
 import { verifyAdminVenue } from "@/lib/mockStore";
 import { apiError, requireRole } from "@/lib/partnerAuth";
 
@@ -16,7 +18,9 @@ export async function POST(
 
   const reason = typeof raw.reason === "string" ? raw.reason : undefined;
   const { venueId } = await params;
-  const res = verifyAdminVenue(venueId, raw.decision, reason);
+  const res = isPrismaPersistenceEnabled()
+    ? await verifyPrismaAdminVenue(venueId, raw.decision, reason)
+    : verifyAdminVenue(venueId, raw.decision, reason);
   if (res.status !== 200) return apiError(res.status, res.code, res.message);
   return NextResponse.json(res.venue);
 }
