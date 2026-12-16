@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { createPrismaPartnerApplication } from "@/lib/prismaRepository";
 import { submitPartnerVenueApplication } from "@/lib/mockStore";
 
 const CATEGORIES = new Set(["WEDDING_HALL", "RESTAURANT", "LOUNGE"] as const);
@@ -23,7 +25,17 @@ export async function POST(request: NextRequest) {
     ? (rawCategory as "WEDDING_HALL" | "RESTAURANT" | "LOUNGE")
     : "WEDDING_HALL";
 
-  const result = submitPartnerVenueApplication({ venueName, category, contactPhone });
+  const result = isPrismaPersistenceEnabled()
+    ? await createPrismaPartnerApplication({
+        venueName, category, contactPhone,
+        applicantName: typeof rec.applicantName === "string" ? rec.applicantName : undefined,
+        email: typeof rec.email === "string" ? rec.email : undefined,
+        district: typeof rec.district === "string" ? rec.district : undefined,
+        address: typeof rec.address === "string" ? rec.address : undefined,
+        capacityEstimate: typeof rec.capacityEstimate === "number" ? rec.capacityEstimate : undefined,
+        notes: typeof rec.notes === "string" ? rec.notes : undefined,
+      })
+    : submitPartnerVenueApplication({ venueName, category, contactPhone });
   if (result.status !== 201) {
     return NextResponse.json(
       { code: result.code, message: result.message, details: [] },
@@ -31,5 +43,5 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  return NextResponse.json(result.venue, { status: 201 });
+  return NextResponse.json("application" in result ? result.application : result.venue, { status: 201 });
 }
