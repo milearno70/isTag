@@ -155,12 +155,8 @@ export default function PaymentGatewayPage() {
     setBusy(true);
     setError(null);
     try {
-      const fbUser = firebaseUser ?? auth.currentUser;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (fbUser) {
-        const idToken = await fbUser.getIdToken().catch(() => "");
-        if (idToken) headers.Authorization = `Bearer ${idToken}`;
-      }
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken());
 
       const res = await fetch("/api/v1/payments/checkout", {
         method: "POST",
