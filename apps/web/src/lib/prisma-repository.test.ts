@@ -145,7 +145,7 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
         process.env.STRIPE_SECRET_KEY = "sk_test_integration";
         vi.stubGlobal("fetch", vi.fn()
           .mockRejectedValueOnce(new Error("simulated network timeout"))
-          .mockResolvedValueOnce(new Response(JSON.stringify({ id: "re_test_" + crypto.randomUUID(), status: "succeeded" }), {
+          .mockResolvedValueOnce(new Response(JSON.stringify({ id: "re_" + crypto.randomUUID().replaceAll("-", ""), status: "succeeded" }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           })));
