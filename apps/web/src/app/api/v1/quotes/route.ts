@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { computePrismaQuote } from "@/lib/prismaRepository";
 import { computeStoreQuote } from "@/lib/mockStore";
 import type { Selection } from "@/lib/quote";
 
@@ -29,7 +31,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const result = computeStoreQuote(body);
+  const result = isPrismaPersistenceEnabled() ? await computePrismaQuote(body) : computeStoreQuote(body);
   if (result.status !== 200) {
     return NextResponse.json(
       { code: result.status === 404 ? "NOT_FOUND" : "UNPROCESSABLE", message: result.message, details: [] },
