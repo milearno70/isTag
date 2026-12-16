@@ -785,7 +785,7 @@ export async function createPrismaAdminRefund(paymentId: string, amountQepik: nu
       return { status: 200 as const, refund: { id: existingAfterRace.id, paymentId, amount: amountQepik, status: existingAfterRace.status === "PROCESSED" ? "PROCESSED" as const : existingAfterRace.status === "REJECTED" ? "REJECTED" as const : "PENDING" as const, provider: payment.provider, createdAt: existingAfterRace.createdAt.toISOString() } };
     }
     const message = error instanceof Error ? error.message : "";
-    if (/geri qaytarıla bilməz|refund|constraint|check constraint/i.test(message)) {
+    if (/geri qaytarıla bilməz|Refund başqa bronun|Refund məbləği|23514|P2004/i.test(message)) {
       return { status: 422 as const, code: "AMOUNT_EXCEEDS_PAYMENT", message: "Geri ödəniş məbləği qalan ödənişdən böyük ola bilməz." };
     }
     throw error;
