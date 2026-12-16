@@ -710,24 +710,51 @@ export async function processPrismaRefund(refundId: string) {
   }
 }
 
-export async function createPrismaAdminRefund(paymentId: string, amountQepik: number) {
+export async function createPrismaAdminRefund(paymentId: string, amountQepik: number, idempotencyKey: string) {
+  const key = idempotencyKey.trim();
   if (!Number.isSafeInteger(amountQepik) || amountQepik < 1) {
     return { status: 400 as const, code: "INVALID_AMOUNT", message: "Geri ödəniş məbləği müsbət tam ədəd olmalıdır." };
+  }
+  if (key.length < 8 || key.length > 128) {
+    return { status: 400 as const, code: "INVALID_IDEMPOTENCY_KEY", message: "Idempotency-Key 8-128 simvol olmalıdır." };
   }
 
   const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
   if (!payment) return { status: 404 as const, code: "NOT_FOUND", message: "Ödəniş tapılmadı." };
+
+  const existing = await prisma.refund.findUnique({ where: { idempotencyKey: key } });
+  if (existing) {
+    if (existing.paymentId !== paymentId || Math.round(Number(existing.amount) * 100) !== amountQepik) {
+      return { status: 409 as const, code: "IDEMPOTENCY_CONFLICT", message: "Bu Idempotency-Key fərqli refund məlumatları ilə artıq istifadə olunub." };
+    }
+    if (existing.status === "REQUESTED" && payment.provider === "stripe") {
+      const retried = await processPrismaRefund(existing.id);
+      if (retried.status === 200 || retried.status === 202) {
+        return { status: 200 as const, refund: { id: existing.id, paymentId, amount: amountQepik, status: retried.refund.status, provider: payment.provider, createdAt: existing.createdAt.toISOString() } };
+      }
+    }
+    return {
+      status: 200 as const,
+      refund: {
+        id: existing.id,
+        paymentId,
+        amount: amountQepik,
+        status: existing.status === "PROCESSED" ? "PROCESSED" as const : existing.status === "REJECTED" ? "REJECTED" as const : "PENDING" as const,
+        provider: payment.provider,
+        createdAt: existing.createdAt.toISOString(),
+      },
+    };
+  }
+
   if (payment.status !== "SUCCEEDED" && payment.status !== "PARTIALLY_REFUNDED") {
     return { status: 409 as const, code: "NOT_REFUNDABLE", message: "Yalnız uğurlu və qismən geri qaytarılmış ödənişlər geri qaytarıla bilər." };
   }
   if (payment.provider === "stripe" && !payment.providerTxId) {
-    return { status: 409 as const, code: "PROVIDER_TRANSACTION_MISSING", message: "Stripe PaymentIntent identifikatoru yoxdur; avtomatik refund təhlükəsiz deyil." };
+    return { status: 409 as const, code: "PROVIDER_TRANSACTION_MISSING", message: "Stripe PaymentIntent identifikatorı yoxdur; avtomatik refund təhlükəsiz deyil." };
   }
 
   let refund;
   try {
-    // The database trigger locks the payment row and rechecks the aggregate refund cap,
-    // so concurrent admin requests cannot reserve more than the original payment.
     refund = await prisma.refund.create({
       data: {
         paymentId: payment.id,
@@ -735,9 +762,17 @@ export async function createPrismaAdminRefund(paymentId: string, amountQepik: nu
         amount: amountQepik / 100,
         reason: "Admin tərəfindən başladılmış geri ödəniş",
         status: "REQUESTED",
+        idempotencyKey: key,
       },
     });
   } catch (error) {
+    const existingAfterRace = await prisma.refund.findUnique({ where: { idempotencyKey: key } });
+    if (existingAfterRace) {
+      if (existingAfterRace.paymentId !== paymentId || Math.round(Number(existingAfterRace.amount) * 100) !== amountQepik) {
+        return { status: 409 as const, code: "IDEMPOTENCY_CONFLICT", message: "Bu Idempotency-Key fərqli refund məlumatları ilə artıq istifadə olunub." };
+      }
+      return { status: 200 as const, refund: { id: existingAfterRace.id, paymentId, amount: amountQepik, status: existingAfterRace.status === "PROCESSED" ? "PROCESSED" as const : existingAfterRace.status === "REJECTED" ? "REJECTED" as const : "PENDING" as const, provider: payment.provider, createdAt: existingAfterRace.createdAt.toISOString() } };
+    }
     const message = error instanceof Error ? error.message : "";
     if (/geri qaytarıla bilməz|refund|constraint|check constraint/i.test(message)) {
       return { status: 422 as const, code: "AMOUNT_EXCEEDS_PAYMENT", message: "Geri ödəniş məbləği qalan ödənişdən böyük ola bilməz." };
@@ -745,37 +780,10 @@ export async function createPrismaAdminRefund(paymentId: string, amountQepik: nu
     throw error;
   }
 
-  let responseStatus: "PENDING" | "PROCESSED" | "REJECTED" = "PENDING";
-  let providerRefundId: string | null = null;
-  let processedAt: Date | null = null;
-
   if (payment.provider === "stripe") {
-    try {
-      const providerResult = await createStripeRefund({
-        paymentIntentId: payment.providerTxId!,
-        amountQepik,
-        idempotencyKey: `istag-refund:${refund.id}`,
-        refundId: refund.id,
-      });
-      providerRefundId = providerResult.id;
-      if (providerResult.status === "succeeded") {
-        responseStatus = "PROCESSED";
-        processedAt = new Date();
-      } else if (providerResult.status === "failed" || providerResult.status === "canceled") {
-        responseStatus = "REJECTED";
-      }
-      await prisma.refund.update({
-        where: { id: refund.id },
-        data: {
-          providerRefundId,
-          status: responseStatus === "PROCESSED" ? "PROCESSED" : responseStatus === "REJECTED" ? "REJECTED" : "REQUESTED",
-          processedAt,
-        },
-      });
-    } catch {
-      // Network errors are ambiguous: retain REQUESTED and reconcile with Stripe using
-      // the stable idempotency key instead of risking a second charge/refund.
-      responseStatus = "PENDING";
+    const processed = await processPrismaRefund(refund.id);
+    if (processed.status === 200 || processed.status === 202) {
+      return { status: 201 as const, refund: { id: refund.id, paymentId: refund.paymentId, amount: amountQepik, status: processed.refund.status, provider: payment.provider, createdAt: refund.createdAt.toISOString() } };
     }
   }
 
@@ -785,8 +793,9 @@ export async function createPrismaAdminRefund(paymentId: string, amountQepik: nu
       id: refund.id,
       paymentId: refund.paymentId,
       amount: amountQepik,
-      status: responseStatus,
+      status: "PENDING" as const,
       provider: payment.provider,
+      processing: payment.provider === "stripe" ? "AUTOMATIC" as const : "MANUAL_REQUIRED" as const,
       createdAt: refund.createdAt.toISOString(),
     },
   };
