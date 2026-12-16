@@ -32,8 +32,8 @@ export default function ReservationDetailPage() {
     if (!authChecked || !user || !reservationId) return;
     let cancelled = false;
     const headers: Record<string, string> = {};
-    if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
     (async () => {
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
       const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservationId)}`, { cache: "no-store", headers });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { message?: string };
@@ -86,6 +86,7 @@ export default function ReservationDetailPage() {
     try {
       const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservation.id)}/cancel`, {
         method: "POST",
+        headers: firebaseUser ? { Authorization: "Bearer " + (await firebaseUser.getIdToken()) } : {},
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { message?: string };
@@ -231,19 +232,20 @@ export default function ReservationDetailPage() {
               </button>
             )}
 
-            {(reservation.status === "CONFIRMED" || reservation.status === "COMPLETED") &&
-                <a
-                  href={`/api/v1/reservations/${encodeURIComponent(reservation.id)}/receipt`}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#153375] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0E265A]"
-                >
-                  <span>
-                    {pickLang(lang, {
-                      az: "PDF Qəbz yüklə",
-                      en: "Download PDF Receipt",
-                      ru: "Скачать PDF чек",
-                    })}
-                  </span>
-                </a>
+            {(reservation.status === "CONFIRMED" || reservation.status === "COMPLETED") && (
+              <a
+                href={`/api/v1/reservations/${encodeURIComponent(reservation.id)}/receipt`}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#153375] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0E265A]"
+              >
+                <span>
+                  {pickLang(lang, {
+                    az: "PDF Qəbz yüklə",
+                    en: "Download PDF Receipt",
+                    ru: "Скачать PDF чек",
+                  })}
+                </span>
+              </a>
+            )}
 
             {(reservation.status === "HELD" || reservation.status === "CONFIRMED") && (
               <button
