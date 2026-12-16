@@ -1,4 +1,6 @@
 import { getUserBySessionAsync } from "@/lib/authSession";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { updatePrismaUserName } from "@/lib/prismaRepository";
 import { NextRequest, NextResponse } from "next/server";
 import { updateUserName } from "@/lib/mockStore";
 
@@ -35,7 +37,13 @@ export async function PATCH(request: NextRequest) {
     body && typeof body === "object" && "name" in body && typeof body.name === "string"
       ? body.name
       : "";
-  const updated = updateUserName(user.id, name);
+  const cleanName = name.trim();
+  if (cleanName.length < 2 || cleanName.length > 80) {
+    return NextResponse.json({ code: "BAD_REQUEST", message: "Ad 2-80 simvol arasında olmalıdır.", details: [] }, { status: 400 });
+  }
+  const updated = isPrismaPersistenceEnabled()
+    ? await updatePrismaUserName(user, cleanName)
+    : updateUserName(user.id, cleanName);
   if (!updated) {
     return NextResponse.json(
       { code: "BAD_REQUEST", message: "Ad boş ola bilməz.", details: [] },
