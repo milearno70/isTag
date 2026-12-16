@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { computeStoreQuote } from "./mockStore";
 import { getMockVenueMenu, VENUE_META, venues } from "./mockData";
 import {
@@ -8,6 +8,7 @@ import {
   confirmPrismaPayment,
   cancelPrismaReservation,
   createPrismaPartnerBlock,
+  createPrismaAdminRefund,
   deletePrismaPartnerBlock,
   getPrismaPartnerCalendar,
   createPrismaPartnerDish,
@@ -126,8 +127,8 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
 
       const paymentInput = {
         reservationId: reservation.id,
-        provider: "integration-test",
-        providerTransactionId: "tx-" + crypto.randomUUID(),
+        provider: "stripe",
+        providerTransactionId: "pi_test_" + crypto.randomUUID().replaceAll("-", ""),
         idempotencyKey: "integration-payment-" + crypto.randomUUID(),
         amountQepik: reservation.quote.deposit,
         rawPayload: { source: "postgres-integration-test" },
@@ -137,6 +138,26 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
       expect(firstPayment?.payment_id).toBeTruthy();
       expect(replay?.payment_id).toBe(firstPayment?.payment_id);
       expect(replay?.already_processed).toBe(true);
+
+      const previousStripeKey = process.env.STRIPE_SECRET_KEY;
+      try {
+        process.env.STRIPE_SECRET_KEY = "sk_test_integration";
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+          new Response(JSON.stringify({ id: "re_test_" + crypto.randomUUID(), status: "succeeded" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ));
+        const refund = await createPrismaAdminRefund(firstPayment!.payment_id, reservation.quote.deposit);
+        expect(refund.status).toBe(201);
+        if (refund.status === 201) expect(refund.refund.status).toBe("PROCESSED");
+        const persistedRefund = await prisma.refund.findFirst({ where: { paymentId: firstPayment!.payment_id } });
+        expect(persistedRefund?.status).toBe("PROCESSED");
+      } finally {
+        vi.unstubAllGlobals();
+        if (previousStripeKey === undefined) delete process.env.STRIPE_SECRET_KEY;
+        else process.env.STRIPE_SECRET_KEY = previousStripeKey;
+      }
 
       const cancelled = await cancelPrismaReservation(user, reservation.id);
       expect(cancelled.status).toBe("CANCELLED");
