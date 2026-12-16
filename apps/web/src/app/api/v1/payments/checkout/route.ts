@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
   } | null = null;
 
   // 1. Authenticate via Firebase ID token (Firestore reservations) or OTP session cookie (mockStore reservations)
-  const fbCaller = await verifyFirebaseBearerToken(request.headers.get("authorization"));
+  const fbCaller = isPrismaPersistenceEnabled() ? null : await verifyFirebaseBearerToken(request.headers.get("authorization"));
   if (fbCaller) {
     const fsReservation = await getFirestoreReservationAsCaller(fbCaller.idToken, reservationId);
     if (fsReservation && fsReservation.ownerId === fbCaller.uid) {
