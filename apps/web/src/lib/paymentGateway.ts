@@ -90,7 +90,7 @@ export function verifyEpointWebhook(
       transaction_id?: string | number;
     };
     const amountAzn = Number(decoded.amount);
-    if (!decoded.order_id || typeof decoded.order_id !== "string" || !Number.isFinite(amountAzn) || amountAzn <= 0) {
+    if (!decoded.order_id || typeof decoded.order_id !== "string" || (decoded.status === "success" && (!Number.isFinite(amountAzn) || amountAzn <= 0))) {
       return { ok: false };
     }
     const transactionId = String(decoded.transaction_id ?? decoded.transaction ?? decoded.order_id);
@@ -98,7 +98,7 @@ export function verifyEpointWebhook(
       ok: true,
       reservationId: decoded.order_id,
       outcome: decoded.status === "success" ? "PAID" : "FAILED",
-      amountQepik: Math.round(amountAzn * 100),
+      amountQepik: Number.isFinite(amountAzn) && amountAzn > 0 ? Math.round(amountAzn * 100) : 0,
       providerTransactionId: transactionId,
       payload: decoded as Record<string, unknown>,
     };
