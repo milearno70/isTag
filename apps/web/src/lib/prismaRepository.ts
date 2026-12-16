@@ -137,3 +137,135 @@ export async function confirmPrismaPayment(input: {
   `);
   return rows[0];
 }
+
+
+async function findPartnerOwnedVenue(user: User, venueId: string) {
+  return prisma.venue.findFirst({
+    where: {
+      id: venueId,
+      OR: [
+        { owner: { phone: user.phone } },
+        { staff: { some: { phone: user.phone } } },
+      ],
+    },
+    select: { id: true },
+  });
+}
+
+export async function getPrismaPartnerCalendar(user: User, hallId: string, from: string, to: string) {
+  const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { venueId: true } });
+  if (!hall) return { status: 404 as const, items: [] };
+  if (!(await findPartnerOwnedVenue(user, hall.venueId))) return { status: 403 as const, items: [] };
+
+  const start = new Date(`${from}T00:00:00.000Z`);
+  const end = new Date(`${to}T00:00:00.000Z`);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start > end) {
+    return { status: 200 as const, items: [] };
+  }
+  const [calendar, bookings] = await Promise.all([
+    prisma.availabilityCalendar.findMany({ where: { hallId, date: { gte: start, lte: end } } }),
+    prisma.booking.findMany({
+      where: { hallId, eventDate: { gte: start, lte: end }, status: { in: ["HELD", "CONFIRMED", "COMPLETED"] } },
+      select: { eventDate: true, status: true },
+    }),
+  ]);
+  const byDate = new Map<string, string>();
+  for (const row of calendar) {
+    const date = row.date.toISOString().slice(0, 10);
+    if (row.status === "BLOCKED") byDate.set(date, "BLOCKED");
+    else if (row.status === "BOOKED" && byDate.get(date) !== "BLOCKED") byDate.set(date, "BOOKED");
+    else if (row.status === "HELD" && !byDate.has(date)) byDate.set(date, "HELD");
+  }
+  for (const booking of bookings) {
+    const date = booking.eventDate.toISOString().slice(0, 10);
+    if (booking.status === "CONFIRMED" || booking.status === "COMPLETED") byDate.set(date, "BOOKED");
+    else if (!byDate.has(date)) byDate.set(date, "HELD");
+  }
+  const items: { date: string; status: "FREE" | "HELD" | "BOOKED" | "BLOCKED" }[] = [];
+  const cursor = new Date(start);
+  for (let guard = 0; cursor <= end && guard < 90; guard += 1) {
+    const date = cursor.toISOString().slice(0, 10);
+    items.push({ date, status: (byDate.get(date) ?? "FREE") as "FREE" | "HELD" | "BOOKED" | "BLOCKED" });
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return { status: 200 as const, items };
+}
+
+export async function createPrismaPartnerBlock(user: User, hallId: string, date: string) {
+  const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { venueId: true } });
+  if (!hall) return { status: 404 as const, code: "NOT_FOUND", message: "Zal tapılmadı." };
+  if (!(await findPartnerOwnedVenue(user, hall.venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu zalı idarə etmək icazəniz yoxdur." };
+  const eventDate = new Date(`${date}T00:00:00.000Z`);
+  if (!Number.isFinite(eventDate.getTime()) || eventDate.toISOString().slice(0, 10) !== date) {
+    return { status: 400 as const, code: "INVALID_DATE", message: "Tarix YYYY-MM-DD formatında olmalıdır." };
+  }
+  const active = await prisma.booking.findFirst({
+    where: { hallId, eventDate, status: { in: ["HELD", "CONFIRMED", "COMPLETED"] } },
+    select: { id: true },
+  });
+  if (active) return { status: 409 as const, code: "DATE_RESERVED", message: "Bu tarixdə aktiv rezervasiya var." };
+  try {
+    await prisma.$transaction(async (tx) => {
+      for (const slot of ["FULL_DAY", "DAY", "EVENING"] as const) {
+        await tx.availabilityCalendar.upsert({
+          where: { hallId_date_slot: { hallId, date: eventDate, slot } },
+          create: { hallId, date: eventDate, slot, status: "BLOCKED", note: "partner-manual-block" },
+          update: { status: "BLOCKED", note: "partner-manual-block" },
+        });
+      }
+    });
+    return { status: 201 as const, block: { id: `${hallId}__${date}`, hallId, date } };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    return { status: 409 as const, code: "DATE_RESERVED", message: message || "Tarixi bloklamaq mümkün olmadı." };
+  }
+}
+
+export async function deletePrismaPartnerBlock(user: User, blockId: string) {
+  const [hallId, date] = blockId.split("__");
+  if (!hallId || !date) return { status: 404 as const, code: "NOT_FOUND", message: "Blok tapılmadı." };
+  const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { venueId: true } });
+  if (!hall) return { status: 404 as const, code: "NOT_FOUND", message: "Zal tapılmadı." };
+  if (!(await findPartnerOwnedVenue(user, hall.venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu zal üzərində icazəniz yoxdur." };
+  const eventDate = new Date(`${date}T00:00:00.000Z`);
+  await prisma.availabilityCalendar.updateMany({
+    where: { hallId, date: eventDate, note: "partner-manual-block", status: "BLOCKED" },
+    data: { status: "FREE", note: null },
+  });
+  return { status: 204 as const };
+}
+
+export async function createPrismaPartnerDish(user: User, venueId: string, input: { name: string; category: string; pricePerPerson: number; available: boolean }) {
+  if (!(await findPartnerOwnedVenue(user, venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu məkan üzərində icazəniz yoxdur." };
+  if (!input.name.trim() || !Number.isFinite(input.pricePerPerson) || input.pricePerPerson < 0) return { status: 400 as const, code: "INVALID_DISH", message: "Yemək məlumatları yanlışdır." };
+  const item = await prisma.menuItem.create({
+    data: {
+      venueId, name: input.name.trim(), kind: "EXTRA",
+      fixedPrice: input.pricePerPerson, currency: "AZN", active: input.available,
+      items: { category: input.category, pricePerPerson: input.pricePerPerson },
+    },
+  });
+  return { status: 201 as const, dish: { id: item.id, name: item.name, category: input.category, pricePerPerson: Number(item.fixedPrice ?? 0), available: item.active } };
+}
+
+export async function updatePrismaPartnerDish(user: User, dishId: string, input: { name: string; category: string; pricePerPerson: number; available: boolean }) {
+  const item = await prisma.menuItem.findUnique({ where: { id: dishId }, select: { venueId: true, kind: true } });
+  if (!item) return { status: 404 as const, code: "NOT_FOUND", message: "Yemək tapılmadı." };
+  if (item.kind !== "EXTRA" || !(await findPartnerOwnedVenue(user, item.venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu yeməyi dəyişmək icazəniz yoxdur." };
+  const updated = await prisma.menuItem.update({
+    where: { id: dishId },
+    data: { name: input.name.trim(), fixedPrice: input.pricePerPerson, active: input.available, items: { category: input.category, pricePerPerson: input.pricePerPerson } },
+  });
+  return { status: 200 as const, dish: { id: updated.id, name: updated.name, category: input.category, pricePerPerson: Number(updated.fixedPrice ?? 0), available: updated.active } };
+}
+
+export async function createPrismaPartnerPackage(user: User, venueId: string, input: { name: string; type: "STANDARD" | "BIRTHDAY"; pricePerPerson: number; dishIds: string[] }) {
+  if (!(await findPartnerOwnedVenue(user, venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu məkan üzərində icazəniz yoxdur." };
+  if (!input.name.trim() || !Number.isFinite(input.pricePerPerson) || input.pricePerPerson < 0) return { status: 400 as const, code: "INVALID_PACKAGE", message: "Paket məlumatları yanlışdır." };
+  const dishes = await prisma.menuItem.findMany({ where: { id: { in: input.dishIds }, venueId, kind: "EXTRA" }, select: { id: true, name: true, fixedPrice: true, items: true, active: true } });
+  if (dishes.length !== new Set(input.dishIds).size || dishes.some((dish) => !dish.active)) return { status: 400 as const, code: "INVALID_DISH", message: "Paketdə başqa məkana aid və ya aktiv olmayan yemək var." };
+  const item = await prisma.menuItem.create({
+    data: { venueId, name: input.name.trim(), kind: "MENU_SET", pricePerPerson: input.pricePerPerson, currency: "AZN", active: true, items: { type: input.type, dishIds: input.dishIds, dishes: dishes.map((d) => ({ id: d.id, name: d.name, pricePerPerson: Number(d.fixedPrice ?? 0), ...(d.items as object) })) } },
+  });
+  return { status: 201 as const, pkg: { id: item.id, name: item.name, type: input.type, pricePerPerson: Number(item.pricePerPerson ?? 0), dishes: dishes.map((d) => ({ id: d.id, name: d.name, category: String((d.items as { category?: string })?.category ?? ""), pricePerPerson: Number(d.fixedPrice ?? 0), available: d.active })) } };
+}
