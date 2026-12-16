@@ -1,6 +1,6 @@
 import { Prisma, type BookingStatus } from "@prisma/client";
 import crypto from "node:crypto";
-import type { Quote, Reservation, Selection, User } from "./mockStore";
+import type { Menu, Quote, Reservation, Selection, User } from "./mockStore";
 import { prisma } from "./prisma";
 
 // API money is in qəpik (integer); the database stores AZN DECIMAL(12,2).
@@ -507,4 +507,53 @@ export async function updatePrismaUserName(user: User, name: string) {
   const databaseUser = await ensureDatabaseUser(user);
   const updated = await prisma.user.update({ where: { id: databaseUser.id }, data: { name } });
   return { id: updated.id, phone: updated.phone, name: updated.name, role: user.role };
+}
+
+
+function parseApiDish(value: unknown): Menu["extras"][number] | null {
+  if (!value || typeof value !== "object") return null;
+  const item = value as Record<string, unknown>;
+  if (typeof item.id !== "string" || typeof item.name !== "string") return null;
+  const price = Number(item.pricePerPerson);
+  if (!Number.isFinite(price) || price < 0) return null;
+  return {
+    id: item.id,
+    name: item.name,
+    category: typeof item.category === "string" ? item.category : "",
+    pricePerPerson: Math.round(price),
+    available: item.available !== false,
+  };
+}
+
+export async function getPrismaVenueMenu(venueId: string): Promise<Menu | null> {
+  const venue = await prisma.venue.findUnique({ where: { id: venueId }, select: { id: true } });
+  if (!venue) return null;
+  const rows = await prisma.menuItem.findMany({
+    where: { venueId, active: true },
+    orderBy: [{ kind: "asc" }, { name: "asc" }],
+  });
+  const packages: Menu["packages"] = [];
+  const extras: Menu["extras"] = [];
+  for (const row of rows) {
+    const rawItems = Array.isArray(row.items)
+      ? row.items
+      : row.items && typeof row.items === "object" && "dishes" in row.items
+        ? (row.items as { dishes?: unknown }).dishes
+        : [];
+    const dishes = Array.isArray(rawItems) ? rawItems.map(parseApiDish).filter((dish): dish is NonNullable<typeof dish> => dish !== null) : [];
+    if (row.kind === "MENU_SET") {
+      const raw = row.items && typeof row.items === "object" && !Array.isArray(row.items) ? row.items as Record<string, unknown> : {};
+      packages.push({
+        id: row.id,
+        name: row.name,
+        type: raw.type === "BIRTHDAY" ? "BIRTHDAY" : "STANDARD",
+        pricePerPerson: Math.round(Number(row.pricePerPerson ?? 0) * 100),
+        dishes,
+      });
+    } else {
+      const first = dishes[0];
+      if (first) extras.push({ ...first, id: row.id, name: row.name, pricePerPerson: Math.round(Number(row.pricePerPerson ?? row.fixedPrice ?? 0) * 100), available: row.active });
+    }
+  }
+  return { packages, extras };
 }
