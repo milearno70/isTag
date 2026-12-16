@@ -113,7 +113,7 @@ export async function confirmPrismaPayment(input: {
   providerTransactionId: string;
   idempotencyKey: string;
   amountQepik: number;
-  rawPayload: Prisma.InputJsonValue;
+  rawPayload: Record<string, unknown>;
 }) {
   if (!Number.isSafeInteger(input.amountQepik) || input.amountQepik <= 0) {
     throw new Error("Invalid payment amount in qəpik");
