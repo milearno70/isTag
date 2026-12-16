@@ -4,7 +4,7 @@ import type { Availability, Menu, Quote, Reservation, Selection, User, VenueQuer
 import { prisma } from "./prisma";
 
 // API money is in qəpik (integer); the database stores AZN DECIMAL(12,2).
-const DEPOSIT_PCT = 20; // must match computeStoreQuote
+const DEPOSIT_PCT = 20; // must match computePrismaQuote
 
 type BookingRow = Prisma.BookingGetPayload<{ include: { venue: { select: { name: true } } } }>;
 
@@ -679,6 +679,7 @@ export async function listPrismaCatalogVenues(query: VenueQuery = {}) {
   let found = rows;
   if (query.date && /^\d{4}-\d{2}-\d{2}$/.test(query.date)) {
     const date = new Date(query.date + "T00:00:00.000Z");
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== query.date) return { items: [], page, pageSize, total: 0 };
     const hallIds = rows.flatMap((venue) => venue.halls.filter((hall) => !query.guests || hall.maxCapacity >= query.guests).map((hall) => hall.id));
     const [blocked, bookings] = await Promise.all([
       prisma.availabilityCalendar.findMany({ where: { hallId: { in: hallIds }, date, status: "BLOCKED" }, select: { hallId: true } }),
@@ -723,7 +724,7 @@ export async function getPrismaHallAvailability(hallId: string, from: string, to
   if (!hall) return null;
   const start = new Date(from + "T00:00:00.000Z");
   const end = new Date(to + "T00:00:00.000Z");
-  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start > end) return [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start.toISOString().slice(0, 10) !== from || end.toISOString().slice(0, 10) !== to || start > end) return [];
   const [calendar, bookings] = await Promise.all([
     prisma.availabilityCalendar.findMany({ where: { hallId, date: { gte: start, lte: end } }, select: { date: true, status: true } }),
     prisma.booking.findMany({ where: { hallId, eventDate: { gte: start, lte: end }, status: { in: ["HELD", "CONFIRMED", "COMPLETED"] } }, select: { eventDate: true, status: true } }),
