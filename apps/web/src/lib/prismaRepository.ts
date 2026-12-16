@@ -136,7 +136,7 @@ export async function createPrismaReservation(input: {
       ${input.slot}::"BookingSlot",
       ${input.selection.guests}::int,
       ${(priced.quote.perPerson / 100).toFixed(2)}::numeric,
-      ${input.idempotencyKey}::varchar,
+      ${idempotencyKey}::varchar,
       ${DEPOSIT_PCT}::numeric
     )
   `);
@@ -196,6 +196,15 @@ export async function confirmPrismaPayment(input: {
   if (!Number.isSafeInteger(input.amountQepik) || input.amountQepik <= 0) {
     throw new Error("Invalid payment amount in qəpik");
   }
+  if (!input.provider.trim() || input.provider.length > 60 || !input.providerTransactionId.trim() || !input.idempotencyKey.trim()) {
+    throw new Error("Invalid payment provider or transaction identifiers");
+  }
+  const providerTransactionId = input.providerTransactionId.length <= 160
+    ? input.providerTransactionId
+    : crypto.createHash("sha256").update(input.providerTransactionId).digest("hex");
+  const idempotencyKey = input.idempotencyKey.length <= 128
+    ? input.idempotencyKey
+    : "sha256:" + crypto.createHash("sha256").update(input.idempotencyKey).digest("hex");
   const amountAzn = (input.amountQepik / 100).toFixed(2);
   const rows = await prisma.$queryRaw<{
     payment_id: string;
@@ -207,7 +216,7 @@ export async function confirmPrismaPayment(input: {
     SELECT * FROM istag_confirm_payment(
       ${input.reservationId}::uuid,
       ${input.provider}::varchar,
-      ${input.providerTransactionId}::varchar,
+      ${providerTransactionId}::varchar,
       ${input.idempotencyKey}::varchar,
       ${amountAzn}::numeric,
       ${JSON.stringify(input.rawPayload)}::jsonb
