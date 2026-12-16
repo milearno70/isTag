@@ -18,7 +18,7 @@ function timingSafeHexOrStrEqual(a: string, b: string): boolean {
 export function getPaymentGatewayStatus(): PaymentGatewayConfig {
   const explicit = process.env.PAYMENT_PROVIDER?.trim().toLowerCase();
   const hasEpoint = Boolean(process.env.EPOINT_PUBLIC_KEY?.trim() && process.env.EPOINT_PRIVATE_KEY?.trim());
-  const hasStripe = Boolean(process.env.STRIPE_SECRET_KEY?.trim());
+  const hasStripe = Boolean(process.env.STRIPE_SECRET_KEY?.trim() && process.env.STRIPE_WEBHOOK_SECRET?.trim());
 
   if (process.env.NODE_ENV === "production") {
     if (explicit === "sandbox") {
