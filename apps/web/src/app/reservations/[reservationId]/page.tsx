@@ -6,14 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { HoldCountdown } from "@/components/HoldCountdown";
 import type { components } from "@/lib/api/schema";
-import { auth } from "@/lib/firebase";
-import {
-  getFirestoreReservation,
-  updateFirestoreReservationStatus,
-} from "@/lib/firestoreRepo";
 import { formatMoney } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
-import { downloadClientReceiptPdf } from "@/lib/receiptClient";
 import { getRemainingSeconds } from "@/lib/reservation";
 
 type Reservation = components["schemas"]["Reservation"];
@@ -25,12 +19,10 @@ export default function ReservationDetailPage() {
   const { lang, user, firebaseUser, authChecked, openOtpModal, notify } = useApp();
 
   const [reservation, setReservation] = useState<Reservation | null>(null);
-  const [isFirestoreDoc, setIsFirestoreDoc] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fetchedOnce, setFetchedOnce] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
-  const expiredSyncedRef = useRef<Set<string>>(new Set());
 
   const fetchReservation = useCallback(() => {
     setRefreshTick((t) => t + 1);
@@ -39,36 +31,10 @@ export default function ReservationDetailPage() {
   useEffect(() => {
     if (!authChecked || !user || !reservationId) return;
     let cancelled = false;
-    const fbUser = firebaseUser ?? auth.currentUser;
-
+    const headers: Record<string, string> = {};
+    if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
     (async () => {
-      if (fbUser) {
-        const fsDoc = await getFirestoreReservation(reservationId).catch(() => null);
-        if (fsDoc) {
-          let normalized = fsDoc;
-          if (fsDoc.status === "HELD" && getRemainingSeconds(fsDoc.expiresAt) <= 0) {
-            if (!expiredSyncedRef.current.has(fsDoc.id)) {
-              expiredSyncedRef.current.add(fsDoc.id);
-              void updateFirestoreReservationStatus(fsDoc.id, "EXPIRED", {
-                hallId: fsDoc.hallId,
-                date: fsDoc.date,
-              }).catch(() => {});
-            }
-            normalized = { ...fsDoc, status: "EXPIRED" as const };
-          }
-          if (!cancelled) {
-            setReservation(normalized);
-            setIsFirestoreDoc(true);
-            setError(null);
-            setFetchedOnce(true);
-          }
-          return;
-        }
-      }
-
-      const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservationId)}`, {
-        cache: "no-store",
-      });
+      const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservationId)}`, { cache: "no-store", headers });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { message?: string };
         throw new Error(err.message ?? `Rezervasiya yüklənmədi (${res.status}).`);
@@ -76,7 +42,6 @@ export default function ReservationDetailPage() {
       const data = (await res.json()) as Reservation;
       if (!cancelled) {
         setReservation(data);
-        setIsFirestoreDoc(false);
         setError(null);
         setFetchedOnce(true);
       }
@@ -97,14 +62,11 @@ export default function ReservationDetailPage() {
 
   const handlePayDeposit = async () => {
     if (!reservation) return;
-    if (isFirestoreDoc) {
-      router.push(`/payment/${encodeURIComponent(reservation.id)}`);
-      return;
-    }
     setBusy(true);
     try {
       const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservation.id)}/deposit`, {
         method: "POST",
+        headers: firebaseUser ? { Authorization: "Bearer " + (await firebaseUser.getIdToken()) } : {},
       });
       const data = (await res.json().catch(() => ({}))) as { paymentUrl?: string; message?: string };
       if (!res.ok || !data.paymentUrl) {
@@ -122,16 +84,6 @@ export default function ReservationDetailPage() {
     if (!reservation) return;
     setBusy(true);
     try {
-      if (isFirestoreDoc) {
-        await updateFirestoreReservationStatus(reservation.id, "CANCELLED", {
-          hallId: reservation.hallId,
-          date: reservation.date,
-        });
-        notify(pickLang(lang, { az: "Rezervasiya ləğv edildi", en: "Reservation cancelled", ru: "Бронирование отменено" }));
-        await fetchReservation();
-        return;
-      }
-
       const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservation.id)}/cancel`, {
         method: "POST",
       });
@@ -280,21 +232,6 @@ export default function ReservationDetailPage() {
             )}
 
             {(reservation.status === "CONFIRMED" || reservation.status === "COMPLETED") &&
-              (isFirestoreDoc ? (
-                <button
-                  type="button"
-                  onClick={() => downloadClientReceiptPdf(reservation, user.phone || user.name || "Host")}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#153375] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0E265A]"
-                >
-                  <span>
-                    {pickLang(lang, {
-                      az: "PDF Qəbz yüklə",
-                      en: "Download PDF Receipt",
-                      ru: "Скачать PDF чек",
-                    })}
-                  </span>
-                </button>
-              ) : (
                 <a
                   href={`/api/v1/reservations/${encodeURIComponent(reservation.id)}/receipt`}
                   className="inline-flex items-center gap-2 rounded-xl bg-[#153375] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0E265A]"
@@ -307,7 +244,6 @@ export default function ReservationDetailPage() {
                     })}
                   </span>
                 </a>
-              ))}
 
             {(reservation.status === "HELD" || reservation.status === "CONFIRMED") && (
               <button
