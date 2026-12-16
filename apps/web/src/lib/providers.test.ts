@@ -13,8 +13,62 @@ import {
   verifyEpointWebhook,
   verifyGenericHmacWebhookSignature,
   verifyStripeWebhookSignature,
+  getPaymentGatewayStatus,
+  resolveSafeAppOrigin,
 } from "./paymentGateway";
-import { generateNumericOtp, hashOtpValue, verifyHashedOtp } from "./smsGateway";
+import { generateNumericOtp, hashOtpValue, verifyHashedOtp, getSmsGatewayStatus } from "./smsGateway";
+import type { NextRequest } from "next/server";
+
+
+describe("Production configuration must fail closed", () => {
+  it("does not permit sandbox payment or SMS providers in production", () => {
+    const previous = {
+      nodeEnv: process.env.NODE_ENV,
+      paymentProvider: process.env.PAYMENT_PROVIDER,
+      smsProvider: process.env.SMS_PROVIDER,
+    };
+    try {
+      process.env.NODE_ENV = "production";
+      process.env.PAYMENT_PROVIDER = "sandbox";
+      process.env.SMS_PROVIDER = "sandbox";
+      expect(() => getPaymentGatewayStatus()).toThrow(/forbidden in production/i);
+      expect(() => getSmsGatewayStatus()).toThrow(/forbidden in production/i);
+    } finally {
+      if (previous.nodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous.nodeEnv;
+      if (previous.paymentProvider === undefined) delete process.env.PAYMENT_PROVIDER; else process.env.PAYMENT_PROVIDER = previous.paymentProvider;
+      if (previous.smsProvider === undefined) delete process.env.SMS_PROVIDER; else process.env.SMS_PROVIDER = previous.smsProvider;
+    }
+  });
+
+  it("requires a configured trusted HTTPS application origin in production", () => {
+    const previous = { nodeEnv: process.env.NODE_ENV, appUrl: process.env.APP_URL };
+    const request = new Request("https://internal.example/api", {
+      headers: { "x-forwarded-host": "attacker.example", "x-forwarded-proto": "http" },
+    }) as NextRequest;
+    try {
+      process.env.NODE_ENV = "production";
+      delete process.env.APP_URL;
+      expect(() => resolveSafeAppOrigin(request)).toThrow(/APP_URL must be configured/i);
+      process.env.APP_URL = "https://istag.example";
+      expect(resolveSafeAppOrigin(request)).toBe("https://istag.example");
+    } finally {
+      if (previous.nodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous.nodeEnv;
+      if (previous.appUrl === undefined) delete process.env.APP_URL; else process.env.APP_URL = previous.appUrl;
+    }
+  });
+
+  it("requires a stable OTP HMAC secret in production", () => {
+    const previous = { nodeEnv: process.env.NODE_ENV, otpSecret: process.env.OTP_HMAC_SECRET };
+    try {
+      process.env.NODE_ENV = "production";
+      delete process.env.OTP_HMAC_SECRET;
+      expect(() => hashOtpValue("+994501234567", "123456")).toThrow(/OTP_HMAC_SECRET/i);
+    } finally {
+      if (previous.nodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous.nodeEnv;
+      if (previous.otpSecret === undefined) delete process.env.OTP_HMAC_SECRET; else process.env.OTP_HMAC_SECRET = previous.otpSecret;
+    }
+  });
+});
 
 describe("SMS OTP gateway & hashed challenge security", () => {
   it("6 rəqəmli dinamik OTP yaradır, HMAC ilə hash-ləyir və təhlükəsiz yoxlayır", () => {
