@@ -67,13 +67,13 @@ describe("SMS OTP gateway & hashed challenge security", () => {
 describe("Payment gateway signatures & webhook safeguards", () => {
   it("Epoint SHA-1 imzasını doğrulayır və saxta imzanı rədd edir", () => {
     const priv = "epoint-test-private-key";
-    const dataB64 = Buffer.from(JSON.stringify({ order_id: "res-123", status: "success" })).toString("base64");
+    const dataB64 = Buffer.from(JSON.stringify({ order_id: "res-123", status: "success", amount: "10.00", transaction: "tx-123" })).toString("base64");
     const sig = signEpointPayload(dataB64, priv);
 
     const ok = verifyEpointWebhook(dataB64, sig, priv);
-    expect(ok).toEqual({ ok: true, reservationId: "res-123", outcome: "PAID" });
+    expect(ok).toMatchObject({ ok: true, reservationId: "res-123", outcome: "PAID", amountQepik: 1000, providerTransactionId: "tx-123" });
 
-    const tamperedData = Buffer.from(JSON.stringify({ order_id: "res-999", status: "success" })).toString("base64");
+    const tamperedData = Buffer.from(JSON.stringify({ order_id: "res-999", status: "success", amount: "10.00", transaction: "tx-999" })).toString("base64");
     expect(verifyEpointWebhook(tamperedData, sig, priv)).toEqual({ ok: false });
     expect(verifyEpointWebhook(dataB64, "invalid-sig", priv)).toEqual({ ok: false });
   });
