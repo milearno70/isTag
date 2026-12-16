@@ -162,11 +162,11 @@ function mapDatabaseRole(role: string): User["role"] {
 
 export async function saveSession(token: string, user: User, ttlSeconds = 60 * 60 * 24 * 7) {
   if (isPrismaPersistenceEnabled()) {
-    const role = user.role === "ADMIN" ? "SUPER_ADMIN" : user.role === "PARTNER" ? "VENUE_ADMIN" : undefined;
+    // A session request must never grant or change privileged roles.
     const databaseUser = await prisma.user.upsert({
       where: { phone: user.phone },
-      update: { name: user.name ?? ("Host " + user.phone.slice(-4)), isVerified: true, ...(role ? { role } : {}) },
-      create: { phone: user.phone, name: user.name ?? ("Host " + user.phone.slice(-4)), isVerified: true, role: role ?? "CUSTOMER" },
+      update: { isVerified: true },
+      create: { phone: user.phone, name: user.name ?? ("Host " + user.phone.slice(-4)), isVerified: true, role: "CUSTOMER" },
     });
     const tokenHash = hashSessionToken(token);
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
