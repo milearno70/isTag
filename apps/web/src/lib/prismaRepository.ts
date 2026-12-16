@@ -391,12 +391,18 @@ export async function listPrismaAdminVenues(status?: "PENDING" | "APPROVED" | "R
 }
 
 export async function listPrismaAdminRefunds() {
-  const rows = await prisma.refund.findMany({ orderBy: { createdAt: "desc" } });
+  const rows = await prisma.refund.findMany({
+    orderBy: { createdAt: "desc" },
+    include: { payment: { select: { provider: true } } },
+  });
   return rows.map((refund) => ({
     id: refund.id,
     paymentId: refund.paymentId,
+    provider: refund.payment.provider,
+    providerRefundId: refund.providerRefundId,
     amount: Math.round(Number(refund.amount) * 100),
     status: refund.status === "PROCESSED" ? "DONE" as const : refund.status === "REJECTED" ? "FAILED" as const : "PENDING" as const,
+    processing: refund.status === "REQUESTED" && refund.payment.provider !== "stripe" ? "MANUAL_REQUIRED" as const : "AUTOMATIC" as const,
     createdAt: refund.createdAt.toISOString(),
   }));
 }
