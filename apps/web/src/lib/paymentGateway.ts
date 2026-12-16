@@ -20,15 +20,18 @@ export function getPaymentGatewayStatus(): PaymentGatewayConfig {
   const hasEpoint = Boolean(process.env.EPOINT_PUBLIC_KEY?.trim() && process.env.EPOINT_PRIVATE_KEY?.trim());
   const hasStripe = Boolean(process.env.STRIPE_SECRET_KEY?.trim());
 
-  if (explicit === "sandbox") {
-    return { mode: "sandbox", provider: "sandbox" };
+  if (process.env.NODE_ENV === "production") {
+    if (explicit === "sandbox") {
+      throw new Error("Sandbox payment gateway is forbidden in production.");
+    }
+    if (explicit === "epoint" && hasEpoint) return { mode: "live", provider: "epoint" };
+    if (explicit === "stripe" && hasStripe) return { mode: "live", provider: "stripe" };
+    throw new Error("Production requires an explicitly configured live PAYMENT_PROVIDER and its credentials.");
   }
-  if ((explicit === "epoint" || !explicit) && hasEpoint) {
-    return { mode: "live", provider: "epoint" };
-  }
-  if ((explicit === "stripe" || !explicit) && hasStripe) {
-    return { mode: "live", provider: "stripe" };
-  }
+
+  if (explicit === "sandbox") return { mode: "sandbox", provider: "sandbox" };
+  if ((explicit === "epoint" || !explicit) && hasEpoint) return { mode: "live", provider: "epoint" };
+  if ((explicit === "stripe" || !explicit) && hasStripe) return { mode: "live", provider: "stripe" };
   return { mode: "sandbox", provider: "sandbox" };
 }
 
@@ -149,7 +152,7 @@ export function verifyGenericHmacWebhookSignature(
   if (!sigHeader || !secret) return false;
   const cleaned = sigHeader.startsWith("sha256=") ? sigHeader.slice(7) : sigHeader;
   const expectedHmac = crypto.createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
-  return timingSafeHexOrStrEqual(cleaned, expectedHmac) || timingSafeHexOrStrEqual(sigHeader, secret);
+  return /^[a-f0-9]{64}$/i.test(cleaned) && timingSafeHexOrStrEqual(cleaned.toLowerCase(), expectedHmac);
 }
 
 export async function createHostedCheckoutSession(input: {
