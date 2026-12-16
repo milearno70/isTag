@@ -1,4 +1,4 @@
-import { getUserBySessionAsync } from "@/lib/authSession";
+import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled } from "@/lib/prisma";
 import { confirmPrismaPayment, getPrismaReservation } from "@/lib/prismaRepository";
 import { NextRequest, NextResponse } from "next/server";
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
+  const user = await getRequestAppUser(request);
   if (!user) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
   }
