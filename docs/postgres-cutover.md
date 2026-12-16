@@ -5,14 +5,21 @@
 Set these values in the deployment environment, never in committed files:
 
 - `DATABASE_URL`: PostgreSQL connection string.
-- `PRISMA_PERSISTENCE=true`: enables PostgreSQL-backed API and server-rendered reads. Keep this false until migrations, seed policy, and deployment checks have been completed.
-- `REDIS_URL`: Redis connection for OTP verification and short-lived reservation locks.
-- `PAYMENT_WEBHOOK_SECRET`: required for the generic HMAC webhook.
-- Epoint: `EPOINT_PUBLIC_KEY` and `EPOINT_PRIVATE_KEY`, or Stripe: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
-- `CRON_SECRET`: a random secret of at least 32 bytes for the internal maintenance endpoint.
+- `PRISMA_PERSISTENCE=true`: mandatory in production. The application fails closed rather than falling back to mock/in-memory persistence if PostgreSQL persistence is disabled or `DATABASE_URL` is missing.
+- `REDIS_URL`: mandatory in production for OTP challenges, resend throttling, and distributed short-lived coordination. Production does not fall back to process-local memory.
+- `APP_URL`: trusted public application origin, HTTPS only, with no path/query/fragment. Payment callback URLs never trust forwarded-host headers.
+- `PAYMENT_PROVIDER`: explicitly set to `epoint` or `stripe` in production. Sandbox is development/test only.
+- Epoint: `EPOINT_PUBLIC_KEY` and `EPOINT_PRIVATE_KEY`.
+- Stripe: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Stripe is not enabled unless both are present.
+- `SMS_PROVIDER`: explicitly set to `twilio_verify`, `twilio`, or `webhook` in production. Sandbox is development/test only.
+- Twilio Verify: configure the Verify service credentials required by the SMS adapter.
+- Twilio SMS or webhook SMS: `OTP_HMAC_SECRET` with at least 32 bytes. Webhook SMS also requires its configured HTTPS endpoint and `SMS_WEBHOOK_TOKEN`.
+- `CRON_SECRET`: random secret of at least 32 bytes for the internal maintenance endpoint.
+- `PAYMENT_WEBHOOK_SECRET`: only required when using the generic HMAC webhook adapter; its signature must be an HMAC-SHA256 digest, never the raw secret.
 
-Do not run the demo seed against production data. Use `npx prisma migrate deploy` for schema changes.
+Check `GET /api/ready` after configuring the environment. It returns HTTP 200 only when PostgreSQL, Redis, payment, SMS, HTTPS origin, and maintenance configuration are ready. It intentionally does not expose credentials.
 
+Do not run the demo seed against production data. Use `npx prisma migrate deploy` for schema changes. Never enable production persistence before the database backup, migrations, seed policy, and environment variables are verified.
 ## Scheduled booking lifecycle
 
 The endpoint `POST /api/v1/internal/maintenance` runs:
