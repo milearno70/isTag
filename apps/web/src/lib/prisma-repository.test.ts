@@ -9,6 +9,7 @@ import {
   cancelPrismaReservation,
   createPrismaPartnerBlock,
   createPrismaAdminRefund,
+  processPrismaRefund,
   deletePrismaPartnerBlock,
   getPrismaPartnerCalendar,
   createPrismaPartnerDish,
@@ -142,16 +143,20 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
       const previousStripeKey = process.env.STRIPE_SECRET_KEY;
       try {
         process.env.STRIPE_SECRET_KEY = "sk_test_integration";
-        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
-          new Response(JSON.stringify({ id: "re_test_" + crypto.randomUUID(), status: "succeeded" }), {
+        vi.stubGlobal("fetch", vi.fn()
+          .mockRejectedValueOnce(new Error("simulated network timeout"))
+          .mockResolvedValueOnce(new Response(JSON.stringify({ id: "re_test_" + crypto.randomUUID(), status: "succeeded" }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
-          }),
-        ));
+          })));
         const refund = await createPrismaAdminRefund(firstPayment!.payment_id, reservation.quote.deposit);
         expect(refund.status).toBe(201);
-        if (refund.status === 201) expect(refund.refund.status).toBe("PROCESSED");
-        const persistedRefund = await prisma.refund.findFirst({ where: { paymentId: firstPayment!.payment_id } });
+        if (refund.status !== 201) throw new Error("Refund request was not recorded");
+        expect(refund.refund.status).toBe("PENDING");
+        const reconciled = await processPrismaRefund(refund.refund.id);
+        expect(reconciled.status).toBe(200);
+        if (reconciled.status === 200) expect(reconciled.refund.status).toBe("PROCESSED");
+        const persistedRefund = await prisma.refund.findUnique({ where: { id: refund.refund.id } });
         expect(persistedRefund?.status).toBe("PROCESSED");
       } finally {
         vi.unstubAllGlobals();
