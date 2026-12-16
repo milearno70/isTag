@@ -88,9 +88,10 @@ export function verifyEpointWebhook(
       amount?: number | string;
       transaction?: string | number;
       transaction_id?: string | number;
+      currency?: string;
     };
     const amountAzn = Number(decoded.amount);
-    if (!decoded.order_id || typeof decoded.order_id !== "string" || (decoded.status === "success" && (!Number.isFinite(amountAzn) || amountAzn <= 0))) {
+    if (!decoded.order_id || typeof decoded.order_id !== "string" || (decoded.status === "success" && (!Number.isFinite(amountAzn) || amountAzn <= 0 || (decoded.currency && decoded.currency.toUpperCase() !== "AZN")))) {
       return { ok: false };
     }
     const rawTransactionId = decoded.transaction_id ?? decoded.transaction;
@@ -272,8 +273,8 @@ export async function verifyHostedPaymentStatus(input: {
     }).catch(() => null);
 
     if (!res || !res.ok) return { verified: false, outcome: "FAILED" };
-    const json = (await res.json().catch(() => null)) as { status?: string; amount?: number | string; transaction?: string | number; transaction_id?: string | number } | null;
-    const paid = json?.status === "success";
+    const json = (await res.json().catch(() => null)) as { status?: string; amount?: number | string; transaction?: string | number; transaction_id?: string | number; currency?: string } | null;
+    const paid = json?.status === "success" && (!json.currency || json.currency.toLowerCase() === "azn");
     const amountAzn = Number(json?.amount);
     if (paid && (!Number.isFinite(amountAzn) || amountAzn <= 0)) return { verified: false, outcome: "FAILED" };
     return { verified: paid, outcome: paid ? "PAID" : "FAILED", ...(paid ? { amountQepik: Math.round(amountAzn * 100), providerTransactionId: String(json?.transaction_id ?? json?.transaction ?? input.reservationId), rawPayload: json as Record<string, unknown> } : {}) };
@@ -297,11 +298,13 @@ export async function verifyHostedPaymentStatus(input: {
     payment_status?: string;
     amount_total?: number;
     payment_intent?: string | { id?: string };
+    currency?: string;
     metadata?: { reservationId?: string };
   } | null;
 
   const paid =
     json?.payment_status === "paid" &&
+    json?.currency?.toLowerCase() === "azn" &&
     json?.metadata?.reservationId === input.reservationId &&
     Number.isSafeInteger(json?.amount_total) && (json?.amount_total ?? 0) > 0;
   const intent = json?.payment_intent;
