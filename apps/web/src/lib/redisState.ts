@@ -122,6 +122,22 @@ export async function getOtpResendTtl(phone: string) {
   return Math.max(0, await redis.ttl(`istag:otp-resend:${phone}`));
 }
 
+export async function claimOtpResend(phone: string, resendSeconds: number) {
+  const redis = getRedis();
+  if (!redis) {
+    const fallback = fallbackState();
+    const now = Date.now();
+    const expiresAt = fallback.resend.get(phone) ?? 0;
+    if (expiresAt > now) return Math.max(1, Math.ceil((expiresAt - now) / 1000));
+    fallback.resend.set(phone, now + resendSeconds * 1000);
+    return 0;
+  }
+  const key = `istag:otp-resend:${phone}`;
+  const claimed = await redis.set(key, "1", "EX", resendSeconds, "NX");
+  if (claimed === "OK") return 0;
+  return Math.max(1, await redis.ttl(key));
+}
+
 export async function incrementOtpAttempts(phone: string) {
   const redis = getRedis();
   if (!redis) {
@@ -133,11 +149,15 @@ export async function incrementOtpAttempts(phone: string) {
     }
     return state?.attempts ?? 0;
   }
-  const state = await getOtpState(phone);
-  if (!state) return 0;
-  state.attempts += 1;
-  await redis.set(otpKey(phone), JSON.stringify(state), "KEEPTTL");
-  return state.attempts;
+  const script = `
+    local raw = redis.call('GET', KEYS[1])
+    if not raw then return 0 end
+    local state = cjson.decode(raw)
+    state.attempts = (state.attempts or 0) + 1
+    redis.call('SET', KEYS[1], cjson.encode(state), 'KEEPTTL')
+    return state.attempts
+  `;
+  return Number(await redis.eval(script, 1, otpKey(phone)));
 }
 
 export async function deleteOtpState(phone: string) {
@@ -148,6 +168,16 @@ export async function deleteOtpState(phone: string) {
     return;
   }
   await redis.del(otpKey(phone), `istag:otp-resend:${phone}`);
+}
+
+export async function consumeOtpState(phone: string): Promise<boolean> {
+  const redis = getRedis();
+  if (!redis) {
+    const existed = fallbackState().otp.has(phone);
+    fallbackState().otp.delete(phone);
+    return existed;
+  }
+  return (await redis.call("GETDEL", otpKey(phone))) !== null;
 }
 
 function hashSessionToken(token: string) {
