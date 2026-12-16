@@ -114,6 +114,7 @@ function ReservationsCabinetInner() {
     try {
       const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservationId)}/cancel`, {
         method: "POST",
+        headers: firebaseUser ? { Authorization: "Bearer " + (await firebaseUser.getIdToken()) } : {},
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { message?: string };
