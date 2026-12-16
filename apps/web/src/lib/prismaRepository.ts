@@ -441,7 +441,7 @@ export async function verifyPrismaAdminVenue(venueId: string, decision: "APPROVE
 
 export async function listPrismaVenueReviews(venueId: string) {
   const rows = await prisma.review.findMany({
-    where: { venueId },
+    where: { venueId, venue: { is: { status: "APPROVED" } } },
     include: { user: { select: { name: true, phone: true } } },
     orderBy: { createdAt: "desc" },
   });
@@ -458,6 +458,8 @@ export async function listPrismaVenueReviews(venueId: string) {
 
 export async function addPrismaVenueReview(venueId: string, user: User, input: { rating: number; eventType?: string; comment: string }) {
   await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
+  const venue = await prisma.venue.findFirst({ where: { id: venueId, status: "APPROVED" }, select: { id: true } });
+  if (!venue) return { status: 404 as const, code: "NOT_FOUND", message: "Təsdiqlənmiş məkan tapılmadı." };
   const rating = Math.round(input.rating);
   const comment = input.comment.trim();
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { status: 400 as const, code: "INVALID_RATING", message: "Qiymət 1 ilə 5 arasında olmalıdır." };
@@ -556,7 +558,7 @@ function parseApiDish(value: unknown): Menu["extras"][number] | null {
 }
 
 export async function getPrismaVenueMenu(venueId: string): Promise<Menu | null> {
-  const venue = await prisma.venue.findUnique({ where: { id: venueId }, select: { id: true } });
+  const venue = await prisma.venue.findFirst({ where: { id: venueId, status: "APPROVED" }, select: { id: true } });
   if (!venue) return null;
   const rows = await prisma.menuItem.findMany({
     where: { venueId, active: true },
@@ -754,7 +756,10 @@ export async function getPrismaVenue(venueId: string) {
 export async function getPrismaHallAvailability(hallId: string, from: string, to: string): Promise<Availability[] | null> {
   await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
   await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
-  const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { id: true } });
+  const hall = await prisma.hall.findFirst({
+    where: { id: hallId, venue: { is: { status: "APPROVED" } } },
+    select: { id: true },
+  });
   if (!hall) return null;
   const start = new Date(from + "T00:00:00.000Z");
   const end = new Date(to + "T00:00:00.000Z");
