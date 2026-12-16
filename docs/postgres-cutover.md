@@ -36,6 +36,7 @@ The scheduled workflow is skipped until both secrets exist.
 
 ## Operational limitations
 
+- Automated CI covers Prisma validation/generation, migrations, seed, SQL integrity, PostgreSQL concurrency, unit tests, typecheck, lint, production build, and repository integration tests. Browser-based Playwright end-to-end coverage and a live-provider payment test still need to be performed in staging.
 - Refunds are recorded as `REQUESTED`; the payment-provider refund execution and reconciliation step still requires provider-specific integration.
 - Cancellation refund policy remains a business decision and is not inferred by the database.
 - Commission defaults differ between the legacy mock store (8%) and PostgreSQL (10%). Confirm the business policy and configure venue commission before enabling production persistence.
