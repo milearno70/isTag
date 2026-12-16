@@ -30,7 +30,7 @@ function toApiReservation(row: BookingRow): Reservation {
   };
 }
 
-// Sessions are not yet persisted in PostgreSQL, so the phone number is the stable identity.
+// Phone number is the stable cross-adapter identity used to resolve the PostgreSQL user row.
 async function ensureDatabaseUser(user: User) {
   const role = user.role === "ADMIN" ? "SUPER_ADMIN" : user.role === "PARTNER" ? "VENUE_ADMIN" : "CUSTOMER";
   return prisma.user.upsert({
