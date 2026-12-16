@@ -83,8 +83,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const existing = findReservationByIdempotency(user.id, idempotencyKey);
-  if (existing) return NextResponse.json(existing, { status: 201 });
+  if (!isPrismaPersistenceEnabled()) {
+    const existing = findReservationByIdempotency(user.id, idempotencyKey);
+    if (existing) return NextResponse.json(existing, { status: 201 });
+  }
 
   const rawSelection = body.selection as Selection & { slot?: "DAY" | "EVENING" | "FULL_DAY"; timeSlot?: "DAY" | "EVENING" | "FULL_DAY" };
   const slot = rawSelection.timeSlot ?? rawSelection.slot ?? "FULL_DAY";
