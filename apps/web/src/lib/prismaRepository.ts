@@ -149,6 +149,7 @@ export async function createPrismaReservation(input: {
 
 export async function listPrismaReservations(user: User, scope: "active" | "past") {
   await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
+  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const statuses: BookingStatus[] = scope === "active" ? ["HELD", "CONFIRMED"] : ["COMPLETED", "CANCELLED", "EXPIRED"];
   const rows = await prisma.booking.findMany({
     where: { user: { is: { phone: user.phone } }, status: { in: statuses } },
@@ -160,6 +161,8 @@ export async function listPrismaReservations(user: User, scope: "active" | "past
 
 
 export async function getPrismaReservation(user: User, reservationId: string) {
+  await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
+  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const row = await prisma.booking.findUnique({
     where: { id: reservationId },
     include: { venue: { select: { name: true } }, user: { select: { phone: true } } },
@@ -167,6 +170,7 @@ export async function getPrismaReservation(user: User, reservationId: string) {
   if (!row) return { status: 404 as const, message: "Rezervasiya tapılmadı." };
   if (row.user.phone !== user.phone) return { status: 403 as const, message: "Bu rezervasiyaya giriş icazəniz yoxdur." };
   await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
+  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const refreshed = await prisma.booking.findUniqueOrThrow({
     where: { id: reservationId },
     include: { venue: { select: { name: true } } },
@@ -241,6 +245,7 @@ async function findPartnerOwnedVenue(user: User, venueId: string) {
 
 export async function getPrismaPartnerCalendar(user: User, hallId: string, from: string, to: string) {
   await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
+  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { venueId: true } });
   if (!hall) return { status: 404 as const, items: [], message: "Zal tapılmadı." };
   if (!(await findPartnerOwnedVenue(user, hall.venueId))) return { status: 403 as const, items: [], message: "Bu zal üzərində icazəniz yoxdur." };
@@ -281,6 +286,7 @@ export async function getPrismaPartnerCalendar(user: User, hallId: string, from:
 
 export async function createPrismaPartnerBlock(user: User, hallId: string, date: string) {
   await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
+  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { venueId: true } });
   if (!hall) return { status: 404 as const, code: "NOT_FOUND", message: "Zal tapılmadı." };
   if (!(await findPartnerOwnedVenue(user, hall.venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu zalı idarə etmək icazəniz yoxdur." };
@@ -451,6 +457,7 @@ export async function listPrismaVenueReviews(venueId: string) {
 }
 
 export async function addPrismaVenueReview(venueId: string, user: User, input: { rating: number; eventType?: string; comment: string }) {
+  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const rating = Math.round(input.rating);
   const comment = input.comment.trim();
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { status: 400 as const, code: "INVALID_RATING", message: "Qiymət 1 ilə 5 arasında olmalıdır." };
@@ -685,6 +692,7 @@ export async function listPrismaPartnerOrders(user: User) {
 
 export async function listPrismaCatalogVenues(query: VenueQuery = {}) {
   if (query.date) await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
+  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const page = query.page ?? 1;
   const pageSize = query.pageSize ?? 12;
   const where: Prisma.VenueWhereInput = {
@@ -745,6 +753,7 @@ export async function getPrismaVenue(venueId: string) {
 
 export async function getPrismaHallAvailability(hallId: string, from: string, to: string): Promise<Availability[] | null> {
   await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
+  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { id: true } });
   if (!hall) return null;
   const start = new Date(from + "T00:00:00.000Z");
