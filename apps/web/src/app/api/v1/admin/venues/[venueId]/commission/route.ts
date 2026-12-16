@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { setPrismaAdminVenueCommission } from "@/lib/prismaRepository";
 import { setAdminVenueCommission } from "@/lib/mockStore";
 import { apiError, requireRole } from "@/lib/partnerAuth";
 
@@ -15,7 +17,9 @@ export async function PUT(
   }
 
   const { venueId } = await params;
-  const res = setAdminVenueCommission(venueId, raw.commissionBps);
+  const res = isPrismaPersistenceEnabled()
+    ? await setPrismaAdminVenueCommission(venueId, raw.commissionBps)
+    : setAdminVenueCommission(venueId, raw.commissionBps);
   if (res.status !== 200) return apiError(res.status, res.code, res.message);
   return NextResponse.json(res.venue);
 }
