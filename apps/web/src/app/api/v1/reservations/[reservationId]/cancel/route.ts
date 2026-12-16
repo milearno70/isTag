@@ -1,4 +1,4 @@
-import { getUserBySessionAsync } from "@/lib/authSession";
+import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { cancelUserReservation, getReservationLockToken } from "@/lib/mockStore";
 import { releaseReservationLock } from "@/lib/redisState";
@@ -9,7 +9,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ reservationId: string }> },
 ) {
-  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
+  const user = await getRequestAppUser(request);
   if (!user) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
   }
