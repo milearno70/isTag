@@ -2,6 +2,7 @@ import { Prisma, type BookingStatus } from "@prisma/client";
 import crypto from "node:crypto";
 import type { Availability, Menu, Quote, Reservation, Selection, User, VenueQuery } from "./mockStore";
 import { prisma } from "./prisma";
+import { createStripeRefund } from "./paymentGateway";
 
 // API money is in qəpik (integer); the database stores AZN DECIMAL(12,2).
 const DEPOSIT_PCT = 20; // must match computePrismaQuote
@@ -651,23 +652,85 @@ export async function listPrismaAdminPayments() {
 }
 
 export async function createPrismaAdminRefund(paymentId: string, amountQepik: number) {
-  if (!Number.isInteger(amountQepik) || amountQepik < 1) return { status: 400 as const, code: "INVALID_AMOUNT", message: "Geri ödəniş məbləği müsbət tam ədəd olmalıdır." };
-  const payment = await prisma.payment.findUnique({ where: { id: paymentId }, include: { refunds: true } });
+  if (!Number.isSafeInteger(amountQepik) || amountQepik < 1) {
+    return { status: 400 as const, code: "INVALID_AMOUNT", message: "Geri ödəniş məbləği müsbət tam ədəd olmalıdır." };
+  }
+
+  const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
   if (!payment) return { status: 404 as const, code: "NOT_FOUND", message: "Ödəniş tapılmadı." };
-  if (payment.status !== "SUCCEEDED" && payment.status !== "PARTIALLY_REFUNDED") return { status: 409 as const, code: "NOT_REFUNDABLE", message: "Yalnız uğurlu və qismən geri qaytarılmış ödənişlər geri qaytarıla bilər." };
-  const alreadyReserved = payment.refunds.filter((refund) => refund.status !== "REJECTED").reduce((sum, refund) => sum + Number(refund.amount), 0);
-  const remainingQepik = Math.round((Number(payment.grossAmount) - alreadyReserved) * 100);
-  if (amountQepik > remainingQepik) return { status: 422 as const, code: "AMOUNT_EXCEEDS_PAYMENT", message: "Geri ödəniş məbləği qalan ödənişdən böyük ola bilməz." };
-  const refund = await prisma.refund.create({
-    data: {
-      paymentId: payment.id,
-      bookingId: payment.bookingId,
-      amount: amountQepik / 100,
-      reason: "Admin tərəfindən başladılmış geri ödəniş",
-      status: "REQUESTED",
+  if (payment.status !== "SUCCEEDED" && payment.status !== "PARTIALLY_REFUNDED") {
+    return { status: 409 as const, code: "NOT_REFUNDABLE", message: "Yalnız uğurlu və qismən geri qaytarılmış ödənişlər geri qaytarıla bilər." };
+  }
+  if (payment.provider === "stripe" && !payment.providerTxId) {
+    return { status: 409 as const, code: "PROVIDER_TRANSACTION_MISSING", message: "Stripe PaymentIntent identifikatoru yoxdur; avtomatik refund təhlükəsiz deyil." };
+  }
+
+  let refund;
+  try {
+    // The database trigger locks the payment row and rechecks the aggregate refund cap,
+    // so concurrent admin requests cannot reserve more than the original payment.
+    refund = await prisma.refund.create({
+      data: {
+        paymentId: payment.id,
+        bookingId: payment.bookingId,
+        amount: amountQepik / 100,
+        reason: "Admin tərəfindən başladılmış geri ödəniş",
+        status: "REQUESTED",
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (/geri qaytarıla bilməz|refund|constraint|check constraint/i.test(message)) {
+      return { status: 422 as const, code: "AMOUNT_EXCEEDS_PAYMENT", message: "Geri ödəniş məbləği qalan ödənişdən böyük ola bilməz." };
+    }
+    throw error;
+  }
+
+  let responseStatus: "PENDING" | "PROCESSED" | "REJECTED" = "PENDING";
+  let providerRefundId: string | null = null;
+  let processedAt: Date | null = null;
+
+  if (payment.provider === "stripe") {
+    try {
+      const providerResult = await createStripeRefund({
+        paymentIntentId: payment.providerTxId!,
+        amountQepik,
+        idempotencyKey: `istag-refund:${refund.id}`,
+        refundId: refund.id,
+      });
+      providerRefundId = providerResult.id;
+      if (providerResult.status === "succeeded") {
+        responseStatus = "PROCESSED";
+        processedAt = new Date();
+      } else if (providerResult.status === "failed" || providerResult.status === "canceled") {
+        responseStatus = "REJECTED";
+      }
+      await prisma.refund.update({
+        where: { id: refund.id },
+        data: {
+          providerRefundId,
+          status: responseStatus === "PROCESSED" ? "PROCESSED" : responseStatus === "REJECTED" ? "REJECTED" : "REQUESTED",
+          processedAt,
+        },
+      });
+    } catch {
+      // Network errors are ambiguous: retain REQUESTED and reconcile with Stripe using
+      // the stable idempotency key instead of risking a second charge/refund.
+      responseStatus = "PENDING";
+    }
+  }
+
+  return {
+    status: 201 as const,
+    refund: {
+      id: refund.id,
+      paymentId: refund.paymentId,
+      amount: amountQepik,
+      status: responseStatus,
+      provider: payment.provider,
+      createdAt: refund.createdAt.toISOString(),
     },
-  });
-  return { status: 201 as const, refund: { id: refund.id, paymentId: refund.paymentId, amount: amountQepik, status: "PENDING" as const, createdAt: refund.createdAt.toISOString() } };
+  };
 }
 
 export async function setPrismaAdminVenueCommission(venueId: string, commissionBps: number) {
