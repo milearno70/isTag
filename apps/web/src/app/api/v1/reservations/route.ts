@@ -1,4 +1,4 @@
-import { getUserBySessionAsync } from "@/lib/authSession";
+import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { NextRequest, NextResponse } from "next/server";
 import {
   createUserReservation,
@@ -18,7 +18,7 @@ function unauthorized() {
 }
 
 export async function GET(request: NextRequest) {
-  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
+  const user = await getRequestAppUser(request);
   if (!user) return unauthorized();
   if (user.role !== "CUSTOMER") {
     return NextResponse.json({ code: "FORBIDDEN", message: "İcazə yoxdur.", details: [] }, { status: 403 });
@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
+  const user = await getRequestAppUser(request);
   if (!user) return unauthorized();
   if (user.role !== "CUSTOMER") {
     return NextResponse.json({ code: "FORBIDDEN", message: "İcazə yoxdur.", details: [] }, { status: 403 });
