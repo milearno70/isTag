@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import type { components } from "@/lib/api/schema";
-import { updateFirestoreUserProfile } from "@/lib/firestoreRepo";
 import { formatWholeAzn } from "@/lib/format";
 import { LANG_OPTIONS, pickLang } from "@/lib/i18n";
 import { venues } from "@/lib/mockData";
@@ -51,20 +50,18 @@ export function ProfileView() {
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
-    fetch("/api/v1/reservations?scope=active", { cache: "no-store" })
-      .then((res) => (res.ok ? (res.json() as Promise<{ items: Reservation[] }>) : { items: [] }))
-      .then((data) => {
-        if (!cancelled) {
-          setLiveReservations(data.items ?? []);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setLiveReservations([]);
-      });
+    const loadReservations = async () => {
+      const headers: Record<string, string> = {};
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
+      const res = await fetch("/api/v1/reservations?scope=active", { cache: "no-store", headers });
+      const data = res.ok ? (await res.json()) as { items: Reservation[] } : { items: [] };
+      if (!cancelled) setLiveReservations(data.items ?? []);
+    };
+    void loadReservations().catch(() => { if (!cancelled) setLiveReservations([]); });
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, firebaseUser]);
 
   const displayName = user?.name || profileMeta.name;
   const displaySub = user
@@ -86,13 +83,12 @@ export function ProfileView() {
     const cleanedEmail = editEmail.trim() || "aysel@example.com";
     saveProfileMeta({ name: cleanedName, email: cleanedEmail });
 
-    if (firebaseUser) {
-      await updateFirestoreUserProfile(firebaseUser.uid, { name: cleanedName }).catch(() => null);
-      await refreshUser();
-    } else if (user) {
+    if (user) {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
       await fetch("/api/v1/auth/me", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ name: cleanedName }),
       }).catch(() => null);
       await refreshUser();
