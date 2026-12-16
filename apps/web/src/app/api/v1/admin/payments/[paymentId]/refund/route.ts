@@ -25,6 +25,8 @@ export async function POST(
   const res = persistenceEnabled
     ? await createPrismaAdminRefund(paymentId, raw.amount, idempotencyKey)
     : createAdminRefund(paymentId, raw.amount);
-  if ("code" in res) return apiError(res.status, res.code, res.message);
+  if (!("refund" in res)) {
+    return apiError(res.status, res.code ?? "REFUND_FAILED", res.message ?? "Geri ödəniş icra olunmadı.");
+  }
   return NextResponse.json(res.refund, { status: res.status });
 }
