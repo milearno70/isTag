@@ -337,7 +337,7 @@ export async function createPrismaPartnerPackage(user: User, venueId: string, in
   if (dishes.length !== new Set(input.dishIds).size || dishes.some((dish) => !dish.active)) return { status: 400 as const, code: "INVALID_DISH", message: "Paketdə başqa məkana aid və ya aktiv olmayan yemək var." };
   const dishPayload = dishes.map((dish) => ({
     id: dish.id, name: dish.name,
-    category: String((readMenuDishes(dish.items)[0] as QuoteDish | undefined) ? (dish.items as unknown as { category?: string }).category ?? "" : ""),
+    category: String((Array.isArray(dish.items) && dish.items[0] && typeof dish.items[0] === "object" ? (dish.items[0] as Record<string, unknown>).category : "") ?? ""),
     pricePerPerson: Math.round(Number(dish.pricePerPerson ?? 0) * 100),
     available: dish.active,
   }));
