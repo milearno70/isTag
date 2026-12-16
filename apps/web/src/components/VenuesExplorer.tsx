@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { VenueCard, VenueQuery } from "@/lib/api/server";
-import { listFirestoreHallBlocksByDate } from "@/lib/firestoreRepo";
 import { defaultFutureDate } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 import { VENUE_META, type DisplayCategory } from "@/lib/mockData";
@@ -48,7 +47,6 @@ export function VenuesExplorer({
     initialDisplayCategory,
   );
   const [maxPriceAzn, setMaxPriceAzn] = useState<number>(initialMaxPriceAzn);
-  const [blockedHallIds, setBlockedHallIds] = useState<string[]>([]);
 
   const syncUrlParams = useCallback(
     (nextCat: "ALL" | DisplayCategory, nextMaxPrice: number) => {
@@ -65,43 +63,16 @@ export function VenuesExplorer({
     [initialFilters.category, initialFilters.date, initialFilters.district, initialFilters.guests, router],
   );
 
-  useEffect(() => {
-    const filterDate = initialFilters.date;
-    if (!filterDate) {
-      return;
-    }
-    let cancelled = false;
-    listFirestoreHallBlocksByDate(filterDate)
-      .then((blocks) => {
-        if (!cancelled) {
-          setBlockedHallIds(blocks.map((b) => b.hallId));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setBlockedHallIds([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [initialFilters.date]);
 
-  const blockedSet = useMemo(
-    () => (initialFilters.date ? new Set(blockedHallIds) : new Set<string>()),
-    [initialFilters.date, blockedHallIds],
-  );
 
   const filteredVenues = useMemo(() => {
     return initialVenues.filter((v) => {
       const meta = VENUE_META[v.id];
       const matchesCat = selectedCategory === "ALL" || meta?.displayCategory === selectedCategory;
       const matchesPrice = Math.round(v.minPerPerson / 100) <= maxPriceAzn;
-      const allHallsBlocked =
-        Boolean(initialFilters.date) &&
-        Boolean(meta?.halls?.length) &&
-        meta.halls.every((h) => blockedSet.has(h.id));
-      return matchesCat && matchesPrice && !allHallsBlocked;
+      return matchesCat && matchesPrice;
     });
-  }, [initialVenues, selectedCategory, maxPriceAzn, initialFilters.date, blockedSet]);
+  }, [initialVenues, selectedCategory, maxPriceAzn]);
 
   const resetAll = () => {
     setSelectedCategory("ALL");
