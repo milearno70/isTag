@@ -168,7 +168,7 @@ export async function createHostedCheckoutSession(input: {
   if (gateway.provider === "epoint") {
     const publicKey = process.env.EPOINT_PUBLIC_KEY!.trim();
     const privateKey = process.env.EPOINT_PRIVATE_KEY!.trim();
-    const amountAzn = Number((Math.max(100, input.amountQepik) / 100).toFixed(2));
+    const amountAzn = Number((Math.max(1, input.amountQepik) / 100).toFixed(2));
     const safeLang = input.lang === "en" || input.lang === "ru" ? input.lang : "az";
 
     const payload = {
@@ -218,7 +218,7 @@ export async function createHostedCheckoutSession(input: {
   );
   params.set("line_items[0][quantity]", "1");
   params.set("line_items[0][price_data][currency]", "azn");
-  params.set("line_items[0][price_data][unit_amount]", String(Math.max(100, Math.round(input.amountQepik))));
+  params.set("line_items[0][price_data][unit_amount]", String(Math.max(1, Math.round(input.amountQepik))));
   params.set(
     "line_items[0][price_data][product_data][name]",
     `${input.venueName} — Beh ödənişi (${input.date})`.slice(0, 120),
