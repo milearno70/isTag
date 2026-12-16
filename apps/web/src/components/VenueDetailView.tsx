@@ -31,7 +31,7 @@ export function VenueDetailView({ venue, menu, meta }: VenueDetailViewProps) {
   useEffect(() => {
     let cancelled = false;
     const loadReviews = async () => {
-      const headers: HeadersInit = {};
+      const headers: Record<string, string> = {};
       if (firebaseUser) {
         try {
           headers.Authorization = "Bearer " + (await firebaseUser.getIdToken());
@@ -69,7 +69,7 @@ export function VenueDetailView({ venue, menu, meta }: VenueDetailViewProps) {
 
     setReviewBusy(true);
     try {
-      const headers: HeadersInit = { "Content-Type": "application/json" };
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken());
       const res = await fetch(`/api/v1/venues/${encodeURIComponent(venue.id)}/reviews`, {
         method: "POST",
