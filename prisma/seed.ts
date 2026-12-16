@@ -204,38 +204,20 @@ async function main() {
 
       if (!firstHallId) firstHallId = hall.id;
 
-      const discountDates = [
-        { offsetDays: 10, discountPct: 10.0, note: "Həftəiçi xüsusi 10% endirim" },
-        { offsetDays: 17, discountPct: 15.0, note: "Erkən rezervasiya 15% endirim" },
-      ];
-
-      for (const dd of discountDates) {
+      for (let offsetDays = 1; offsetDays <= 120; offsetDays++) {
         const targetDate = new Date();
         targetDate.setUTCHours(0, 0, 0, 0);
-        targetDate.setUTCDate(targetDate.getUTCDate() + dd.offsetDays);
+        targetDate.setUTCDate(targetDate.getUTCDate() + offsetDays);
+        const discountPct = offsetDays % 7 === 3 ? 10 : offsetDays % 17 === 0 ? 15 : 0;
+        const note = discountPct === 15 ? "Erkən rezervasiya 15% endirim" : discountPct === 10 ? "Həftəiçi xüsusi 10% endirim" : null;
 
-        await prisma.availabilityCalendar.upsert({
-          where: {
-            hallId_date_slot: {
-              hallId: hall.id,
-              date: targetDate,
-              slot: BookingSlot.EVENING,
-            },
-          },
-          update: {
-            status: AvailabilityStatus.FREE,
-            discountPct: dd.discountPct,
-            note: dd.note,
-          },
-          create: {
-            hallId: hall.id,
-            date: targetDate,
-            slot: BookingSlot.EVENING,
-            status: AvailabilityStatus.FREE,
-            discountPct: dd.discountPct,
-            note: dd.note,
-          },
-        });
+        for (const slot of [BookingSlot.FULL_DAY, BookingSlot.DAY, BookingSlot.EVENING]) {
+          await prisma.availabilityCalendar.upsert({
+            where: { hallId_date_slot: { hallId: hall.id, date: targetDate, slot } },
+            update: { status: AvailabilityStatus.FREE, discountPct, note },
+            create: { hallId: hall.id, date: targetDate, slot, status: AvailabilityStatus.FREE, discountPct, note },
+          });
+        }
       }
     }
 
@@ -282,6 +264,17 @@ async function main() {
         active: true,
       },
     });
+
+    for (const extra of [
+      { name: "Canlı musiqi", price: 250 },
+      { name: "Masa dekorasiyası", price: 180 },
+    ]) {
+      await prisma.menuItem.upsert({
+        where: { venueId_name: { venueId: venue.id, name: extra.name } },
+        update: { kind: MenuItemKind.EXTRA, pricePerPerson: null, fixedPrice: extra.price, discountPct: 0, items: [], active: true },
+        create: { venueId: venue.id, name: extra.name, kind: MenuItemKind.EXTRA, pricePerPerson: null, fixedPrice: extra.price, items: [], active: true },
+      });
+    }
   }
 
   if (firstVenueId) {
@@ -347,6 +340,22 @@ async function main() {
         currency: "AZN",
         status: PaymentStatus.SUCCEEDED,
         paidAt: new Date("2026-11-01T12:00:00.000Z"),
+      },
+    });
+
+    await prisma.review.upsert({
+      where: { bookingId: completedBooking.id },
+      update: { overallScore: 5, foodScore: 5, serviceScore: 4, cleanlinessScore: 5, valueScore: 4, comment: "Seed review" },
+      create: {
+        bookingId: completedBooking.id,
+        userId: customer.id,
+        venueId: firstVenueId,
+        overallScore: 5,
+        foodScore: 5,
+        serviceScore: 4,
+        cleanlinessScore: 5,
+        valueScore: 4,
+        comment: "Seed review",
       },
     });
   }

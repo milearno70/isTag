@@ -76,18 +76,19 @@ enum PartnerApplicationStatus {
 }
 
 model User {
-  id         String    @id @default(uuid()) @db.Uuid
-  phone      String    @unique @db.VarChar(32)
-  name       String    @db.VarChar(160)
-  role       UserRole  @default(CUSTOMER)
-  isVerified Boolean   @default(false) @map("is_verified")
-  venueId    String?   @map("venue_id") @db.Uuid
-  createdAt  DateTime  @default(now()) @map("created_at")
-  updatedAt  DateTime  @updatedAt @map("updated_at")
-  venues     Venue[]   @relation("VenueOwner")
-  staffVenue Venue?    @relation("VenueStaff", fields: [venueId], references: [id], onDelete: SetNull)
-  bookings   Booking[]
-  reviews    Review[]
+  id                          String               @id @default(uuid()) @db.Uuid
+  phone                       String               @unique @db.VarChar(32)
+  name                        String               @db.VarChar(160)
+  role                        UserRole             @default(CUSTOMER)
+  isVerified                  Boolean              @default(false) @map("is_verified")
+  venueId                     String?              @map("venue_id") @db.Uuid
+  createdAt                   DateTime             @default(now()) @map("created_at")
+  updatedAt                   DateTime             @updatedAt @map("updated_at")
+  venues                      Venue[]              @relation("VenueOwner")
+  staffVenue                  Venue?               @relation("VenueStaff", fields: [venueId], references: [id], onDelete: SetNull)
+  bookings                    Booking[]
+  reviews                     Review[]
+  partnerApplicationsReviewed PartnerApplication[] @relation("PartnerApplicationReviewer")
 
   @@index([role])
   @@index([venueId])
@@ -297,6 +298,7 @@ model PartnerApplication {
   reviewedAt       DateTime?                @map("reviewed_at")
   createdAt        DateTime                 @default(now()) @map("created_at")
   updatedAt        DateTime                 @updatedAt @map("updated_at")
+  reviewer         User?                    @relation("PartnerApplicationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@map("partner_applications")
