@@ -393,11 +393,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem(COMPARE_KEY, JSON.stringify(next));
         emitStoreChange();
       } catch {}
-      if (firebaseUser) {
-        void loadFirestoreRepo().then(({ saveUserPreferences }) => saveUserPreferences(firebaseUser.uid, getFavSnapshot(), next)).catch(() => {});
-      }
+
     },
-    [firebaseUser, lang, notify],
+    [lang, notify],
   );
 
   const removeCompare = useCallback(
@@ -407,9 +405,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem(COMPARE_KEY, JSON.stringify(next));
         emitStoreChange();
       } catch {}
-      if (firebaseUser) {
-        void loadFirestoreRepo().then(({ saveUserPreferences }) => saveUserPreferences(firebaseUser.uid, getFavSnapshot(), next)).catch(() => {});
-      }
+
       notify(
         pickLang(lang, {
           az: "Müqayisədən çıxarıldı",
@@ -418,7 +414,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }),
       );
     },
-    [firebaseUser, lang, notify],
+    [lang, notify],
   );
 
   const toggleFavorite = useCallback(
@@ -430,9 +426,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem(FAVORITE_KEY, JSON.stringify(next));
         emitStoreChange();
       } catch {}
-      if (firebaseUser) {
-        void loadFirestoreRepo().then(({ saveUserPreferences }) => saveUserPreferences(firebaseUser.uid, next, getCompareSnapshot())).catch(() => {});
-      }
+
       notify(
         exists
           ? pickLang(lang, {
