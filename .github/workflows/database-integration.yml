@@ -47,6 +47,18 @@ jobs:
         run: npx prisma migrate deploy
       - name: Seed disposable integration database
         run: npm run db:seed
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: SQL integrity regression tests
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/tests/integrity.sql
+      - name: PostgreSQL concurrency regression tests
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: istag
+          PGPASSWORD: istag_test
+          PGDATABASE: istag_test
+        run: bash prisma/tests/concurrency.sh
       - name: Lint
         run: npm run lint
       - name: Typecheck
