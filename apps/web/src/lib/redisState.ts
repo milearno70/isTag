@@ -159,7 +159,7 @@ export async function saveSession(token: string, user: User, ttlSeconds = 60 * 6
     const role = user.role === "ADMIN" ? "SUPER_ADMIN" : user.role === "PARTNER" ? "VENUE_ADMIN" : "CUSTOMER";
     const databaseUser = await prisma.user.upsert({
       where: { phone: user.phone },
-      update: { name: user.name ?? ("Host " + user.phone.slice(-4)), isVerified: true },
+      update: { name: user.name ?? ("Host " + user.phone.slice(-4)), isVerified: true, role },
       create: { phone: user.phone, name: user.name ?? ("Host " + user.phone.slice(-4)), isVerified: true, role },
     });
     const tokenHash = hashSessionToken(token);
