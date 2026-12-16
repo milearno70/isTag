@@ -45,6 +45,8 @@ jobs:
           npx prisma generate
       - name: Apply migrations
         run: npx prisma migrate deploy
+      - name: Seed disposable integration database
+        run: npm run db:seed
       - name: Lint
         run: npm run lint
       - name: Typecheck
@@ -54,4 +56,4 @@ jobs:
       - name: Production build
         run: npm run build
       - name: PostgreSQL integration tests
-        run: npm run test:db --workspace=apps/web
+        run: ISTAG_DB_INTEGRATION=true npm run test:db --workspace=apps/web
