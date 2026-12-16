@@ -9,6 +9,7 @@ export interface VerifiedFirebaseCaller {
   uid: string;
   email: string | null;
   phone: string | null;
+  displayName: string | null;
   idToken: string;
 }
 
@@ -68,7 +69,7 @@ export async function verifyFirebaseBearerToken(authHeader: string | null): Prom
 
   if (!res || !res.ok) return null;
   const data = (await res.json().catch(() => null)) as {
-    users?: Array<{ localId?: string; email?: string; phoneNumber?: string }>;
+    users?: Array<{ localId?: string; email?: string; phoneNumber?: string; displayName?: string }>;
   } | null;
 
   const account = data?.users?.[0];
@@ -78,6 +79,7 @@ export async function verifyFirebaseBearerToken(authHeader: string | null): Prom
     uid: account.localId,
     email: account.email ?? null,
     phone: account.phoneNumber ?? null,
+    displayName: account.displayName ?? null,
     idToken,
   };
 }
@@ -136,7 +138,7 @@ export async function getRequestAppUser(request: NextRequest): Promise<User | nu
   const firebaseCaller = await verifyFirebaseBearerToken(request.headers.get("authorization"));
   if (!firebaseCaller?.phone) return null;
   if (isPrismaPersistenceEnabled()) {
-    return { id: firebaseCaller.uid, phone: firebaseCaller.phone, name: "Host", role: "CUSTOMER" };
+    return { id: firebaseCaller.uid, phone: firebaseCaller.phone, name: firebaseCaller.displayName ?? "Host", role: "CUSTOMER" };
   }
   return getOrCreateUserByPhone(firebaseCaller.phone);
 }
