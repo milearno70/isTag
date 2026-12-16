@@ -651,6 +651,59 @@ export async function listPrismaAdminPayments() {
   }));
 }
 
+export async function processPrismaRefund(refundId: string) {
+  const refund = await prisma.refund.findUnique({
+    where: { id: refundId },
+    include: { payment: { select: { provider: true, providerTxId: true } } },
+  });
+  if (!refund) return { status: 404 as const, code: "NOT_FOUND", message: "Geri ödəniş tapılmadı." };
+  if (refund.status === "PROCESSED") {
+    return { status: 200 as const, refund: { id: refund.id, status: "PROCESSED" as const, providerRefundId: refund.providerRefundId } };
+  }
+  if (refund.status !== "REQUESTED") {
+    return { status: 409 as const, code: "NOT_PENDING", message: "Yalnız gözləyən geri ödəniş yenidən emal edilə bilər." };
+  }
+  if (refund.payment.provider !== "stripe") {
+    return { status: 409 as const, code: "MANUAL_PROVIDER_REFUND", message: "Bu provayder üçün avtomatik refund adapteri yoxdur; Epoint əməliyyatı manual yoxlanmalıdır." };
+  }
+  if (!refund.payment.providerTxId) {
+    return { status: 409 as const, code: "PROVIDER_TRANSACTION_MISSING", message: "Stripe PaymentIntent identifikatoru yoxdur." };
+  }
+
+  try {
+    const result = await createStripeRefund({
+      paymentIntentId: refund.payment.providerTxId,
+      amountQepik: Math.round(Number(refund.amount) * 100),
+      idempotencyKey: `istag-refund:${refund.id}`,
+      refundId: refund.id,
+    });
+    const status = result.status === "succeeded" ? "PROCESSED" : result.status === "failed" || result.status === "canceled" ? "REJECTED" : "REQUESTED";
+    const updated = await prisma.refund.update({
+      where: { id: refund.id },
+      data: {
+        providerRefundId: result.id,
+        status,
+        processedAt: status === "PROCESSED" ? new Date() : null,
+      },
+    });
+    return {
+      status: 200 as const,
+      refund: {
+        id: updated.id,
+        status: status === "PROCESSED" ? "PROCESSED" as const : status === "REJECTED" ? "REJECTED" as const : "PENDING" as const,
+        providerRefundId: updated.providerRefundId,
+      },
+    };
+  } catch {
+    // A timeout can occur after Stripe accepted the refund. Keep the same refund row
+    // and idempotency key so an administrator can safely retry/reconcile it.
+    return {
+      status: 202 as const,
+      refund: { id: refund.id, status: "PENDING" as const, providerRefundId: refund.providerRefundId },
+    };
+  }
+}
+
 export async function createPrismaAdminRefund(paymentId: string, amountQepik: number) {
   if (!Number.isSafeInteger(amountQepik) || amountQepik < 1) {
     return { status: 400 as const, code: "INVALID_AMOUNT", message: "Geri ödəniş məbləği müsbət tam ədəd olmalıdır." };
