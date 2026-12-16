@@ -264,6 +264,48 @@ export async function createHostedCheckoutSession(input: {
   return { provider: "stripe", mode: "live", redirectUrl: json.url };
 }
 
+export async function createStripeRefund(input: {
+  paymentIntentId: string;
+  amountQepik: number;
+  idempotencyKey: string;
+  refundId: string;
+}): Promise<{ id: string; status: "succeeded" | "pending" | "failed" | "canceled" }> {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) throw new Error("STRIPE_SECRET_KEY is not configured.");
+  if (!input.paymentIntentId.trim() || !Number.isSafeInteger(input.amountQepik) || input.amountQepik <= 0) {
+    throw new Error("Invalid Stripe refund parameters.");
+  }
+
+  const params = new URLSearchParams({
+    payment_intent: input.paymentIntentId,
+    amount: String(input.amountQepik),
+    "metadata[istag_refund_id]": input.refundId,
+  });
+  const response = await fetch("https://api.stripe.com/v1/refunds", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${secretKey}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Idempotency-Key": input.idempotencyKey,
+    },
+    body: params.toString(),
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+  const payload = (await response.json().catch(() => null)) as {
+    id?: string;
+    status?: string;
+    error?: { message?: string };
+  } | null;
+  if (!response.ok || !payload?.id) {
+    throw new Error(payload?.error?.message ?? `Stripe refund request failed (HTTP ${response.status}).`);
+  }
+  if (payload.status !== "succeeded" && payload.status !== "pending" && payload.status !== "failed" && payload.status !== "canceled") {
+    throw new Error("Stripe returned an unsupported refund status.");
+  }
+  return { id: payload.id, status: payload.status };
+}
+
 export async function verifyHostedPaymentStatus(input: {
   gateway: "epoint" | "stripe";
   reservationId: string;
