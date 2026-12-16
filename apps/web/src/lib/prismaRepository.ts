@@ -232,8 +232,8 @@ async function findPartnerOwnedVenue(user: User, venueId: string) {
 
 export async function getPrismaPartnerCalendar(user: User, hallId: string, from: string, to: string) {
   const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { venueId: true } });
-  if (!hall) return { status: 404 as const, items: [] };
-  if (!(await findPartnerOwnedVenue(user, hall.venueId))) return { status: 403 as const, items: [] };
+  if (!hall) return { status: 404 as const, items: [], message: "Zal tapılmadı." };
+  if (!(await findPartnerOwnedVenue(user, hall.venueId))) return { status: 403 as const, items: [], message: "Bu zal üzərində icazəniz yoxdur." };
 
   const start = new Date(`${from}T00:00:00.000Z`);
   const end = new Date(`${to}T00:00:00.000Z`);
