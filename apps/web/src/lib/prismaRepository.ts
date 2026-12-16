@@ -161,8 +161,6 @@ export async function listPrismaReservations(user: User, scope: "active" | "past
 
 
 export async function getPrismaReservation(user: User, reservationId: string) {
-  await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
-  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const row = await prisma.booking.findUnique({
     where: { id: reservationId },
     include: { venue: { select: { name: true } }, user: { select: { phone: true } } },
@@ -244,11 +242,11 @@ async function findPartnerOwnedVenue(user: User, venueId: string) {
 }
 
 export async function getPrismaPartnerCalendar(user: User, hallId: string, from: string, to: string) {
-  await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
-  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { venueId: true } });
   if (!hall) return { status: 404 as const, items: [], message: "Zal tapılmadı." };
   if (!(await findPartnerOwnedVenue(user, hall.venueId))) return { status: 403 as const, items: [], message: "Bu zal üzərində icazəniz yoxdur." };
+  await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
+  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
 
   const start = new Date(`${from}T00:00:00.000Z`);
   const end = new Date(`${to}T00:00:00.000Z`);
@@ -285,11 +283,11 @@ export async function getPrismaPartnerCalendar(user: User, hallId: string, from:
 }
 
 export async function createPrismaPartnerBlock(user: User, hallId: string, date: string) {
-  await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
-  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { venueId: true } });
   if (!hall) return { status: 404 as const, code: "NOT_FOUND", message: "Zal tapılmadı." };
   if (!(await findPartnerOwnedVenue(user, hall.venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu zalı idarə etmək icazəniz yoxdur." };
+  await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
+  await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
   const eventDate = new Date(`${date}T00:00:00.000Z`);
   if (!Number.isFinite(eventDate.getTime()) || eventDate.toISOString().slice(0, 10) !== date) {
     return { status: 400 as const, code: "INVALID_DATE", message: "Tarix YYYY-MM-DD formatında olmalıdır." };
