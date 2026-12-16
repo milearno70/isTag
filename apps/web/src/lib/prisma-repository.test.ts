@@ -69,6 +69,22 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
     expect((await listPrismaAdminPayments()).some((payment) => payment.id)).toBe(true);
   });
 
+  it("does not grant or rewrite privileged roles from a session payload", async () => {
+    const phone = "+99450" + String(crypto.randomInt(1_000_000, 9_999_999));
+    const token = crypto.randomBytes(32).toString("hex");
+    const attemptedAdmin = { id: crypto.randomUUID(), phone, name: "Untrusted Admin", role: "ADMIN" as const };
+    try {
+      await saveSession(token, attemptedAdmin, 60);
+      const loaded = await getSession(token);
+      expect(loaded).toMatchObject({ phone, role: "CUSTOMER" });
+      const databaseUser = await prisma.user.findUnique({ where: { phone } });
+      expect(databaseUser?.role).toBe("CUSTOMER");
+    } finally {
+      await deleteSession(token);
+      await prisma.user.deleteMany({ where: { phone } });
+    }
+  });
+
   it("executes expiry and completed-booking maintenance functions", async () => {
     const expired = await prisma.$queryRaw<Array<{ count: number }>>`SELECT istag_expire_held_bookings() AS count`;
     const completed = await prisma.$queryRaw<Array<{ count: number }>>`SELECT istag_complete_past_bookings() AS count`;
