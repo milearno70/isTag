@@ -4,6 +4,9 @@ import { computeStoreQuote } from "./mockStore";
 import { getMockVenueMenu, VENUE_META, venues } from "./mockData";
 import {
   computePrismaQuote,
+  createPrismaReservation,
+  confirmPrismaPayment,
+  cancelPrismaReservation,
   getPrismaHallAvailability,
   getPrismaPartnerVenueMenu,
   getPrismaVenue,
@@ -86,6 +89,61 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
       await prisma.user.deleteMany({ where: { phone } });
       if (previousPersistence === undefined) delete process.env.PRISMA_PERSISTENCE;
       else process.env.PRISMA_PERSISTENCE = previousPersistence;
+    }
+  });
+
+  it("creates a PostgreSQL reservation, confirms payment idempotently, and cancels it", async () => {
+    const phone = "+99450" + String(crypto.randomInt(1_000_000, 9_999_999));
+    const user = { id: crypto.randomUUID(), phone, name: "Booking Integration", role: "CUSTOMER" as const };
+    const menu = getMockVenueMenu(venueId);
+    expect(menu?.packages[0]).toBeDefined();
+    const date = new Date(Date.now() + 400 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const idempotencyKey = "integration-booking-" + crypto.randomUUID();
+    let bookingId: string | undefined;
+    try {
+      const reservation = await createPrismaReservation({
+        user,
+        idempotencyKey,
+        date,
+        slot: "EVENING",
+        selection: {
+          hallId,
+          packageId: menu!.packages[0].id,
+          guests: 40,
+          swaps: [],
+          extraDishIds: [],
+        },
+      });
+      bookingId = reservation.id;
+      expect(reservation.status).toBe("HELD");
+
+      const paymentInput = {
+        reservationId: reservation.id,
+        provider: "integration-test",
+        providerTransactionId: "tx-" + crypto.randomUUID(),
+        idempotencyKey: "integration-payment-" + crypto.randomUUID(),
+        amountQepik: reservation.quote.deposit,
+        rawPayload: { source: "postgres-integration-test" },
+      };
+      const firstPayment = await confirmPrismaPayment(paymentInput);
+      const replay = await confirmPrismaPayment(paymentInput);
+      expect(firstPayment?.payment_id).toBeTruthy();
+      expect(replay?.payment_id).toBe(firstPayment?.payment_id);
+      expect(replay?.already_processed).toBe(true);
+
+      const cancelled = await cancelPrismaReservation(user, reservation.id);
+      expect(cancelled.status).toBe("CANCELLED");
+      const stored = await prisma.booking.findUnique({ where: { id: reservation.id } });
+      expect(stored?.status).toBe("CANCELLED");
+    } finally {
+      if (bookingId) {
+        await prisma.refund.deleteMany({ where: { bookingId } });
+        await prisma.payment.deleteMany({ where: { bookingId } });
+        await prisma.booking.deleteMany({ where: { id: bookingId } });
+        await prisma.availabilityCalendar.deleteMany({ where: { hallId, date: new Date(date + "T00:00:00.000Z") } });
+      }
+      await prisma.session.deleteMany({ where: { user: { is: { phone } } } });
+      await prisma.user.deleteMany({ where: { phone } });
     }
   });
 
