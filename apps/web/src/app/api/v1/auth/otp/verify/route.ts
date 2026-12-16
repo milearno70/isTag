@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isValidAzPhone, isValidOtpCode } from "@/lib/reservation";
 import { checkTwilioVerifyOtp } from "@/lib/smsGateway";
 import { getOrCreateUserByPhone } from "@/lib/mockStore";
+import { getUserBySessionAsync } from "@/lib/authSession";
 import {
   deleteOtpState,
   getOtpState,
@@ -75,10 +76,11 @@ export async function POST(request: NextRequest) {
   const user = getOrCreateUserByPhone(phone);
   const sessionToken = crypto.randomUUID();
   await saveSession(sessionToken, user);
+  const authenticatedUser = await getUserBySessionAsync(sessionToken);
 
   const isHttps =
     request.headers.get("x-forwarded-proto") === "https" || request.url.startsWith("https://");
-  const res = NextResponse.json(user, { status: 200 });
+  const res = NextResponse.json(authenticatedUser ?? user, { status: 200 });
   res.cookies.set("session", sessionToken, {
     httpOnly: true,
     path: "/",
