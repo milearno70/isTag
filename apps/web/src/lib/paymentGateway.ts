@@ -250,7 +250,7 @@ export async function verifyHostedPaymentStatus(input: {
   gateway: "epoint" | "stripe";
   reservationId: string;
   sessionId?: string;
-}): Promise<{ verified: boolean; outcome: "PAID" | "FAILED" }> {
+}): Promise<{ verified: boolean; outcome: "PAID" | "FAILED"; amountQepik?: number; providerTransactionId?: string; rawPayload?: Record<string, unknown> }> {
   if (input.gateway === "epoint") {
     const publicKey = process.env.EPOINT_PUBLIC_KEY?.trim();
     const privateKey = process.env.EPOINT_PRIVATE_KEY?.trim();
@@ -270,9 +270,11 @@ export async function verifyHostedPaymentStatus(input: {
     }).catch(() => null);
 
     if (!res || !res.ok) return { verified: false, outcome: "FAILED" };
-    const json = (await res.json().catch(() => null)) as { status?: string } | null;
+    const json = (await res.json().catch(() => null)) as { status?: string; amount?: number | string; transaction?: string | number; transaction_id?: string | number } | null;
     const paid = json?.status === "success";
-    return { verified: paid, outcome: paid ? "PAID" : "FAILED" };
+    const amountAzn = Number(json?.amount);
+    if (paid && (!Number.isFinite(amountAzn) || amountAzn <= 0)) return { verified: false, outcome: "FAILED" };
+    return { verified: paid, outcome: paid ? "PAID" : "FAILED", ...(paid ? { amountQepik: Math.round(amountAzn * 100), providerTransactionId: String(json?.transaction_id ?? json?.transaction ?? input.reservationId), rawPayload: json as Record<string, unknown> } : {}) };
   }
 
   // Stripe session lookup
@@ -291,11 +293,16 @@ export async function verifyHostedPaymentStatus(input: {
   if (!res || !res.ok) return { verified: false, outcome: "FAILED" };
   const json = (await res.json().catch(() => null)) as {
     payment_status?: string;
+    amount_total?: number;
+    payment_intent?: string | { id?: string };
     metadata?: { reservationId?: string };
   } | null;
 
   const paid =
     json?.payment_status === "paid" &&
-    json?.metadata?.reservationId === input.reservationId;
-  return { verified: paid, outcome: paid ? "PAID" : "FAILED" };
+    json?.metadata?.reservationId === input.reservationId &&
+    Number.isSafeInteger(json?.amount_total) && (json?.amount_total ?? 0) > 0;
+  const intent = json?.payment_intent;
+  const providerTransactionId = typeof intent === "string" ? intent : intent?.id;
+  return { verified: paid, outcome: paid ? "PAID" : "FAILED", ...(paid ? { amountQepik: json!.amount_total!, providerTransactionId: providerTransactionId ?? input.sessionId!, rawPayload: json as Record<string, unknown> } : {}) };
 }
