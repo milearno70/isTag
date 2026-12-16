@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { HoldCountdown } from "@/components/HoldCountdown";
 import type { components } from "@/lib/api/schema";
@@ -14,7 +14,6 @@ type Reservation = components["schemas"]["Reservation"];
 
 export default function ReservationDetailPage() {
   const params = useParams<{ reservationId: string }>();
-  const router = useRouter();
   const reservationId = params?.reservationId ?? "";
   const { lang, user, firebaseUser, authChecked, openOtpModal, notify } = useApp();
 
