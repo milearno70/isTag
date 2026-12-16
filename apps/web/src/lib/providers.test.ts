@@ -41,6 +41,38 @@ describe("Production configuration must fail closed", () => {
     }
   });
 
+  it("requires webhook verification and a stable OTP secret before enabling production providers", () => {
+    const keys = [
+      "NODE_ENV", "PAYMENT_PROVIDER", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET",
+      "SMS_PROVIDER", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER", "OTP_HMAC_SECRET",
+    ] as const;
+    const previous = Object.fromEntries(keys.map((key) => [key, mutableEnv[key]]));
+    try {
+      mutableEnv.NODE_ENV = "production";
+      mutableEnv.PAYMENT_PROVIDER = "stripe";
+      mutableEnv.STRIPE_SECRET_KEY = "sk_test_config_only";
+      delete mutableEnv.STRIPE_WEBHOOK_SECRET;
+      expect(() => getPaymentGatewayStatus()).toThrow(/live PAYMENT_PROVIDER/i);
+      mutableEnv.STRIPE_WEBHOOK_SECRET = "whsec_test_config_only";
+      expect(getPaymentGatewayStatus()).toMatchObject({ mode: "live", provider: "stripe" });
+
+      mutableEnv.SMS_PROVIDER = "twilio";
+      mutableEnv.TWILIO_ACCOUNT_SID = "AC00000000000000000000000000000000";
+      mutableEnv.TWILIO_AUTH_TOKEN = "test-token";
+      mutableEnv.TWILIO_FROM_NUMBER = "+15005550006";
+      delete mutableEnv.OTP_HMAC_SECRET;
+      expect(() => getSmsGatewayStatus()).toThrow(/live SMS_PROVIDER/i);
+      mutableEnv.OTP_HMAC_SECRET = "x".repeat(32);
+      expect(getSmsGatewayStatus()).toMatchObject({ mode: "live", provider: "twilio" });
+    } finally {
+      for (const key of keys) {
+        const value = previous[key];
+        if (value === undefined) delete mutableEnv[key];
+        else mutableEnv[key] = value;
+      }
+    }
+  });
+
   it("requires a configured trusted HTTPS application origin in production", () => {
     const previous = { nodeEnv: process.env.NODE_ENV, appUrl: process.env.APP_URL };
     const request = new Request("https://internal.example/api", {
