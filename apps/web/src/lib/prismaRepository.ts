@@ -636,7 +636,7 @@ export async function createPrismaAdminRefund(paymentId: string, amountQepik: nu
   if (!Number.isInteger(amountQepik) || amountQepik < 1) return { status: 400 as const, code: "INVALID_AMOUNT", message: "Geri ödəniş məbləği müsbət tam ədəd olmalıdır." };
   const payment = await prisma.payment.findUnique({ where: { id: paymentId }, include: { refunds: true } });
   if (!payment) return { status: 404 as const, code: "NOT_FOUND", message: "Ödəniş tapılmadı." };
-  if (payment.status !== "SUCCEEDED") return { status: 409 as const, code: "NOT_REFUNDABLE", message: "Yalnız uğurlu ödənişlər geri qaytarıla bilər." };
+  if (payment.status !== "SUCCEEDED" && payment.status !== "PARTIALLY_REFUNDED") return { status: 409 as const, code: "NOT_REFUNDABLE", message: "Yalnız uğurlu və qismən geri qaytarılmış ödənişlər geri qaytarıla bilər." };
   const alreadyReserved = payment.refunds.filter((refund) => refund.status !== "REJECTED").reduce((sum, refund) => sum + Number(refund.amount), 0);
   const remainingQepik = Math.round((Number(payment.grossAmount) - alreadyReserved) * 100);
   if (amountQepik > remainingQepik) return { status: 422 as const, code: "AMOUNT_EXCEEDS_PAYMENT", message: "Geri ödəniş məbləği qalan ödənişdən böyük ola bilməz." };
