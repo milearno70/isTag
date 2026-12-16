@@ -16,8 +16,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const token = request.cookies.get("session")?.value;
-  const user = await getUserBySessionAsync(token);
+  const user = await getRequestAppUser(request);
   if (!user) {
     return NextResponse.json(
       { code: "UNAUTHORIZED", message: "Sessiya aktiv deyil.", details: [] },
