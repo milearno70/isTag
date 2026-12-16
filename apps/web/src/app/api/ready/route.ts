@@ -41,6 +41,7 @@ export async function GET() {
     } catch {
       return NextResponse.json({ status: "not_ready", reason: "application_or_cron_configuration_missing" }, { status: 503 });
     }
+    const cronSecret = process.env.CRON_SECRET?.trim() ?? "";
     if (
       appOrigin.protocol !== "https:" ||
       appOrigin.username ||
@@ -48,13 +49,14 @@ export async function GET() {
       appOrigin.pathname !== "/" ||
       appOrigin.search ||
       appOrigin.hash ||
-      !process.env.CRON_SECRET?.trim() ||
-      Buffer.byteLength(process.env.CRON_SECRET, "utf8") < 32
+      !cronSecret ||
+      Buffer.byteLength(cronSecret, "utf8") < 32
     ) {
       return NextResponse.json({ status: "not_ready", reason: "application_or_cron_configuration_missing" }, { status: 503 });
     }
 
-    if (sms.provider !== "twilio_verify" && (!process.env.OTP_HMAC_SECRET?.trim() || Buffer.byteLength(process.env.OTP_HMAC_SECRET, "utf8") < 32)) {
+    const otpSecret = process.env.OTP_HMAC_SECRET?.trim() ?? "";
+    if (sms.provider !== "twilio_verify" && (!otpSecret || Buffer.byteLength(otpSecret, "utf8") < 32)) {
       return NextResponse.json({ status: "not_ready", reason: "otp_secret_not_configured" }, { status: 503 });
     }
 
