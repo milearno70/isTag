@@ -85,7 +85,7 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
       await deleteSession(token);
       expect(await getSession(token)).toBeNull();
     } finally {
-      await prisma.session.deleteMany({ where: { user: { phone } } });
+      await prisma.session.deleteMany({ where: { user: { is: { phone } } } });
       await prisma.user.deleteMany({ where: { phone } });
       if (previous === undefined) delete process.env.PRISMA_PERSISTENCE;
       else process.env.PRISMA_PERSISTENCE = previous;
