@@ -7,7 +7,7 @@ import { pickLang } from "@/lib/i18n";
 import { useApp } from "./AppProvider";
 
 type AdminVenue = components["schemas"]["AdminVenue"];
-type Payment = components["schemas"]["Payment"];
+type Payment = components["schemas"]["Payment"] & { refundableAmount?: number };
 type Refund = components["schemas"]["Refund"] & {
   provider?: string;
   providerRefundId?: string | null;
@@ -729,11 +729,11 @@ export function AdminDashboard() {
                     </td>
                     <td className="py-3 pr-4 text-slate-500">{p.createdAt.slice(0, 10)}</td>
                     <td className="py-3 text-right">
-                      {p.status === "PAID" ? (
+                      {p.status === "PAID" && (p.refundableAmount ?? p.amount) > 0 ? (
                         <button
                           type="button"
                           onClick={() => {
-                            setRefundAmountAzn((p.amount / 100).toFixed(2));
+                            setRefundAmountAzn(((p.refundableAmount ?? p.amount) / 100).toFixed(2));
                             setRefundIdempotencyKey(crypto.randomUUID());
                             setDangerModal({ type: "CREATE_REFUND", payment: p });
                           }}
