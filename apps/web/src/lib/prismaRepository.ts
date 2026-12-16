@@ -387,3 +387,41 @@ export async function addPrismaVenueReview(venueId: string, user: User, input: {
     },
   };
 }
+
+
+export async function createPrismaPartnerApplication(input: {
+  venueName: string;
+  category: "WEDDING_HALL" | "RESTAURANT" | "LOUNGE";
+  contactPhone: string;
+  applicantName?: string;
+  email?: string;
+  district?: string;
+  address?: string;
+  capacityEstimate?: number;
+  notes?: string;
+}) {
+  const venueName = input.venueName.trim();
+  const phone = input.contactPhone.replace(/\\s+/g, "");
+  if (venueName.length < 2) return { status: 400 as const, code: "INVALID_NAME", message: "Məkan adı ən azı 2 simvol olmalıdır." };
+  if (!/^\\+994\\d{9}$/.test(phone)) return { status: 400 as const, code: "INVALID_PHONE", message: "Əlaqə nömrəsi +994XXXXXXXXX formatında olmalıdır." };
+  const application = await prisma.partnerApplication.create({
+    data: {
+      applicantName: input.applicantName?.trim() || "Məkan nümayəndəsi",
+      phone,
+      email: input.email?.trim() || null,
+      venueName,
+      category: input.category,
+      district: input.district?.trim() || null,
+      address: input.address?.trim() || null,
+      capacityEstimate: Number.isInteger(input.capacityEstimate) && (input.capacityEstimate ?? 0) > 0 ? input.capacityEstimate : null,
+      notes: input.notes?.trim() || null,
+    },
+  });
+  return {
+    status: 201 as const,
+    application: {
+      id: application.id, venueName: application.venueName, phone: application.phone,
+      status: "NEW" as const, createdAt: application.createdAt.toISOString(),
+    },
+  };
+}
