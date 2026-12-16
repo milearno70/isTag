@@ -105,3 +105,35 @@ export async function cancelPrismaReservation(user: User, reservationId: string)
   });
   return toApiReservation(row);
 }
+
+
+export async function confirmPrismaPayment(input: {
+  reservationId: string;
+  provider: string;
+  providerTransactionId: string;
+  idempotencyKey: string;
+  amountQepik: number;
+  rawPayload: Prisma.InputJsonValue;
+}) {
+  if (!Number.isSafeInteger(input.amountQepik) || input.amountQepik <= 0) {
+    throw new Error("Invalid payment amount in qəpik");
+  }
+  const amountAzn = (input.amountQepik / 100).toFixed(2);
+  const rows = await prisma.$queryRaw<{
+    payment_id: string;
+    booking_status: BookingStatus;
+    commission_amount: Prisma.Decimal;
+    net_venue_amount: Prisma.Decimal;
+    already_processed: boolean;
+  }[]>(Prisma.sql`
+    SELECT * FROM istag_confirm_payment(
+      ${input.reservationId}::uuid,
+      ${input.provider}::varchar,
+      ${input.providerTransactionId}::varchar,
+      ${input.idempotencyKey}::varchar,
+      ${amountAzn}::numeric,
+      ${JSON.stringify(input.rawPayload)}::jsonb
+    )
+  `);
+  return rows[0];
+}
