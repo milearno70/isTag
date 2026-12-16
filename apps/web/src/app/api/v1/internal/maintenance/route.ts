@@ -8,8 +8,8 @@ export async function POST(request: NextRequest) {
   }
 
   const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) {
-    return NextResponse.json({ code: "CRON_NOT_CONFIGURED", message: "CRON_SECRET konfiqurasiya edilməyib." }, { status: 503 });
+  if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
+    return NextResponse.json({ code: "CRON_NOT_CONFIGURED", message: "CRON_SECRET konfiqurasiya edilməyib və ya kifayət qədər güclü deyil." }, { status: 503 });
   }
 
   const suppliedBuffer = Buffer.from(request.headers.get("authorization") ?? "");
