@@ -354,7 +354,7 @@ export async function createPrismaPartnerPackage(user: User, venueId: string, in
     available: dish.active,
   }));
   const item = await prisma.menuItem.create({
-    data: { venueId, name: input.name.trim(), kind: "MENU_SET", pricePerPerson: input.pricePerPerson / 100, currency: "AZN", active: true, items: dishPayload },
+    data: { venueId, name: input.name.trim(), kind: "MENU_SET", pricePerPerson: input.pricePerPerson / 100, currency: "AZN", active: true, items: { type: input.type, dishes: dishPayload } },
   });
   return { status: 201 as const, pkg: { id: item.id, name: item.name, type: input.type, pricePerPerson: Math.round(Number(item.pricePerPerson ?? 0) * 100), dishes: dishPayload } };
 }
@@ -615,7 +615,7 @@ export async function updatePrismaPartnerPackage(user: User, packageId: string, 
   });
   const updated = await prisma.menuItem.update({
     where: { id: packageId },
-    data: { name: input.name.trim(), pricePerPerson: input.pricePerPerson / 100, active: true, items: dishPayload },
+    data: { name: input.name.trim(), pricePerPerson: input.pricePerPerson / 100, active: true, items: { type: input.type, dishes: dishPayload } },
   });
   return { status: 200 as const, pkg: { id: updated.id, name: updated.name, type: input.type, pricePerPerson: Math.round(Number(updated.pricePerPerson ?? 0) * 100), dishes: dishPayload } };
 }
