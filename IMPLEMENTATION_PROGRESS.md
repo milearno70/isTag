@@ -18,9 +18,9 @@
 - [x] Document the current mock/Firebase data boundary and its limitations.
 - [x] Preserve existing OpenAPI-aligned Next route handlers.
 - [x] Add PostgreSQL 16 Prisma datasource and generated client tooling.
-- [x] Add the seven-table relational schema with enums, foreign keys, indexes, unique keys, PostgreSQL check/exclusion constraints, and review/rating triggers.
+- [x] Add the ten-table relational schema with enums, foreign keys, indexes, unique keys, PostgreSQL check/exclusion constraints, and review/refund integrity triggers.
 - [x] Add the initial migration under `prisma/migrations/20261215171800_init`.
-- [x] Add `prisma/seed.ts` for six Baku venues, halls/photos, menu and birthday sets, extras, 120 days of availability slots, and all four requested test roles.
+- [x] Add `prisma/seed.ts` for six Baku venues, halls/photos, menu sets, extras, 120 days of all availability slots, bookings, payments, reviews, partner applications, and all requested test roles.
 - [x] Add a local PostgreSQL 16 Compose service and non-secret environment template.
 - [~] Begin the API persistence cutover with an opt-in Prisma repository for reservation creation/listing; remaining route families stay on the compatibility adapter until parity work is complete.
 - [x] Add an isolated PostgreSQL concurrency test for the atomic reservation function (skips when `DATABASE_URL` is absent).
@@ -46,9 +46,9 @@
 
 ## Phase 5 — Integration and validation
 
-- [ ] Start the managed Preview and verify route HTTP responses.
-- [ ] Run typecheck, lint, tests, and production build after Phase 1 changes.
-- [ ] Apply the migration and seed against PostgreSQL 16 when a database runtime is available.
+- [x] Start the local Preview and verify route HTTP responses.
+- [x] Run typecheck, lint, tests, and production build after database changes.
+- [x] Apply all migrations and run the repeatable seed against PostgreSQL 16.
 - [ ] Capture desktop and mobile screenshots for visual review.
 - [ ] Reconcile any runtime/build failures.
 
