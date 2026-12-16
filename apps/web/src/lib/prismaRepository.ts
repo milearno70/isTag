@@ -101,9 +101,9 @@ export async function createPrismaReservation(input: {
       ${input.selection.hallId}::uuid,
       ${input.date}::date,
       ${input.slot}::"BookingSlot",
-      ${input.selection.guests},
+      ${input.selection.guests}::int,
       ARRAY[${Prisma.join(itemIds.map((id) => Prisma.sql`${id}::uuid`))}]::uuid[],
-      ${input.idempotencyKey},
+      ${input.idempotencyKey}::varchar,
       ${20}::numeric
     )
   `);

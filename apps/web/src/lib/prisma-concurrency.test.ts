@@ -63,9 +63,9 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
           ${hallId}::uuid,
           ${eventDate.toISOString().slice(0, 10)}::date,
           ${"FULL_DAY"}::"BookingSlot",
-          ${80},
+          ${80}::int,
           ARRAY[]::uuid[],
-          ${key},
+          ${key}::varchar,
           ${30}::numeric
         )
       `);
