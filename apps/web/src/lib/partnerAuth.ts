@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUserBySessionAsync } from "./authSession";
+import { getRequestAppUser } from "./firebaseServerAuth";
 import type { User } from "./mockStore";
 
 export async function requireRole(
   request: NextRequest,
   role: User["role"],
 ): Promise<{ ok: true; user: User } | { ok: false; response: NextResponse }> {
-  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
+  const user = await getRequestAppUser(request);
   if (!user) {
     return {
       ok: false,
