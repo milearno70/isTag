@@ -292,8 +292,8 @@ model PartnerApplication {
   email            String?                  @db.VarChar(255)
   venueName        String                   @map("venue_name") @db.VarChar(200)
   category         VenueCategory?
-  district         String                   @db.VarChar(120)
-  address          String                   @db.VarChar(300)
+  district         String?                  @db.VarChar(120)
+  address          String?                  @db.VarChar(300)
   capacityEstimate Int?                     @map("capacity_estimate")
   notes            String?                  @db.Text
   status           PartnerApplicationStatus @default(PENDING)
