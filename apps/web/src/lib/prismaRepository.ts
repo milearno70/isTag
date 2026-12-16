@@ -540,7 +540,7 @@ export async function getPrismaVenueMenu(venueId: string): Promise<Menu | null> 
       : row.items && typeof row.items === "object" && "dishes" in row.items
         ? (row.items as { dishes?: unknown }).dishes
         : [];
-    const dishes = Array.isArray(rawItems) ? rawItems.map(parseApiDish).filter((dish): dish is NonNullable<typeof dish> => dish !== null) : [];
+    const dishes = Array.isArray(rawItems) ? rawItems.map(parseApiDish).filter((dish): dish is Menu["extras"][number] => dish !== null) : [];
     if (row.kind === "MENU_SET") {
       const raw = row.items && typeof row.items === "object" && !Array.isArray(row.items) ? row.items as Record<string, unknown> : {};
       packages.push({
