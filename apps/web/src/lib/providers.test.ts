@@ -103,7 +103,10 @@ describe("Payment gateway signatures & webhook safeguards", () => {
     const sigHex = crypto.createHmac("sha256", secret).update(body, "utf8").digest("hex");
 
     expect(verifyGenericHmacWebhookSignature(body, `sha256=${sigHex}`, secret)).toBe(true);
+    expect(verifyGenericHmacWebhookSignature(body, sigHex, secret)).toBe(true);
     expect(verifyGenericHmacWebhookSignature(body, "wrong", secret)).toBe(false);
+    // A shared secret is not a signature; accepting it bypasses payload authentication.
+    expect(verifyGenericHmacWebhookSignature(body, secret, secret)).toBe(false);
   });
 
   it("Hold vaxtı bitdikdən sonra gələn PAID webhook ödənişini refund növbəsinə salır", () => {
