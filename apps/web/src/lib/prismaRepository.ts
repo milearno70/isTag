@@ -2,7 +2,7 @@ import { Prisma, type BookingStatus } from "@prisma/client";
 import crypto from "node:crypto";
 import type { Availability, Menu, Quote, Reservation, Selection, User, VenueQuery } from "./mockStore";
 import { prisma } from "./prisma";
-import { createStripeRefund } from "./paymentGateway";
+import { createStripeRefund, getStripeRefundStatus } from "./paymentGateway";
 
 // API money is in qəpik (integer); the database stores AZN DECIMAL(12,2).
 const DEPOSIT_PCT = 20; // must match computePrismaQuote
@@ -686,12 +686,14 @@ export async function processPrismaRefund(refundId: string) {
   }
 
   try {
-    const result = await createStripeRefund({
-      paymentIntentId: refund.payment.providerTxId,
-      amountQepik: Math.round(Number(refund.amount) * 100),
-      idempotencyKey: `istag-refund:${refund.id}`,
-      refundId: refund.id,
-    });
+    const result = refund.providerRefundId
+      ? await getStripeRefundStatus(refund.providerRefundId)
+      : await createStripeRefund({
+          paymentIntentId: refund.payment.providerTxId,
+          amountQepik: Math.round(Number(refund.amount) * 100),
+          idempotencyKey: `istag-refund:${refund.id}`,
+          refundId: refund.id,
+        });
     const status = result.status === "succeeded" ? "PROCESSED" : result.status === "failed" || result.status === "canceled" ? "REJECTED" : "REQUESTED";
     const updated = await prisma.refund.update({
       where: { id: refund.id },
