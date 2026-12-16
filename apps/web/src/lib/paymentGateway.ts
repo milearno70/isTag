@@ -75,7 +75,7 @@ export function verifyEpointWebhook(
   dataB64: string,
   signatureB64: string,
   privateKey: string,
-): { ok: true; reservationId: string; outcome: "PAID" | "FAILED" } | { ok: false } {
+): { ok: true; reservationId: string; outcome: "PAID" | "FAILED"; amountQepik: number; providerTransactionId: string; payload: Record<string, unknown> } | { ok: false } {
   if (!dataB64 || !signatureB64 || !privateKey) return { ok: false };
   const expectedSig = signEpointPayload(dataB64, privateKey);
   if (!timingSafeHexOrStrEqual(signatureB64, expectedSig)) {
@@ -85,14 +85,22 @@ export function verifyEpointWebhook(
     const decoded = JSON.parse(Buffer.from(dataB64, "base64").toString("utf8")) as {
       order_id?: string;
       status?: string;
+      amount?: number | string;
+      transaction?: string | number;
+      transaction_id?: string | number;
     };
-    if (!decoded.order_id || typeof decoded.order_id !== "string") {
+    const amountAzn = Number(decoded.amount);
+    if (!decoded.order_id || typeof decoded.order_id !== "string" || !Number.isFinite(amountAzn) || amountAzn <= 0) {
       return { ok: false };
     }
+    const transactionId = String(decoded.transaction_id ?? decoded.transaction ?? decoded.order_id);
     return {
       ok: true,
       reservationId: decoded.order_id,
       outcome: decoded.status === "success" ? "PAID" : "FAILED",
+      amountQepik: Math.round(amountAzn * 100),
+      providerTransactionId: transactionId,
+      payload: decoded as Record<string, unknown>,
     };
   } catch {
     return { ok: false };
