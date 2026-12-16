@@ -733,7 +733,7 @@ export function AdminDashboard() {
                         <button
                           type="button"
                           onClick={() => {
-                            setRefundAmountAzn(String(Math.round(p.amount / 100)));
+                            setRefundAmountAzn((p.amount / 100).toFixed(2));
                             setRefundIdempotencyKey(crypto.randomUUID());
                             setDangerModal({ type: "CREATE_REFUND", payment: p });
                           }}
@@ -809,6 +809,7 @@ export function AdminDashboard() {
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Ödəniş ID", en: "Payment ID", ru: "ID платежа" })}</th>
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Məbləğ", en: "Amount", ru: "Сумма" })}</th>
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Status", en: "Status", ru: "Статус" })}</th>
+                  <th className="py-2.5 pr-4">{pickLang(lang, { az: "Provayder", en: "Provider", ru: "Провайдер" })}</th>
                   <th className="py-2.5">{pickLang(lang, { az: "Tarix", en: "Date", ru: "Дата" })}</th>
                 </tr>
               </thead>
@@ -830,6 +831,12 @@ export function AdminDashboard() {
                       >
                         {r.status}
                       </span>
+                    </td>
+                    <td className="py-3 pr-4 text-slate-500">
+                      {r.provider ?? "—"}
+                      {r.processing === "MANUAL_REQUIRED" && (
+                        <span className="ml-2 text-amber-600">{pickLang(lang, { az: "Manual", en: "Manual", ru: "Вручную" })}</span>
+                      )}
                     </td>
                     <td className="py-3 text-slate-500">{r.createdAt.slice(0, 10)}</td>
                   </tr>
