@@ -1,6 +1,7 @@
 import Redis from "ioredis";
 import crypto from "node:crypto";
 import type { User } from "./mockStore";
+import { isPrismaPersistenceEnabled, prisma } from "./prisma";
 
 type OtpState = {
   codeHash?: string;
@@ -143,7 +144,34 @@ export async function deleteOtpState(phone: string) {
   await redis.del(otpKey(phone), `istag:otp-resend:${phone}`);
 }
 
+function hashSessionToken(token: string) {
+  return crypto.createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+function mapDatabaseRole(role: string): User["role"] {
+  if (role === "SUPER_ADMIN") return "ADMIN";
+  if (role === "VENUE_ADMIN" || role === "VENUE_STAFF") return "PARTNER";
+  return "CUSTOMER";
+}
+
 export async function saveSession(token: string, user: User, ttlSeconds = 60 * 60 * 24 * 7) {
+  if (isPrismaPersistenceEnabled()) {
+    const role = user.role === "ADMIN" ? "SUPER_ADMIN" : user.role === "PARTNER" ? "VENUE_ADMIN" : "CUSTOMER";
+    const databaseUser = await prisma.user.upsert({
+      where: { phone: user.phone },
+      update: { name: user.name ?? ("Host " + user.phone.slice(-4)), isVerified: true },
+      create: { phone: user.phone, name: user.name ?? ("Host " + user.phone.slice(-4)), isVerified: true, role },
+    });
+    const tokenHash = hashSessionToken(token);
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+    await prisma.session.upsert({
+      where: { tokenHash },
+      update: { userId: databaseUser.id, expiresAt },
+      create: { tokenHash, userId: databaseUser.id, expiresAt },
+    });
+    await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+    return;
+  }
   const redis = getRedis();
   if (!redis) {
     fallbackState().sessions.set(token, user);
@@ -154,6 +182,24 @@ export async function saveSession(token: string, user: User, ttlSeconds = 60 * 6
 
 export async function getSession(token: string | undefined) {
   if (!token) return null;
+  if (isPrismaPersistenceEnabled()) {
+    const tokenHash = hashSessionToken(token);
+    const session = await prisma.session.findUnique({
+      where: { tokenHash },
+      include: { user: { select: { id: true, phone: true, name: true, role: true } } },
+    });
+    if (!session) return null;
+    if (session.expiresAt <= new Date()) {
+      await prisma.session.delete({ where: { tokenHash } });
+      return null;
+    }
+    return {
+      id: session.user.id,
+      phone: session.user.phone,
+      name: session.user.name,
+      role: mapDatabaseRole(session.user.role),
+    } satisfies User;
+  }
   const redis = getRedis();
   if (!redis) return fallbackState().sessions.get(token) ?? null;
   const raw = await redis.get(sessionKey(token));
@@ -162,6 +208,10 @@ export async function getSession(token: string | undefined) {
 
 export async function deleteSession(token: string | undefined) {
   if (!token) return;
+  if (isPrismaPersistenceEnabled()) {
+    await prisma.session.deleteMany({ where: { tokenHash: hashSessionToken(token) } });
+    return;
+  }
   const redis = getRedis();
   if (!redis) {
     fallbackState().sessions.delete(token);
