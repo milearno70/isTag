@@ -8,6 +8,7 @@ import { HoldCountdown } from "@/components/HoldCountdown";
 import type { components } from "@/lib/api/schema";
 import { formatMoney } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
+import { downloadClientReceiptPdf } from "@/lib/receiptClient";
 import { getRemainingSeconds } from "@/lib/reservation";
 
 type Reservation = components["schemas"]["Reservation"];
@@ -232,8 +233,9 @@ export default function ReservationDetailPage() {
             )}
 
             {(reservation.status === "CONFIRMED" || reservation.status === "COMPLETED") && (
-              <a
-                href={`/api/v1/reservations/${encodeURIComponent(reservation.id)}/receipt`}
+              <button
+                type="button"
+                onClick={() => downloadClientReceiptPdf(reservation, user?.phone || user?.name || "Host")}
                 className="inline-flex items-center gap-2 rounded-xl bg-[#153375] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0E265A]"
               >
                 <span>
@@ -243,7 +245,7 @@ export default function ReservationDetailPage() {
                     ru: "Скачать PDF чек",
                   })}
                 </span>
-              </a>
+              </button>
             )}
 
             {(reservation.status === "HELD" || reservation.status === "CONFIRMED") && (
