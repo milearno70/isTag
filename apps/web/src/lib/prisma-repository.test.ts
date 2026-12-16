@@ -69,6 +69,13 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
     expect((await listPrismaAdminPayments()).some((payment) => payment.id)).toBe(true);
   });
 
+  it("executes expiry and completed-booking maintenance functions", async () => {
+    const expired = await prisma.$queryRaw<Array<{ count: number }>>`SELECT istag_expire_held_bookings() AS count`;
+    const completed = await prisma.$queryRaw<Array<{ count: number }>>`SELECT istag_complete_past_bookings() AS count`;
+    expect(Number(expired[0]?.count ?? 0)).toBeGreaterThanOrEqual(0);
+    expect(Number(completed[0]?.count ?? 0)).toBeGreaterThanOrEqual(0);
+  });
+
   it("stores only a hash of the login token in PostgreSQL and supports expiry deletion", async () => {
     const previous = process.env.PRISMA_PERSISTENCE;
     process.env.PRISMA_PERSISTENCE = "true";
