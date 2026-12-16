@@ -1,4 +1,6 @@
 import { getUserBySessionAsync } from "@/lib/authSession";
+import { getOrCreateUserByPhone } from "@/lib/mockStore";
+import { verifyFirebaseBearerToken } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled } from "@/lib/prisma";
 import { addPrismaVenueReview, listPrismaVenueReviews } from "@/lib/prismaRepository";
 import { NextRequest, NextResponse } from "next/server";
@@ -17,12 +19,18 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ venueId: string }> },
 ) {
-  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
+  let user = await getUserBySessionAsync(request.cookies.get("session")?.value);
   if (!user) {
-    return NextResponse.json(
-      { code: "UNAUTHORIZED", message: "Rəy yazmaq üçün daxil olun.", details: [] },
-      { status: 401 },
-    );
+    const firebaseCaller = await verifyFirebaseBearerToken(request.headers.get("authorization"));
+    if (!firebaseCaller?.phone) {
+      return NextResponse.json(
+        { code: "UNAUTHORIZED", message: "Rəy yazmaq üçün daxil olun.", details: [] },
+        { status: 401 },
+      );
+    }
+    user = isPrismaPersistenceEnabled()
+      ? { id: firebaseCaller.uid, phone: firebaseCaller.phone, name: "Host", role: "CUSTOMER" as const }
+      : getOrCreateUserByPhone(firebaseCaller.phone);
   }
 
   let body: unknown;
