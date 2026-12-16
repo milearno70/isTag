@@ -143,9 +143,14 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
       const previousStripeKey = process.env.STRIPE_SECRET_KEY;
       try {
         process.env.STRIPE_SECRET_KEY = "sk_test_integration";
+        const stripeRefundId = "re_" + crypto.randomUUID().replaceAll("-", "");
         vi.stubGlobal("fetch", vi.fn()
           .mockRejectedValueOnce(new Error("simulated network timeout"))
-          .mockResolvedValueOnce(new Response(JSON.stringify({ id: "re_" + crypto.randomUUID().replaceAll("-", ""), status: "succeeded" }), {
+          .mockResolvedValueOnce(new Response(JSON.stringify({ id: stripeRefundId, status: "pending" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }))
+          .mockResolvedValueOnce(new Response(JSON.stringify({ id: stripeRefundId, status: "succeeded" }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           })));
@@ -155,6 +160,9 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
         expect(refund.status).toBe(201);
         if (refund.status !== 201) throw new Error("Refund request was not recorded");
         expect(refund.refund.status).toBe("PENDING");
+        const accepted = await processPrismaRefund(refund.refund.id);
+        expect(accepted.status).toBe(200);
+        if (accepted.status === 200) expect(accepted.refund.status).toBe("PENDING");
         const reconciled = await processPrismaRefund(refund.refund.id);
         expect(reconciled.status).toBe(200);
         if (reconciled.status === 200) expect(reconciled.refund.status).toBe("PROCESSED");
