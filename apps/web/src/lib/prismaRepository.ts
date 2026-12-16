@@ -332,3 +332,58 @@ export async function verifyPrismaAdminVenue(venueId: string, decision: "APPROVE
   });
   return { status: 200 as const, venue: { id: updated.id, name: updated.name, category: updated.category, status: updated.status as "PENDING" | "APPROVED" | "REJECTED", commissionBps: Math.round(Number(updated.commissionRate) * 100) } };
 }
+
+
+export async function listPrismaVenueReviews(venueId: string) {
+  const rows = await prisma.review.findMany({
+    where: { venueId },
+    include: { user: { select: { name: true, phone: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+  return rows.map((review) => ({
+    id: review.id,
+    venueId: review.venueId,
+    authorName: review.user.name || `Host ${review.user.phone.slice(-4)}`,
+    rating: review.overallScore,
+    eventType: "Tədbir",
+    comment: review.comment ?? "",
+    createdAt: review.createdAt.toISOString(),
+  }));
+}
+
+export async function addPrismaVenueReview(venueId: string, user: User, input: { rating: number; eventType?: string; comment: string }) {
+  const rating = Math.round(input.rating);
+  const comment = input.comment.trim();
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { status: 400 as const, code: "INVALID_RATING", message: "Qiymət 1 ilə 5 arasında olmalıdır." };
+  if (comment.length < 5 || comment.length > 500) return { status: 400 as const, code: "INVALID_COMMENT", message: "Rəy mətni 5 ilə 500 simvol arasında olmalıdır." };
+  const databaseUser = await ensureDatabaseUser(user);
+  const booking = await prisma.booking.findFirst({
+    where: { venueId, userId: databaseUser.id, status: "COMPLETED", review: null },
+    orderBy: { eventDate: "desc" },
+    select: { id: true },
+  });
+  if (!booking) return { status: 409 as const, code: "COMPLETED_BOOKING_REQUIRED", message: "Rəy yazmaq üçün bu məkanda tamamlanmış rezervasiyanız olmalıdır." };
+  const review = await prisma.review.create({
+    data: {
+      bookingId: booking.id,
+      userId: databaseUser.id,
+      venueId,
+      overallScore: rating,
+      foodScore: rating,
+      serviceScore: rating,
+      cleanlinessScore: rating,
+      valueScore: rating,
+      comment,
+    },
+    include: { user: { select: { name: true, phone: true } } },
+  });
+  return {
+    status: 201 as const,
+    review: {
+      id: review.id, venueId: review.venueId,
+      authorName: review.user.name || `Host ${review.user.phone.slice(-4)}`,
+      rating: review.overallScore, eventType: input.eventType?.trim() || "Tədbir",
+      comment: review.comment ?? "", createdAt: review.createdAt.toISOString(),
+    },
+  };
+}
