@@ -441,7 +441,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }),
       );
     },
-    [firebaseUser, lang, notify],
+    [lang, notify],
   );
 
   return (
