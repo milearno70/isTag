@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
   }
 
   let isFirestoreOwned = false;
-  const fbCaller = await verifyFirebaseBearerToken(request.headers.get("authorization"));
+  const fbCaller = isPrismaPersistenceEnabled() ? null : await verifyFirebaseBearerToken(request.headers.get("authorization"));
   if (fbCaller) {
     const fsRes = await getFirestoreReservationAsCaller(fbCaller.idToken, reservationId);
     if (fsRes && fsRes.ownerId === fbCaller.uid) {
