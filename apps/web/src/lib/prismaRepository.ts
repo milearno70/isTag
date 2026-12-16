@@ -221,7 +221,7 @@ export async function confirmPrismaPayment(input: {
       ${input.reservationId}::uuid,
       ${input.provider}::varchar,
       ${providerTransactionId}::varchar,
-      ${input.idempotencyKey}::varchar,
+      ${idempotencyKey}::varchar,
       ${amountAzn}::numeric,
       ${JSON.stringify(input.rawPayload)}::jsonb
     )
