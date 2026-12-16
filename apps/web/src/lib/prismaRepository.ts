@@ -1,4 +1,5 @@
 import { Prisma, type BookingStatus } from "@prisma/client";
+import crypto from "node:crypto";
 import type { Quote, Reservation, Selection, User } from "./mockStore";
 import { prisma } from "./prisma";
 
@@ -303,14 +304,15 @@ export async function deletePrismaPartnerBlock(user: User, blockId: string) {
 export async function createPrismaPartnerDish(user: User, venueId: string, input: { name: string; category: string; pricePerPerson: number; available: boolean }) {
   if (!(await findPartnerOwnedVenue(user, venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu məkan üzərində icazəniz yoxdur." };
   if (!input.name.trim() || !Number.isFinite(input.pricePerPerson) || input.pricePerPerson < 0) return { status: 400 as const, code: "INVALID_DISH", message: "Yemək məlumatları yanlışdır." };
+  const id = crypto.randomUUID();
   const item = await prisma.menuItem.create({
     data: {
-      venueId, name: input.name.trim(), kind: "EXTRA",
-      fixedPrice: input.pricePerPerson, currency: "AZN", active: input.available,
-      items: { category: input.category, pricePerPerson: input.pricePerPerson },
+      id, venueId, name: input.name.trim(), kind: "EXTRA",
+      pricePerPerson: input.pricePerPerson / 100, currency: "AZN", active: input.available,
+      items: [{ id, name: input.name.trim(), category: input.category, pricePerPerson: input.pricePerPerson, available: input.available }],
     },
   });
-  return { status: 201 as const, dish: { id: item.id, name: item.name, category: input.category, pricePerPerson: Number(item.fixedPrice ?? 0), available: item.active } };
+  return { status: 201 as const, dish: { id: item.id, name: item.name, category: input.category, pricePerPerson: Math.round(Number(item.pricePerPerson ?? 0) * 100), available: item.active } };
 }
 
 export async function updatePrismaPartnerDish(user: User, dishId: string, input: { name: string; category: string; pricePerPerson: number; available: boolean }) {
@@ -320,22 +322,30 @@ export async function updatePrismaPartnerDish(user: User, dishId: string, input:
   if (item.kind !== "EXTRA" || !(await findPartnerOwnedVenue(user, item.venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu yeməyi dəyişmək icazəniz yoxdur." };
   const updated = await prisma.menuItem.update({
     where: { id: dishId },
-    data: { name: input.name.trim(), fixedPrice: input.pricePerPerson, active: input.available, items: { category: input.category, pricePerPerson: input.pricePerPerson } },
+    data: {
+      name: input.name.trim(), pricePerPerson: input.pricePerPerson / 100, active: input.available,
+      items: [{ id: dishId, name: input.name.trim(), category: input.category, pricePerPerson: input.pricePerPerson, available: input.available }],
+    },
   });
-  return { status: 200 as const, dish: { id: updated.id, name: updated.name, category: input.category, pricePerPerson: Number(updated.fixedPrice ?? 0), available: updated.active } };
+  return { status: 200 as const, dish: { id: updated.id, name: updated.name, category: input.category, pricePerPerson: Math.round(Number(updated.pricePerPerson ?? 0) * 100), available: updated.active } };
 }
 
 export async function createPrismaPartnerPackage(user: User, venueId: string, input: { name: string; type: "STANDARD" | "BIRTHDAY"; pricePerPerson: number; dishIds: string[] }) {
   if (!(await findPartnerOwnedVenue(user, venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu məkan üzərində icazəniz yoxdur." };
   if (!input.name.trim() || !Number.isFinite(input.pricePerPerson) || input.pricePerPerson < 0) return { status: 400 as const, code: "INVALID_PACKAGE", message: "Paket məlumatları yanlışdır." };
-  const dishes = await prisma.menuItem.findMany({ where: { id: { in: input.dishIds }, venueId, kind: "EXTRA" }, select: { id: true, name: true, fixedPrice: true, items: true, active: true } });
+  const dishes = await prisma.menuItem.findMany({ where: { id: { in: input.dishIds }, venueId, kind: "EXTRA" }, select: { id: true, name: true, pricePerPerson: true, items: true, active: true } });
   if (dishes.length !== new Set(input.dishIds).size || dishes.some((dish) => !dish.active)) return { status: 400 as const, code: "INVALID_DISH", message: "Paketdə başqa məkana aid və ya aktiv olmayan yemək var." };
+  const dishPayload = dishes.map((dish) => ({
+    id: dish.id, name: dish.name,
+    category: String((readMenuDishes(dish.items)[0] as QuoteDish | undefined) ? (dish.items as unknown as { category?: string }).category ?? "" : ""),
+    pricePerPerson: Math.round(Number(dish.pricePerPerson ?? 0) * 100),
+    available: dish.active,
+  }));
   const item = await prisma.menuItem.create({
-    data: { venueId, name: input.name.trim(), kind: "MENU_SET", pricePerPerson: input.pricePerPerson, currency: "AZN", active: true, items: { type: input.type, dishIds: input.dishIds, dishes: dishes.map((d) => ({ id: d.id, name: d.name, pricePerPerson: Number(d.fixedPrice ?? 0), ...(d.items as object) })) } },
+    data: { venueId, name: input.name.trim(), kind: "MENU_SET", pricePerPerson: input.pricePerPerson / 100, currency: "AZN", active: true, items: dishPayload },
   });
-  return { status: 201 as const, pkg: { id: item.id, name: item.name, type: input.type, pricePerPerson: Number(item.pricePerPerson ?? 0), dishes: dishes.map((d) => ({ id: d.id, name: d.name, category: String((d.items as { category?: string })?.category ?? ""), pricePerPerson: Number(d.fixedPrice ?? 0), available: d.active })) } };
+  return { status: 201 as const, pkg: { id: item.id, name: item.name, type: input.type, pricePerPerson: Math.round(Number(item.pricePerPerson ?? 0) * 100), dishes: dishPayload } };
 }
-
 
 export async function listPrismaAdminVenues(status?: "PENDING" | "APPROVED" | "REJECTED") {
   const rows = await prisma.venue.findMany({
