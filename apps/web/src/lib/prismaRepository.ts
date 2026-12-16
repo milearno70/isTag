@@ -677,7 +677,7 @@ export async function listPrismaCatalogVenues(query: VenueQuery = {}) {
     orderBy: { name: "asc" },
   });
   let found = rows;
-  if (query.date && /^\\d{4}-\\d{2}-\\d{2}$/.test(query.date)) {
+  if (query.date && /^\d{4}-\d{2}-\d{2}$/.test(query.date)) {
     const date = new Date(query.date + "T00:00:00.000Z");
     const hallIds = rows.flatMap((venue) => venue.halls.filter((hall) => !query.guests || hall.maxCapacity >= query.guests).map((hall) => hall.id));
     const [blocked, bookings] = await Promise.all([
