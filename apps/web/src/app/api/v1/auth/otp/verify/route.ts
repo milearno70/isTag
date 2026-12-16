@@ -5,7 +5,7 @@ import { getOrCreateUserByPhone } from "@/lib/mockStore";
 import { isPrismaPersistenceEnabled } from "@/lib/prisma";
 import { getUserBySessionAsync } from "@/lib/authSession";
 import {
-  deleteOtpState,
+  consumeOtpState,
   getOtpState,
   incrementOtpAttempts,
   saveSession,
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
   }
   if (challenge.expiresAt <= Date.now()) {
     try {
-      await deleteOtpState(phone);
+      await consumeOtpState(phone);
     } catch {
       return NextResponse.json({ code: "AUTH_STORAGE_UNAVAILABLE", message: "Təsdiq xidməti hazırda əlçatan deyil.", details: [] }, { status: 503 });
     }
