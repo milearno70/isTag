@@ -14,6 +14,7 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
 
   beforeAll(async () => {
     const suffix = crypto.randomUUID().slice(0, 8);
+    const digits = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
     const venue = await prisma.venue.create({
       data: {
         name: `Concurrency Test Venue ${suffix}`,
@@ -38,8 +39,8 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
     });
     hallId = hall.id;
     const users = await Promise.all([
-      prisma.user.create({ data: { phone: `+99450${suffix}01`, name: "Test One", isVerified: true } }),
-      prisma.user.create({ data: { phone: `+99450${suffix}02`, name: "Test Two", isVerified: true } }),
+      prisma.user.create({ data: { phone: `+99450${digits}1`, name: "Test One", isVerified: true } }),
+      prisma.user.create({ data: { phone: `+99450${digits}2`, name: "Test Two", isVerified: true } }),
     ]);
     firstUserId = users[0].id;
     secondUserId = users[1].id;
@@ -63,7 +64,7 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
           ${hallId}::uuid,
           ${eventDate.toISOString().slice(0, 10)}::date,
           ${"FULL_DAY"}::"BookingSlot",
-          ${80},
+          ${80}::int,
           ARRAY[]::uuid[],
           ${key},
           ${30}::numeric

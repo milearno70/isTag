@@ -1,72 +1,40 @@
-import { Prisma } from "@prisma/client";
-import type { Reservation, Selection, User } from "./mockStore";
-import { getMockVenueMenu, VENUE_META, venues } from "./mockData";
+import { Prisma, type BookingStatus } from "@prisma/client";
+import { computeStoreQuote, type Reservation, type Selection, type User } from "./mockStore";
 import { prisma } from "./prisma";
 
-type BookingFunctionRow = {
-  booking_id: string;
-  booking_code: string;
-  status: "HELD" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "EXPIRED";
-  total_amount: Prisma.Decimal | string | number;
-  deposit_amount: Prisma.Decimal | string | number;
-  expires_at: Date | null;
-  is_idempotent_replay: boolean;
-};
+// API money is in qəpik (integer); the database stores AZN DECIMAL(12,2).
+const DEPOSIT_PCT = 20; // must match computeStoreQuote
 
-function money(value: Prisma.Decimal | string | number): number {
-  return Number(value);
-}
+type BookingRow = Prisma.BookingGetPayload<{ include: { venue: { select: { name: true } } } }>;
 
-function toApiReservation(row: BookingFunctionRow, venueName: string, hallId: string): Reservation {
+const toQepik = (value: Prisma.Decimal) => Math.round(Number(value) * 100);
+
+function toApiReservation(row: BookingRow): Reservation {
   return {
-    id: row.booking_id,
-    venueId: "",
-    venueName,
-    hallId,
-    date: "",
-    guests: 0,
+    id: row.id,
+    venueId: row.venueId,
+    venueName: row.venue.name,
+    hallId: row.hallId,
+    date: row.eventDate.toISOString().slice(0, 10),
+    guests: row.guests,
     quote: {
-      perPerson: 0,
-      total: money(row.total_amount),
-      deposit: money(row.deposit_amount),
+      perPerson: toQepik(row.pricePerPerson),
+      total: toQepik(row.totalAmount),
+      deposit: toQepik(row.depositAmount),
       currency: "AZN",
     },
     status: row.status,
-    expiresAt: row.expires_at?.toISOString(),
-    createdAt: new Date().toISOString(),
+    expiresAt: row.expiresAt?.toISOString(),
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
-function resolveVenueAndMenu(selection: Selection) {
-  const venue = venues.find((candidate) => VENUE_META[candidate.id]?.halls.some((hall) => hall.id === selection.hallId));
-  if (!venue) return null;
-  const menu = getMockVenueMenu(venue.id);
-  const pkg = menu?.packages.find((candidate) => candidate.id === selection.packageId);
-  if (!menu || !pkg) return null;
-
-  const names = new Set<string>([pkg.name]);
-  for (const swap of selection.swaps) {
-    const dish = [...pkg.dishes, ...menu.extras].find((candidate) => candidate.id === swap.addDishId);
-    if (dish) names.add(dish.name);
-  }
-  for (const extraId of selection.extraDishIds) {
-    const dish = menu.extras.find((candidate) => candidate.id === extraId);
-    if (dish) names.add(dish.name);
-  }
-  return { venue, names: [...names] };
-}
-
+// Sessions are not yet persisted in PostgreSQL, so the phone number is the stable identity.
 async function ensureDatabaseUser(user: User) {
   return prisma.user.upsert({
     where: { phone: user.phone },
-    update: { name: user.name, isVerified: true },
-    create: {
-      id: user.id,
-      phone: user.phone,
-      name: user.name ?? `Host ${user.phone.slice(-4)}`,
-      role: "CUSTOMER",
-      isVerified: true,
-    },
+    update: {},
+    create: { phone: user.phone, name: user.name ?? `Host ${user.phone.slice(-4)}`, isVerified: true },
   });
 }
 
@@ -77,76 +45,37 @@ export async function createPrismaReservation(input: {
   selection: Selection;
   slot: "DAY" | "EVENING" | "FULL_DAY";
 }): Promise<Reservation> {
-  const resolved = resolveVenueAndMenu(input.selection);
-  if (!resolved) throw new Prisma.PrismaClientKnownRequestError("Selected venue or menu was not found", { code: "P2025", clientVersion: "6.19.3" });
-
-  const hall = await prisma.hall.findUnique({ where: { id: input.selection.hallId }, select: { venueId: true } });
-  if (!hall || hall.venueId !== resolved.venue.id) {
-    throw new Prisma.PrismaClientKnownRequestError("Selected hall was not found", { code: "P2025", clientVersion: "6.19.3" });
-  }
+  const priced = computeStoreQuote(input.selection);
+  if (priced.status === 404) throw new Error(`not found: ${priced.message}`);
+  if (priced.status !== 200) throw new Error(priced.message);
 
   const databaseUser = await ensureDatabaseUser(input.user);
-  const menuItems = await prisma.menuItem.findMany({
-    where: { venueId: resolved.venue.id, name: { in: resolved.names }, active: true },
-    select: { id: true, name: true },
-  });
-  const itemIds = menuItems.map((item) => item.id);
-  if (itemIds.length !== resolved.names.length) {
-    throw new Prisma.PrismaClientKnownRequestError("Selected menu item was not found", { code: "P2025", clientVersion: "6.19.3" });
-  }
-
-  const rows = await prisma.$queryRaw<BookingFunctionRow[]>(Prisma.sql`
-    SELECT * FROM istag_create_booking(
+  const rows = await prisma.$queryRaw<{ booking_id: string }[]>(Prisma.sql`
+    SELECT booking_id FROM istag_create_quoted_booking(
       ${databaseUser.id}::uuid,
       ${input.selection.hallId}::uuid,
       ${input.date}::date,
       ${input.slot}::"BookingSlot",
-      ${input.selection.guests},
-      ARRAY[${Prisma.join(itemIds.map((id) => Prisma.sql`${id}::uuid`))}]::uuid[],
-      ${input.idempotencyKey},
-      ${20}::numeric
+      ${input.selection.guests}::int,
+      ${(priced.quote.perPerson / 100).toFixed(2)}::numeric,
+      ${input.idempotencyKey}::varchar,
+      ${DEPOSIT_PCT}::numeric
     )
   `);
-  const row = rows[0];
-  if (!row) throw new Error("Database booking function returned no row");
-
-  const reservation = toApiReservation(row, resolved.venue.name, input.selection.hallId);
-  const booking = await prisma.booking.findUnique({
-    where: { id: row.booking_id },
-    select: { venueId: true, eventDate: true, guests: true, createdAt: true, pricePerPerson: true },
+  const booking = await prisma.booking.findUniqueOrThrow({
+    where: { id: rows[0].booking_id },
+    include: { venue: { select: { name: true } } },
   });
-  if (booking) {
-    reservation.venueId = booking.venueId;
-    reservation.date = booking.eventDate.toISOString().slice(0, 10);
-    reservation.guests = booking.guests;
-    reservation.createdAt = booking.createdAt.toISOString();
-    reservation.quote.perPerson = money(booking.pricePerPerson);
-  }
-  return reservation;
+  return toApiReservation(booking);
 }
 
-export async function listPrismaReservations(userId: string, scope: "active" | "past") {
-  const statuses = scope === "active" ? ["HELD", "CONFIRMED"] : ["COMPLETED", "CANCELLED", "EXPIRED"];
+export async function listPrismaReservations(user: User, scope: "active" | "past") {
+  await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
+  const statuses: BookingStatus[] = scope === "active" ? ["HELD", "CONFIRMED"] : ["COMPLETED", "CANCELLED", "EXPIRED"];
   const rows = await prisma.booking.findMany({
-    where: { userId, status: { in: statuses as never[] } },
+    where: { user: { phone: user.phone }, status: { in: statuses } },
     include: { venue: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
   });
-  return rows.map((row) => ({
-    id: row.id,
-    venueId: row.venueId,
-    venueName: row.venue.name,
-    hallId: row.hallId,
-    date: row.eventDate.toISOString().slice(0, 10),
-    guests: row.guests,
-    quote: {
-      perPerson: money(row.pricePerPerson),
-      total: money(row.totalAmount),
-      deposit: money(row.depositAmount),
-      currency: "AZN",
-    },
-    status: row.status,
-    expiresAt: row.expiresAt?.toISOString(),
-    createdAt: row.createdAt.toISOString(),
-  } satisfies Reservation));
+  return rows.map(toApiReservation);
 }

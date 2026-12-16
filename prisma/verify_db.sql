@@ -1,4 +1,6 @@
-﻿\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
+-- Self-contained: creates its own fixtures and rolls them back.
+BEGIN;
 
 DO $$
 DECLARE
@@ -20,32 +22,21 @@ DECLARE
   v_staff_has_commission BOOLEAN;
 BEGIN
   RAISE NOTICE '=== [TEST 1] Test istifadeci, zal ve menyu ID-lerinin oxunmasi ===';
-  SELECT id INTO v_customer_id FROM users WHERE phone = '+994503000001' LIMIT 1;
-  SELECT h.id, h.venue_id INTO v_hall_id, v_venue_id
-    FROM halls h
-    JOIN venues v ON v.id = h.venue_id
-   WHERE v.slug = 'buta-palace'
-   ORDER BY h.base_rent_fee DESC
-   LIMIT 1;
+  v_customer_id := gen_random_uuid(); v_venue_id := gen_random_uuid(); v_hall_id := gen_random_uuid();
+  v_std_menu_id := gen_random_uuid(); v_bday_set_id := gen_random_uuid();
+  INSERT INTO users(id,phone,name,updated_at) VALUES (v_customer_id,'+994000000009','verify',now());
+  INSERT INTO venues(id,name,slug,category,district,address,description,updated_at)
+    VALUES (v_venue_id,'verify',v_venue_id::text,'WEDDING_HALL','d','a','x',now());
+  INSERT INTO halls(id,venue_id,name,min_capacity,max_capacity,base_rent_fee,photos,updated_at)
+    VALUES (v_hall_id,v_venue_id,'verify',1,600,1500,'[]',now());
+  INSERT INTO menu_items(id,venue_id,name,kind,price_per_person,fixed_price,items,updated_at)
+    VALUES (v_std_menu_id,v_venue_id,'std','MENU_SET',95,NULL,'[]',now()),
+           (v_bday_set_id,v_venue_id,'bday','MENU_SET',NULL,450,'[]',now());
 
   -- Evvelki yarimciq test qaligi varsa temizle
   DELETE FROM payments WHERE booking_id IN (SELECT id FROM bookings WHERE hall_id = v_hall_id AND event_date IN (v_test_date, v_test_date + 1));
   DELETE FROM bookings WHERE hall_id = v_hall_id AND event_date IN (v_test_date, v_test_date + 1);
   DELETE FROM availability_calendar WHERE hall_id = v_hall_id AND date IN (v_test_date, v_test_date + 1);
-
-  SELECT id INTO v_std_menu_id
-    FROM menu_items
-   WHERE venue_id = v_venue_id AND price_per_person IS NOT NULL AND active = TRUE
-   LIMIT 1;
-
-  SELECT id INTO v_bday_set_id
-    FROM menu_items
-   WHERE venue_id = v_venue_id AND fixed_price IS NOT NULL AND active = TRUE
-   LIMIT 1;
-
-  IF v_customer_id IS NULL OR v_hall_id IS NULL OR v_std_menu_id IS NULL OR v_bday_set_id IS NULL THEN
-    RAISE EXCEPTION 'Seed datalari tapilmadi! Evvelce npm run db:seed icra edin.';
-  END IF;
 
   -- Teqvimde hemin test tarixine 10% endirim yazaq
   INSERT INTO availability_calendar (id, hall_id, date, slot, status, discount_pct, note, created_at, updated_at)
@@ -186,3 +177,4 @@ BEGIN
 
   RAISE NOTICE '=== BUTUN 7 VERIFICATION TESTI UGURLA KECDI! ===';
 END $$;
+ROLLBACK;
