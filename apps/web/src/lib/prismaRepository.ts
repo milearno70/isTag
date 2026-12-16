@@ -401,9 +401,9 @@ export async function createPrismaPartnerApplication(input: {
   notes?: string;
 }) {
   const venueName = input.venueName.trim();
-  const phone = input.contactPhone.replace(/\\s+/g, "");
+  const phone = input.contactPhone.replace(/\s+/g, "");
   if (venueName.length < 2) return { status: 400 as const, code: "INVALID_NAME", message: "Məkan adı ən azı 2 simvol olmalıdır." };
-  if (!/^\\+994\\d{9}$/.test(phone)) return { status: 400 as const, code: "INVALID_PHONE", message: "Əlaqə nömrəsi +994XXXXXXXXX formatında olmalıdır." };
+  if (!/^\+994\d{9}$/.test(phone)) return { status: 400 as const, code: "INVALID_PHONE", message: "Əlaqə nömrəsi +994XXXXXXXXX formatında olmalıdır." };
   const application = await prisma.partnerApplication.create({
     data: {
       applicantName: input.applicantName?.trim() || "Məkan nümayəndəsi",
