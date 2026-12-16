@@ -68,12 +68,14 @@ export function getSmsGatewayStatus(): SmsGatewayConfig {
   const hasTwilioSms = hasTwilioCreds && Boolean(process.env.TWILIO_FROM_NUMBER?.trim());
   const webhookUrl = process.env.SMS_WEBHOOK_URL?.trim() ?? "";
   const hasWebhook = Boolean(webhookUrl && isSafeHttpsWebhookUrl(webhookUrl));
+  const otpSecret = process.env.OTP_HMAC_SECRET?.trim() ?? "";
+  const hasOtpSecret = Buffer.byteLength(otpSecret, "utf8") >= 32;
 
   if (process.env.NODE_ENV === "production") {
     if (explicit === "sandbox") throw new Error("Sandbox SMS verification is forbidden in production.");
     if (explicit === "twilio_verify" && hasTwilioVerify) return { mode: "live", provider: "twilio_verify" };
-    if (explicit === "twilio" && hasTwilioSms) return { mode: "live", provider: "twilio" };
-    if (explicit === "webhook" && hasWebhook && process.env.SMS_WEBHOOK_TOKEN?.trim()) return { mode: "live", provider: "webhook" };
+    if (explicit === "twilio" && hasTwilioSms && hasOtpSecret) return { mode: "live", provider: "twilio" };
+    if (explicit === "webhook" && hasWebhook && process.env.SMS_WEBHOOK_TOKEN?.trim() && hasOtpSecret) return { mode: "live", provider: "webhook" };
     throw new Error("Production requires an explicitly configured live SMS_PROVIDER and valid credentials.");
   }
 
