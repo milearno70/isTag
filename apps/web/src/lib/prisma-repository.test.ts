@@ -7,6 +7,13 @@ import {
   createPrismaReservation,
   confirmPrismaPayment,
   cancelPrismaReservation,
+  createPrismaPartnerBlock,
+  deletePrismaPartnerBlock,
+  getPrismaPartnerCalendar,
+  createPrismaPartnerDish,
+  updatePrismaPartnerDish,
+  createPrismaPartnerPackage,
+  updatePrismaPartnerPackage,
   getPrismaHallAvailability,
   getPrismaPartnerVenueMenu,
   getPrismaVenue,
@@ -144,6 +151,61 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
       }
       await prisma.session.deleteMany({ where: { user: { is: { phone } } } });
       await prisma.user.deleteMany({ where: { phone } });
+    }
+  });
+
+  it("persists partner menu edits and calendar blocks in PostgreSQL", async () => {
+    const partner = { id: crypto.randomUUID(), phone: "+994502223344", name: "Integration Partner", role: "PARTNER" as const };
+    const date = new Date(Date.now() + 410 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const createdMenuIds: string[] = [];
+    try {
+      const dish = await createPrismaPartnerDish(partner, venueId, {
+        name: "Integration Dish " + crypto.randomUUID().slice(0, 6),
+        category: "Test",
+        pricePerPerson: 250,
+        available: true,
+      });
+      if (dish.status !== 201) throw new Error(dish.message);
+      createdMenuIds.push(dish.dish.id);
+
+      const pkg = await createPrismaPartnerPackage(partner, venueId, {
+        name: "Integration Package " + crypto.randomUUID().slice(0, 6),
+        type: "STANDARD",
+        pricePerPerson: 1500,
+        dishIds: [dish.dish.id],
+      });
+      if (pkg.status !== 201) throw new Error(pkg.message);
+      createdMenuIds.push(pkg.pkg.id);
+
+      const updatedDish = await updatePrismaPartnerDish(partner, dish.dish.id, {
+        name: dish.dish.name,
+        category: "Updated",
+        pricePerPerson: 300,
+        available: true,
+      });
+      expect(updatedDish.status).toBe(200);
+
+      const updatedPackage = await updatePrismaPartnerPackage(partner, pkg.pkg.id, {
+        name: pkg.pkg.name,
+        type: "BIRTHDAY",
+        pricePerPerson: 1800,
+        dishIds: [dish.dish.id],
+      });
+      expect(updatedPackage.status).toBe(200);
+
+      const block = await createPrismaPartnerBlock(partner, hallId, date);
+      if (block.status !== 201) throw new Error(block.message);
+      const calendar = await getPrismaPartnerCalendar(partner, hallId, date, date);
+      expect(calendar.status).toBe(200);
+      if (calendar.status === 200) expect(calendar.items[0]?.status).toBe("BLOCKED");
+
+      const removed = await deletePrismaPartnerBlock(partner, block.block.id);
+      expect(removed.status).toBe(204);
+    } finally {
+      await prisma.menuItem.deleteMany({ where: { id: { in: createdMenuIds } } });
+      await prisma.availabilityCalendar.deleteMany({
+        where: { hallId, date: new Date(date + "T00:00:00.000Z"), note: "partner-manual-block" },
+      });
     }
   });
 
