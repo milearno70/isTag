@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { createPrismaAdminRefund } from "@/lib/prismaRepository";
 import { createAdminRefund } from "@/lib/mockStore";
 import { apiError, requireRole } from "@/lib/partnerAuth";
 
@@ -15,7 +17,9 @@ export async function POST(
   }
 
   const { paymentId } = await params;
-  const res = createAdminRefund(paymentId, raw.amount);
+  const res = isPrismaPersistenceEnabled()
+    ? await createPrismaAdminRefund(paymentId, raw.amount)
+    : createAdminRefund(paymentId, raw.amount);
   if (res.status !== 201) return apiError(res.status, res.code, res.message);
   return NextResponse.json(res.refund, { status: 201 });
 }
