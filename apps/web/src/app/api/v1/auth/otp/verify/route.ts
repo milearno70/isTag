@@ -94,7 +94,10 @@ export async function POST(request: NextRequest) {
     : getOrCreateUserByPhone(phone);
   let authenticatedUser: Awaited<ReturnType<typeof getUserBySessionAsync>>;
   try {
-    await deleteOtpState(phone);
+    const consumed = await consumeOtpState(phone);
+    if (!consumed) {
+      return NextResponse.json({ code: "OTP_ALREADY_USED", message: "Təsdiq kodu artıq istifadə olunub.", details: [] }, { status: 409 });
+    }
     await saveSession(sessionToken, user);
     authenticatedUser = await getUserBySessionAsync(sessionToken);
   } catch {
