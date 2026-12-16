@@ -1,4 +1,9 @@
 import firebaseConfig from "../../../../firebase-applet-config.json";
+import type { NextRequest } from "next/server";
+import { getUserBySessionAsync } from "./authSession";
+import { getOrCreateUserByPhone } from "./mockStore";
+import { isPrismaPersistenceEnabled } from "./prisma";
+import type { User } from "./mockStore";
 
 export interface VerifiedFirebaseCaller {
   uid: string;
@@ -122,4 +127,16 @@ export async function getFirestoreReservationAsCaller(
     status,
     expiresAt: readString(fields, "expiresAt") || undefined,
   };
+}
+
+
+export async function getRequestAppUser(request: NextRequest): Promise<User | null> {
+  const sessionUser = await getUserBySessionAsync(request.cookies.get("session")?.value);
+  if (sessionUser) return sessionUser;
+  const firebaseCaller = await verifyFirebaseBearerToken(request.headers.get("authorization"));
+  if (!firebaseCaller?.phone) return null;
+  if (isPrismaPersistenceEnabled()) {
+    return { id: firebaseCaller.uid, phone: firebaseCaller.phone, name: "Host", role: "CUSTOMER" };
+  }
+  return getOrCreateUserByPhone(firebaseCaller.phone);
 }
