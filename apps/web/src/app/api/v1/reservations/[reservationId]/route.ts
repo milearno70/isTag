@@ -1,6 +1,8 @@
 import { getUserBySessionAsync } from "@/lib/authSession";
 import { NextRequest, NextResponse } from "next/server";
 import { getUserReservation } from "@/lib/mockStore";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { getPrismaReservation } from "@/lib/prismaRepository";
 
 export async function GET(
   request: NextRequest,
@@ -12,7 +14,9 @@ export async function GET(
   }
 
   const { reservationId } = await params;
-  const result = getUserReservation(user.id, reservationId);
+  const result = isPrismaPersistenceEnabled()
+    ? await getPrismaReservation(user, reservationId)
+    : getUserReservation(user.id, reservationId);
   if (result.status !== 200) {
     return NextResponse.json(
       { code: result.status === 403 ? "FORBIDDEN" : "NOT_FOUND", message: result.message, details: [] },
