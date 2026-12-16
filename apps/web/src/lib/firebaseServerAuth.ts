@@ -3,6 +3,7 @@ import firebaseConfig from "../../../../firebase-applet-config.json";
 export interface VerifiedFirebaseCaller {
   uid: string;
   email: string | null;
+  phone: string | null;
   idToken: string;
 }
 
@@ -62,7 +63,7 @@ export async function verifyFirebaseBearerToken(authHeader: string | null): Prom
 
   if (!res || !res.ok) return null;
   const data = (await res.json().catch(() => null)) as {
-    users?: Array<{ localId?: string; email?: string }>;
+    users?: Array<{ localId?: string; email?: string; phoneNumber?: string }>;
   } | null;
 
   const account = data?.users?.[0];
@@ -71,6 +72,7 @@ export async function verifyFirebaseBearerToken(authHeader: string | null): Prom
   return {
     uid: account.localId,
     email: account.email ?? null,
+    phone: account.phoneNumber ?? null,
     idToken,
   };
 }
