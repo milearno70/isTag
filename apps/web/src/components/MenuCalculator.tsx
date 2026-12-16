@@ -213,7 +213,6 @@ export function MenuCalculator({ venue, menu: initialMenu, initialDate, initialG
 
     setBookingBusy(true);
     try {
-
       const idemKey = idempotencyKeyRef.current || crypto.randomUUID();
       idempotencyKeyRef.current = idemKey;
 
@@ -239,7 +238,7 @@ export function MenuCalculator({ venue, menu: initialMenu, initialDate, initialG
     } finally {
       setBookingBusy(false);
     }
-  }, [effectiveServerQuote, eventDate, lang, localQuote, minDate, router, selection, venue.id, venue.name, firebaseUser]);
+  }, [eventDate, lang, minDate, router, selection, firebaseUser]);
 
   const handleContinueReservation = () => {
     if (!user) {
