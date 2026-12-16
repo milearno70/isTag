@@ -231,6 +231,7 @@ async function findPartnerOwnedVenue(user: User, venueId: string) {
 }
 
 export async function getPrismaPartnerCalendar(user: User, hallId: string, from: string, to: string) {
+  await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
   const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { venueId: true } });
   if (!hall) return { status: 404 as const, items: [], message: "Zal tapılmadı." };
   if (!(await findPartnerOwnedVenue(user, hall.venueId))) return { status: 403 as const, items: [], message: "Bu zal üzərində icazəniz yoxdur." };
@@ -270,6 +271,7 @@ export async function getPrismaPartnerCalendar(user: User, hallId: string, from:
 }
 
 export async function createPrismaPartnerBlock(user: User, hallId: string, date: string) {
+  await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
   const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { venueId: true } });
   if (!hall) return { status: 404 as const, code: "NOT_FOUND", message: "Zal tapılmadı." };
   if (!(await findPartnerOwnedVenue(user, hall.venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu zalı idarə etmək icazəniz yoxdur." };
@@ -673,6 +675,7 @@ export async function listPrismaPartnerOrders(user: User) {
 
 
 export async function listPrismaCatalogVenues(query: VenueQuery = {}) {
+  if (query.date) await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
   const page = query.page ?? 1;
   const pageSize = query.pageSize ?? 12;
   const where: Prisma.VenueWhereInput = {
@@ -732,6 +735,7 @@ export async function getPrismaVenue(venueId: string) {
 }
 
 export async function getPrismaHallAvailability(hallId: string, from: string, to: string): Promise<Availability[] | null> {
+  await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
   const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { id: true } });
   if (!hall) return null;
   const start = new Date(from + "T00:00:00.000Z");
