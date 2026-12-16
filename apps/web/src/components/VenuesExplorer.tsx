@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { VenueCard, VenueQuery } from "@/lib/api/server";
 import { defaultFutureDate } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
