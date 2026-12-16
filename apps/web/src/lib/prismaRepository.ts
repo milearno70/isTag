@@ -1,6 +1,6 @@
 import { Prisma, type BookingStatus } from "@prisma/client";
 import crypto from "node:crypto";
-import type { Menu, Quote, Reservation, Selection, User } from "./mockStore";
+import type { Availability, Menu, Quote, Reservation, Selection, User, VenueQuery } from "./mockStore";
 import { prisma } from "./prisma";
 
 // API money is in qəpik (integer); the database stores AZN DECIMAL(12,2).
@@ -657,4 +657,95 @@ export async function listPrismaPartnerOrders(user: User) {
     orderBy: [{ eventDate: "desc" }, { createdAt: "desc" }],
   });
   return rows.map(toApiReservation);
+}
+
+
+export async function listPrismaCatalogVenues(query: VenueQuery = {}) {
+  const page = query.page ?? 1;
+  const pageSize = query.pageSize ?? 12;
+  const where: Prisma.VenueWhereInput = {
+    status: "APPROVED",
+    ...(query.category ? { category: query.category } : {}),
+    ...(query.district && !["all", "baku, azerbaijan"].includes(query.district.toLocaleLowerCase("en"))
+      ? { district: { contains: query.district, mode: "insensitive" } }
+      : {}),
+    ...(query.guests ? { halls: { some: { maxCapacity: { gte: query.guests } } } } : {}),
+  };
+  const rows = await prisma.venue.findMany({
+    where,
+    include: { halls: true, menuItems: { where: { kind: "MENU_SET", active: true }, select: { pricePerPerson: true } } },
+    orderBy: { name: "asc" },
+  });
+  let found = rows;
+  if (query.date && /^\\d{4}-\\d{2}-\\d{2}$/.test(query.date)) {
+    const date = new Date(query.date + "T00:00:00.000Z");
+    const hallIds = rows.flatMap((venue) => venue.halls.filter((hall) => !query.guests || hall.maxCapacity >= query.guests).map((hall) => hall.id));
+    const [blocked, bookings] = await Promise.all([
+      prisma.availabilityCalendar.findMany({ where: { hallId: { in: hallIds }, date, status: "BLOCKED" }, select: { hallId: true } }),
+      prisma.booking.findMany({ where: { hallId: { in: hallIds }, eventDate: date, status: { in: ["HELD", "CONFIRMED", "COMPLETED"] } }, select: { hallId: true } }),
+    ]);
+    const unavailable = new Set([...blocked.map((row) => row.hallId), ...bookings.map((row) => row.hallId)]);
+    found = rows.filter((venue) => venue.halls.some((hall) => (!query.guests || hall.maxCapacity >= query.guests) && !unavailable.has(hall.id)));
+  }
+  const items = found.slice((page - 1) * pageSize, page * pageSize).map((venue) => ({
+    id: venue.id,
+    name: venue.name,
+    category: venue.category,
+    district: venue.district,
+    coverUrl: venue.coverUrl ?? "",
+    rating: Number(venue.ratingAverage),
+    reviewCount: venue.reviewCount,
+    minPerPerson: venue.menuItems.length ? Math.min(...venue.menuItems.map((item) => Math.round(Number(item.pricePerPerson ?? 0) * 100))) : 0,
+    maxCapacity: venue.halls.reduce((max, hall) => Math.max(max, hall.maxCapacity), 0),
+  }));
+  return { items, page, pageSize, total: found.length };
+}
+
+export async function getPrismaVenue(venueId: string) {
+  const venue = await prisma.venue.findFirst({
+    where: { id: venueId, status: "APPROVED" },
+    include: { halls: { orderBy: { name: "asc" } } },
+  });
+  if (!venue) return null;
+  return {
+    id: venue.id, name: venue.name, category: venue.category, district: venue.district,
+    address: venue.address, description: venue.description,
+    rating: Number(venue.ratingAverage), reviewCount: venue.reviewCount,
+    halls: venue.halls.map((hall) => ({
+      id: hall.id, name: hall.name, capacity: hall.maxCapacity,
+      photos: Array.isArray(hall.photos) ? hall.photos.filter((photo): photo is string => typeof photo === "string") : [],
+    })),
+  };
+}
+
+export async function getPrismaHallAvailability(hallId: string, from: string, to: string): Promise<Availability[] | null> {
+  const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { id: true } });
+  if (!hall) return null;
+  const start = new Date(from + "T00:00:00.000Z");
+  const end = new Date(to + "T00:00:00.000Z");
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start > end) return [];
+  const [calendar, bookings] = await Promise.all([
+    prisma.availabilityCalendar.findMany({ where: { hallId, date: { gte: start, lte: end } }, select: { date: true, status: true } }),
+    prisma.booking.findMany({ where: { hallId, eventDate: { gte: start, lte: end }, status: { in: ["HELD", "CONFIRMED", "COMPLETED"] } }, select: { eventDate: true, status: true } }),
+  ]);
+  const statusByDate = new Map<string, Availability["status"]>();
+  for (const row of calendar) {
+    const date = row.date.toISOString().slice(0, 10);
+    if (row.status === "BLOCKED") statusByDate.set(date, "BLOCKED");
+    else if (row.status === "BOOKED" && statusByDate.get(date) !== "BLOCKED") statusByDate.set(date, "BOOKED");
+    else if (row.status === "HELD" && !statusByDate.has(date)) statusByDate.set(date, "HELD");
+  }
+  for (const booking of bookings) {
+    const date = booking.eventDate.toISOString().slice(0, 10);
+    if (booking.status === "CONFIRMED" || booking.status === "COMPLETED") statusByDate.set(date, "BOOKED");
+    else if (!statusByDate.has(date)) statusByDate.set(date, "HELD");
+  }
+  const result: Availability[] = [];
+  const cursor = new Date(start);
+  for (let guard = 0; cursor <= end && guard < 90; guard += 1) {
+    const date = cursor.toISOString().slice(0, 10);
+    result.push({ date, status: statusByDate.get(date) ?? "FREE" });
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return result;
 }
