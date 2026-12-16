@@ -20,7 +20,7 @@ The endpoint `POST /api/v1/internal/maintenance` runs:
 - `istag_expire_held_bookings()` to release expired holds.
 - `istag_complete_past_bookings()` to mark confirmed bookings as completed after their event date has passed in Asia/Baku.
 
-The GitHub Actions workflow `booking-maintenance.yml` runs every 15 minutes. Configure repository Actions secrets:
+The GitHub Actions workflow `booking-maintenance.yml` is configured for every 15 minutes. GitHub only activates scheduled workflows from the repository default branch, so merge this workflow to the default branch before relying on it. Configure repository Actions secrets:
 
 - `ISTAG_CRON_URL`: public application origin, without a trailing slash.
 - `CRON_SECRET`: the same secret configured in the application environment.
