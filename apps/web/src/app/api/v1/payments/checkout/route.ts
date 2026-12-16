@@ -1,4 +1,6 @@
 import { getUserBySessionAsync } from "@/lib/authSession";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { getPrismaReservation } from "@/lib/prismaRepository";
 import { NextRequest, NextResponse } from "next/server";
 import { getFirestoreReservationAsCaller, verifyFirebaseBearerToken } from "@/lib/firebaseServerAuth";
 import { getUserReservation } from "@/lib/mockStore";
@@ -50,7 +52,9 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
     }
-    const owned = getUserReservation(user.id, reservationId);
+    const owned = isPrismaPersistenceEnabled()
+      ? await getPrismaReservation(user, reservationId)
+      : getUserReservation(user.id, reservationId);
     if (owned.status !== 200) {
       return NextResponse.json(
         { code: owned.status === 403 ? "FORBIDDEN" : "NOT_FOUND", message: owned.message, details: [] },
