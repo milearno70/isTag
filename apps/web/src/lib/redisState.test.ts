@@ -59,6 +59,10 @@ describe("OTP storage atomicity", () => {
     await saveOtpState(phone, { codeHash: "test-hash", expiresAt: Date.now() + 60_000, attempts: 0 }, 60);
     expect(await incrementOtpAttempts(phone)).toBe(1);
     expect((await getOtpState(phone))?.attempts).toBe(1);
+    for (let attempt = 2; attempt <= 5; attempt += 1) {
+      expect(await incrementOtpAttempts(phone)).toBe(attempt);
+    }
+    expect(await incrementOtpAttempts(phone)).toBe(0);
     expect(await consumeOtpState(phone)).toBe(true);
     expect(await consumeOtpState(phone)).toBe(false);
   });
