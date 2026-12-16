@@ -93,7 +93,9 @@ export function verifyEpointWebhook(
     if (!decoded.order_id || typeof decoded.order_id !== "string" || (decoded.status === "success" && (!Number.isFinite(amountAzn) || amountAzn <= 0))) {
       return { ok: false };
     }
-    const transactionId = String(decoded.transaction_id ?? decoded.transaction ?? decoded.order_id);
+    const rawTransactionId = decoded.transaction_id ?? decoded.transaction;
+    if (decoded.status === "success" && (rawTransactionId === undefined || rawTransactionId === null || String(rawTransactionId).trim() === "")) return { ok: false };
+    const transactionId = String(rawTransactionId ?? decoded.order_id);
     return {
       ok: true,
       reservationId: decoded.order_id,
