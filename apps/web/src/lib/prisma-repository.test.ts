@@ -72,6 +72,8 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
   it("does not grant or rewrite privileged roles from a session payload", async () => {
     const phone = "+99450" + String(crypto.randomInt(1_000_000, 9_999_999));
     const token = crypto.randomBytes(32).toString("hex");
+    const previousPersistence = process.env.PRISMA_PERSISTENCE;
+    process.env.PRISMA_PERSISTENCE = "true";
     const attemptedAdmin = { id: crypto.randomUUID(), phone, name: "Untrusted Admin", role: "ADMIN" as const };
     try {
       await saveSession(token, attemptedAdmin, 60);
@@ -82,6 +84,8 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
     } finally {
       await deleteSession(token);
       await prisma.user.deleteMany({ where: { phone } });
+      if (previousPersistence === undefined) delete process.env.PRISMA_PERSISTENCE;
+      else process.env.PRISMA_PERSISTENCE = previousPersistence;
     }
   });
 
