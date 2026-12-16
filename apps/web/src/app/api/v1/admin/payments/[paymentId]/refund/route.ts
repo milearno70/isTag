@@ -17,11 +17,12 @@ export async function POST(
   }
 
   const { paymentId } = await params;
+  const persistenceEnabled = isPrismaPersistenceEnabled();
   const idempotencyKey = request.headers.get("Idempotency-Key")?.trim() ?? "";
-  if (isPrismaPersistenceEnabled() && !idempotencyKey) {
+  if (persistenceEnabled && !idempotencyKey) {
     return apiError(400, "IDEMPOTENCY_KEY_REQUIRED", "Refund üçün Idempotency-Key başlığı tələb olunur.");
   }
-  const res = isPrismaPersistenceEnabled()
+  const res = persistenceEnabled
     ? await createPrismaAdminRefund(paymentId, raw.amount, idempotencyKey)
     : createAdminRefund(paymentId, raw.amount);
   if ("code" in res) return apiError(res.status, res.code, res.message);
