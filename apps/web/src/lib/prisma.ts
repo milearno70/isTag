@@ -13,5 +13,13 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 export function isPrismaPersistenceEnabled(): boolean {
-  return Boolean(process.env.DATABASE_URL?.trim()) && process.env.PRISMA_PERSISTENCE === "true";
+  const databaseConfigured = Boolean(process.env.DATABASE_URL?.trim());
+  const persistenceEnabled = process.env.PRISMA_PERSISTENCE === "true";
+
+  // Production must never silently fall back to demo/mock persistence.
+  if (process.env.NODE_ENV === "production" && (!databaseConfigured || !persistenceEnabled)) {
+    throw new Error("Production requires DATABASE_URL and PRISMA_PERSISTENCE=true.");
+  }
+
+  return databaseConfigured && persistenceEnabled;
 }
