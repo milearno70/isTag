@@ -136,7 +136,7 @@ export async function createPrismaReservation(input: {
       ${input.slot}::"BookingSlot",
       ${input.selection.guests}::int,
       ${(priced.quote.perPerson / 100).toFixed(2)}::numeric,
-      ${idempotencyKey}::varchar,
+      ${input.idempotencyKey}::varchar,
       ${DEPOSIT_PCT}::numeric
     )
   `);
