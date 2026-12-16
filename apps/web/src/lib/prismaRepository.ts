@@ -32,11 +32,11 @@ function toApiReservation(row: BookingRow): Reservation {
 
 // Phone number is the stable cross-adapter identity used to resolve the PostgreSQL user row.
 async function ensureDatabaseUser(user: User) {
-  const role = user.role === "ADMIN" ? "SUPER_ADMIN" : user.role === "PARTNER" ? "VENUE_ADMIN" : "CUSTOMER";
+  const role = user.role === "ADMIN" ? "SUPER_ADMIN" : user.role === "PARTNER" ? "VENUE_ADMIN" : undefined;
   return prisma.user.upsert({
     where: { phone: user.phone },
-    update: { name: user.name ?? `Host ${user.phone.slice(-4)}`, isVerified: true, role },
-    create: { phone: user.phone, name: user.name ?? `Host ${user.phone.slice(-4)}`, isVerified: true, role },
+    update: { name: user.name ?? `Host ${user.phone.slice(-4)}`, isVerified: true, ...(role ? { role } : {}) },
+    create: { phone: user.phone, name: user.name ?? `Host ${user.phone.slice(-4)}`, isVerified: true, role: role ?? "CUSTOMER" },
   });
 }
 
