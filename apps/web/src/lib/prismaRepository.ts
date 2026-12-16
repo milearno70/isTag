@@ -79,3 +79,29 @@ export async function listPrismaReservations(user: User, scope: "active" | "past
   });
   return rows.map(toApiReservation);
 }
+
+
+export async function getPrismaReservation(user: User, reservationId: string) {
+  const row = await prisma.booking.findUnique({
+    where: { id: reservationId },
+    include: { venue: { select: { name: true } }, user: { select: { phone: true } } },
+  });
+  if (!row) return { status: 404 as const, message: "Rezervasiya tapılmadı." };
+  if (row.user.phone !== user.phone) return { status: 403 as const, message: "Bu rezervasiyaya giriş icazəniz yoxdur." };
+  await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
+  const refreshed = await prisma.booking.findUniqueOrThrow({
+    where: { id: reservationId },
+    include: { venue: { select: { name: true } } },
+  });
+  return { status: 200 as const, reservation: toApiReservation(refreshed) };
+}
+
+export async function cancelPrismaReservation(user: User, reservationId: string) {
+  const databaseUser = await ensureDatabaseUser(user);
+  await prisma.$queryRaw`SELECT istag_cancel_booking(${reservationId}::uuid, ${databaseUser.id}::uuid)`;
+  const row = await prisma.booking.findUniqueOrThrow({
+    where: { id: reservationId },
+    include: { venue: { select: { name: true } } },
+  });
+  return toApiReservation(row);
+}
