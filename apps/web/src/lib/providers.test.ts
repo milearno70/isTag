@@ -139,17 +139,17 @@ describe("Stripe refund status reconciliation", () => {
   it("retrieves the current provider status for an existing refund", async () => {
     const previous = process.env.STRIPE_SECRET_KEY;
     const fetchMock = vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ id: "re_test_456", status: "succeeded" }),
+      JSON.stringify({ id: "re_1234567890", status: "succeeded" }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     ));
     try {
       process.env.STRIPE_SECRET_KEY = "sk_test_refund";
       vi.stubGlobal("fetch", fetchMock);
-      await expect(getStripeRefundStatus("re_test_456")).resolves.toEqual({
-        id: "re_test_456",
+      await expect(getStripeRefundStatus("re_1234567890")).resolves.toEqual({
+        id: "re_1234567890",
         status: "succeeded",
       });
-      expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.stripe.com/v1/refunds/re_test_456");
+      expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.stripe.com/v1/refunds/re_1234567890");
       expect(new Headers((fetchMock.mock.calls[0]?.[1] as RequestInit).headers).get("Authorization")).toBe("Bearer sk_test_refund");
     } finally {
       vi.unstubAllGlobals();
