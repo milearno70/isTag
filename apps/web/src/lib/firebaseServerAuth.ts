@@ -2,7 +2,7 @@ import firebaseConfig from "../../../../firebase-applet-config.json";
 import type { NextRequest } from "next/server";
 import { getUserBySessionAsync } from "./authSession";
 import { getOrCreateUserByPhone } from "./mockStore";
-import { isPrismaPersistenceEnabled } from "./prisma";
+import { isPrismaPersistenceEnabled, prisma } from "./prisma";
 import type { User } from "./mockStore";
 
 export interface VerifiedFirebaseCaller {
@@ -138,7 +138,13 @@ export async function getRequestAppUser(request: NextRequest): Promise<User | nu
   const firebaseCaller = await verifyFirebaseBearerToken(request.headers.get("authorization"));
   if (!firebaseCaller?.phone) return null;
   if (isPrismaPersistenceEnabled()) {
-    return { id: firebaseCaller.uid, phone: firebaseCaller.phone, name: firebaseCaller.displayName ?? "Host", role: "CUSTOMER" };
+    const databaseUser = await prisma.user.findUnique({
+      where: { phone: firebaseCaller.phone },
+      select: { id: true, phone: true, name: true, role: true },
+    });
+    if (!databaseUser) return { id: firebaseCaller.uid, phone: firebaseCaller.phone, name: firebaseCaller.displayName ?? "Host", role: "CUSTOMER" };
+    const role = databaseUser.role === "SUPER_ADMIN" ? "ADMIN" : databaseUser.role === "VENUE_ADMIN" || databaseUser.role === "VENUE_STAFF" ? "PARTNER" : "CUSTOMER";
+    return { id: databaseUser.id, phone: databaseUser.phone, name: databaseUser.name, role };
   }
   return getOrCreateUserByPhone(firebaseCaller.phone);
 }
