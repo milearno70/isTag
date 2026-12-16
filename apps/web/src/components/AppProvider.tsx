@@ -7,19 +7,13 @@ import { pickLang, type Lang } from "@/lib/i18n";
 import { DEFAULT_COMPARE_IDS } from "@/lib/mockData";
 
 type FirebaseClient = typeof import("@/lib/firebase");
-type FirestoreRepo = typeof import("@/lib/firestoreRepo");
 let firebaseClientPromise: Promise<FirebaseClient> | undefined;
-let firestoreRepoPromise: Promise<FirestoreRepo> | undefined;
 
 function loadFirebaseClient() {
   firebaseClientPromise ??= import("@/lib/firebase");
   return firebaseClientPromise;
 }
 
-function loadFirestoreRepo() {
-  firestoreRepoPromise ??= import("@/lib/firestoreRepo");
-  return firestoreRepoPromise;
-}
 
 export type { Lang };
 export type User = components["schemas"]["User"];
@@ -187,6 +181,17 @@ function emitStoreChange() {
   window.dispatchEvent(new Event(STORE_EVENT));
 }
 
+async function fetchAuthenticatedApiUser(firebaseUser: FirebaseUser | null): Promise<User | null> {
+  const headers: Record<string, string> = {};
+  if (firebaseUser) {
+    const token = await firebaseUser.getIdToken().catch(() => "");
+    if (token) headers.Authorization = "Bearer " + token;
+  }
+  const response = await fetch("/api/v1/auth/me", { cache: "no-store", headers }).catch(() => null);
+  if (!response?.ok) return null;
+  return (await response.json().catch(() => null)) as User | null;
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const compareIds = useSyncExternalStore(subscribeStore, getCompareSnapshot, getCompareServerSnapshot);
   const favoriteIds = useSyncExternalStore(subscribeStore, getFavSnapshot, getFavServerSnapshot);
@@ -228,86 +233,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshUser = useCallback(async (): Promise<User | null> => {
-    const [{ auth }, { syncFirebaseUserProfile }] = await Promise.all([loadFirebaseClient(), loadFirestoreRepo()]);
+    const { auth } = await loadFirebaseClient();
     const currentFb = auth.currentUser;
-    if (currentFb) {
-      try {
-        const synced = await syncFirebaseUserProfile(currentFb);
-        setFirebaseUser(currentFb);
-        setUser(synced);
-        setAuthChecked(true);
-        return synced;
-      } catch {
-        // Fall through to OTP check
-      }
-    }
-    try {
-      const res = await fetch("/api/v1/auth/me", { cache: "no-store" });
-      if (!res.ok) {
-        setUser(null);
-        setAuthChecked(true);
-        return null;
-      }
-      const data = (await res.json()) as User;
-      setUser(data);
-      setAuthChecked(true);
-      return data;
-    } catch {
-      setUser(null);
-      setAuthChecked(true);
-      return null;
-    }
+    setFirebaseUser(currentFb);
+    const apiUser = await fetchAuthenticatedApiUser(currentFb);
+    setUser(apiUser);
+    setAuthChecked(true);
+    return apiUser;
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-
     let unsub = () => {};
-    void Promise.all([loadFirebaseClient(), loadFirestoreRepo(), import("firebase/auth")]).then(([{ auth }, { loadUserPreferences, syncFirebaseUserProfile }, { onAuthStateChanged }]) => {
+    void Promise.all([loadFirebaseClient(), import("firebase/auth")]).then(([{ auth }, { onAuthStateChanged }]) => {
       if (cancelled) return;
       unsub = onAuthStateChanged(auth, async (fbUser) => {
         if (cancelled) return;
         setFirebaseUser(fbUser);
-        if (fbUser) {
-          try {
-            const synced = await syncFirebaseUserProfile(fbUser);
-            if (cancelled) return;
-            setUser(synced);
-            saveProfileMeta({
-              name: synced.name ?? fbUser.displayName ?? "Host",
-              email: fbUser.email ?? getProfileMetaSnapshot().email,
-            });
-            const prefs = await loadUserPreferences(fbUser.uid).catch(() => null);
-            if (!cancelled && prefs) {
-              try {
-                localStorage.setItem(FAVORITE_KEY, JSON.stringify(prefs.favoriteIds));
-                localStorage.setItem(COMPARE_KEY, JSON.stringify(prefs.compareIds));
-                emitStoreChange();
-              } catch {}
-            }
-            if (!cancelled) setAuthChecked(true);
-            return;
-          } catch {
-            // Fall back to OTP session check if Firestore sync fails temporarily
-          }
+        const apiUser = await fetchAuthenticatedApiUser(fbUser);
+        if (cancelled) return;
+        setUser(apiUser);
+        if (apiUser) {
+          saveProfileMeta({
+            name: apiUser.name ?? fbUser?.displayName ?? "Host",
+            email: fbUser?.email ?? getProfileMetaSnapshot().email,
+          });
         }
-
-        try {
-          const res = await fetch("/api/v1/auth/me", { cache: "no-store" });
-          const data = res.ok ? ((await res.json()) as User) : null;
-          if (!cancelled) {
-            setUser(data);
-            setAuthChecked(true);
-          }
-        } catch {
-          if (!cancelled) {
-            setUser(null);
-            setAuthChecked(true);
-          }
-        }
+        setAuthChecked(true);
       });
+    }).catch(() => {
+      if (!cancelled) setAuthChecked(true);
     });
-
     return () => {
       cancelled = true;
       unsub();
@@ -346,41 +302,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         loadFirebaseClient(),
         import("firebase/auth"),
       ]);
-      const { loadUserPreferences, syncFirebaseUserProfile } = await loadFirestoreRepo();
       const cred = await signInWithPopup(auth, googleProvider);
       setFirebaseUser(cred.user);
-      const synced = await syncFirebaseUserProfile(cred.user);
+      const apiUser = await fetchAuthenticatedApiUser(cred.user);
+      if (!apiUser) {
+        notify(pickLang(lang, {
+          az: "Bu Google hesabında təsdiqlənmiş telefon nömrəsi yoxdur. Rezervasiya üçün telefonla OTP təsdiqi tələb olunur.",
+          en: "This Google account has no verified phone number. Verify a phone with OTP to use reservations.",
+          ru: "В аккаунте Google нет подтверждённого номера телефона. Для бронирования подтвердите телефон через OTP.",
+        }));
+        return null;
+      }
       saveProfileMeta({
-        name: synced.name ?? cred.user.displayName ?? "Host",
+        name: apiUser.name ?? cred.user.displayName ?? "Host",
         email: cred.user.email ?? getProfileMetaSnapshot().email,
       });
-      const prefs = await loadUserPreferences(cred.user.uid).catch(() => null);
-      if (prefs) {
-        try {
-          localStorage.setItem(FAVORITE_KEY, JSON.stringify(prefs.favoriteIds));
-          localStorage.setItem(COMPARE_KEY, JSON.stringify(prefs.compareIds));
-          emitStoreChange();
-        } catch {}
-      }
-      notify(
-        pickLang(lang, {
-          az: "Google hesabı ilə daxil oldunuz!",
-          en: "Signed in with Google!",
-          ru: "Вход через Google выполнен!",
-        }),
-      );
-      completeOtpSuccess(synced);
-      return synced;
+      notify(pickLang(lang, {
+        az: "Google hesabı ilə daxil oldunuz!",
+        en: "Signed in with Google!",
+        ru: "Вход через Google выполнен!",
+      }));
+      completeOtpSuccess(apiUser);
+      return apiUser;
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (!msg.includes("popup-closed-by-user") && !msg.includes("cancelled-popup-request")) {
-        notify(
-          pickLang(lang, {
-            az: "Google ilə giriş alınmadı.",
-            en: "Google sign-in failed.",
-            ru: "Не удалось войти через Google.",
-          }),
-        );
+        notify(pickLang(lang, {
+          az: "Google ilə giriş alınmadı.",
+          en: "Google sign-in failed.",
+          ru: "Не удалось войти через Google.",
+        }));
       }
       return null;
     } finally {
