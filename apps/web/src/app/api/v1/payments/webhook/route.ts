@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
     let event: {
       id?: string;
       type?: string;
-      data?: { object?: { metadata?: { reservationId?: string }; payment_status?: string; amount_total?: number; payment_intent?: string | { id?: string } } };
+      data?: { object?: { metadata?: { reservationId?: string }; payment_status?: string; amount_total?: number; currency?: string; payment_intent?: string | { id?: string } } };
     };
     try {
       event = JSON.parse(rawBody) as typeof event;
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
       const amountQepik = event.data?.object?.amount_total;
       const intent = event.data?.object?.payment_intent;
       const providerTransactionId = typeof intent === "string" ? intent : intent?.id ?? event.id ?? "";
-      if (!Number.isSafeInteger(amountQepik) || !providerTransactionId || !event.id) {
+      if (!Number.isSafeInteger(amountQepik) || !providerTransactionId || !event.id || event.data?.object?.currency?.toLowerCase() !== "azn") {
         return NextResponse.json({ code: "BAD_REQUEST", message: "Stripe ödəniş məbləği və identifikatoru yoxdur.", details: [] }, { status: 400 });
       }
       try {
