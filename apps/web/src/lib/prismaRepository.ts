@@ -59,6 +59,18 @@ function readMenuDishes(value: Prisma.JsonValue): QuoteDish[] {
 }
 
 export async function computePrismaQuote(selection: Selection): Promise<{ status: 200; quote: Quote } | { status: 404 | 422; message: string }> {
+  if (
+    !selection ||
+    typeof selection.hallId !== "string" ||
+    typeof selection.packageId !== "string" ||
+    !Number.isInteger(selection.guests) ||
+    !Array.isArray(selection.swaps) ||
+    !Array.isArray(selection.extraDishIds) ||
+    selection.swaps.some((swap) => !swap || typeof swap.removeDishId !== "string" || typeof swap.addDishId !== "string") ||
+    selection.extraDishIds.some((id) => typeof id !== "string")
+  ) {
+    return { status: 422, message: "Menyu seçimi natamamdır." };
+  }
   const hall = await prisma.hall.findUnique({
     where: { id: selection.hallId },
     select: { id: true, venueId: true, maxCapacity: true },
