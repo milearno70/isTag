@@ -8,7 +8,11 @@ import { useApp } from "./AppProvider";
 
 type AdminVenue = components["schemas"]["AdminVenue"];
 type Payment = components["schemas"]["Payment"];
-type Refund = components["schemas"]["Refund"];
+type Refund = components["schemas"]["Refund"] & {
+  provider?: string;
+  providerRefundId?: string | null;
+  processing?: "MANUAL_REQUIRED" | "AUTOMATIC";
+};
 
 interface PartnerApplication {
   id: string;
@@ -80,6 +84,7 @@ export function AdminDashboard() {
   const [dangerModal, setDangerModal] = useState<DangerModal | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [refundAmountAzn, setRefundAmountAzn] = useState("");
+  const [refundIdempotencyKey, setRefundIdempotencyKey] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
 
@@ -333,11 +338,14 @@ export function AdminDashboard() {
             `/api/v1/admin/payments/${encodeURIComponent(dangerModal.payment.id)}/refund`,
             {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                "Idempotency-Key": refundIdempotencyKey,
+              },
               body: JSON.stringify({ amount: amountQepik }),
             },
           );
-          const data = (await res.json().catch(() => ({}))) as { message?: string };
+          const data = (await res.json().catch(() => ({}))) as { message?: string; status?: string; processing?: string; provider?: string };
           if (!res.ok) {
             notify(
               data.message ??
@@ -350,17 +358,30 @@ export function AdminDashboard() {
             return;
           }
           notify(
-            pickLang(lang, {
-              az: "Geri ödəniş (refund) tamamlandı",
-              en: "Refund processed",
-              ru: "Возврат выполнен",
-            }),
+            data.status === "PENDING"
+              ? pickLang(lang, {
+                  az: data.processing === "MANUAL_REQUIRED" || data.provider === "epoint"
+                    ? "Refund sorğusu yaradıldı; Epoint üzrə manual emal tələb olunur."
+                    : "Refund sorğusu qəbul edildi; provayder təsdiqi gözlənilir.",
+                  en: data.processing === "MANUAL_REQUIRED" || data.provider === "epoint"
+                    ? "Refund request created; manual Epoint processing is required."
+                    : "Refund request accepted; provider confirmation is pending.",
+                  ru: data.processing === "MANUAL_REQUIRED" || data.provider === "epoint"
+                    ? "Запрос создан; требуется ручная обработка Epoint."
+                    : "Запрос принят; ожидается подтверждение провайдера.",
+                })
+              : pickLang(lang, {
+                  az: data.status === "REJECTED" ? "Provayder refund əməliyyatını rədd etdi." : "Geri ödəniş tamamlandı.",
+                  en: data.status === "REJECTED" ? "The provider rejected the refund." : "Refund processed.",
+                  ru: data.status === "REJECTED" ? "Провайдер отклонил возврат." : "Возврат выполнен.",
+                }),
           );
         }
 
         setDangerModal(null);
         setRejectReason("");
         setRefundAmountAzn("");
+        setRefundIdempotencyKey("");
         setRefreshTick((t) => t + 1);
       } finally {
         setActionBusy(false);
@@ -713,6 +734,7 @@ export function AdminDashboard() {
                           type="button"
                           onClick={() => {
                             setRefundAmountAzn(String(Math.round(p.amount / 100)));
+                            setRefundIdempotencyKey(crypto.randomUUID());
                             setDangerModal({ type: "CREATE_REFUND", payment: p });
                           }}
                           className="rounded-lg border border-rose-200 px-3 py-1 font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900"
