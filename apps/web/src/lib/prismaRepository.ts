@@ -426,3 +426,10 @@ export async function createPrismaPartnerApplication(input: {
     },
   };
 }
+
+
+export async function updatePrismaUserName(user: User, name: string) {
+  const databaseUser = await ensureDatabaseUser(user);
+  const updated = await prisma.user.update({ where: { id: databaseUser.id }, data: { name } });
+  return { id: updated.id, phone: updated.phone, name: updated.name, role: user.role };
+}
