@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   applyPaymentWebhook,
   createUserReservation,
@@ -15,6 +15,7 @@ import {
   verifyStripeWebhookSignature,
   getPaymentGatewayStatus,
   resolveSafeAppOrigin,
+  createStripeRefund,
 } from "./paymentGateway";
 import { generateNumericOtp, hashOtpValue, verifyHashedOtp, getSmsGatewayStatus } from "./smsGateway";
 import type { NextRequest } from "next/server";
@@ -99,6 +100,36 @@ describe("Production configuration must fail closed", () => {
     } finally {
       if (previous.nodeEnv === undefined) delete mutableEnv.NODE_ENV; else mutableEnv.NODE_ENV = previous.nodeEnv;
       if (previous.otpSecret === undefined) delete process.env.OTP_HMAC_SECRET; else process.env.OTP_HMAC_SECRET = previous.otpSecret;
+    }
+  });
+});
+
+describe("Stripe refund adapter", () => {
+  it("sends the exact amount with a stable idempotency key", async () => {
+    const previous = process.env.STRIPE_SECRET_KEY;
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ id: "re_test_123", status: "succeeded" }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
+    try {
+      process.env.STRIPE_SECRET_KEY = "sk_test_refund";
+      vi.stubGlobal("fetch", fetchMock);
+      const result = await createStripeRefund({
+        paymentIntentId: "pi_test_123",
+        amountQepik: 1250,
+        idempotencyKey: "istag-refund:refund-123",
+        refundId: "refund-123",
+      });
+      expect(result).toEqual({ id: "re_test_123", status: "succeeded" });
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe("https://api.stripe.com/v1/refunds");
+      expect(new Headers(init.headers).get("Idempotency-Key")).toBe("istag-refund:refund-123");
+      expect(new URLSearchParams(String(init.body)).get("amount")).toBe("1250");
+      expect(new URLSearchParams(String(init.body)).get("payment_intent")).toBe("pi_test_123");
+    } finally {
+      vi.unstubAllGlobals();
+      if (previous === undefined) delete process.env.STRIPE_SECRET_KEY;
+      else process.env.STRIPE_SECRET_KEY = previous;
     }
   });
 });
