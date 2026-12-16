@@ -837,6 +837,34 @@ export function AdminDashboard() {
                       {r.processing === "MANUAL_REQUIRED" && (
                         <span className="ml-2 text-amber-600">{pickLang(lang, { az: "Manual", en: "Manual", ru: "Вручную" })}</span>
                       )}
+                      {r.status === "PENDING" && r.provider === "stripe" && (
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={async () => {
+                            setActionBusy(true);
+                            try {
+                              const response = await fetch(`/api/v1/admin/refunds/${encodeURIComponent(r.id)}/process`, { method: "POST" });
+                              const result = (await response.json().catch(() => ({}))) as { status?: string; message?: string };
+                              if (!response.ok) {
+                                notify(result.message ?? pickLang(lang, { az: "Refund yoxlanıla bilmədi.", en: "Could not reconcile refund.", ru: "Не удалось сверить возврат." }));
+                              } else {
+                                notify(result.status === "PROCESSED"
+                                  ? pickLang(lang, { az: "Refund provayder tərəfindən təsdiqləndi.", en: "Refund confirmed by provider.", ru: "Возврат подтверждён провайдером." })
+                                  : pickLang(lang, { az: "Refund hələ gözləmədədir.", en: "Refund is still pending.", ru: "Возврат всё ещё ожидает." }));
+                                setRefreshTick((tick) => tick + 1);
+                              }
+                            } catch {
+                              notify(pickLang(lang, { az: "Refund statusu yoxlanılmadı.", en: "Refund status could not be checked.", ru: "Не удалось проверить статус возврата." }));
+                            } finally {
+                              setActionBusy(false);
+                            }
+                          }}
+                          className="mt-1 block text-[11px] font-semibold text-indigo-600 underline disabled:opacity-50"
+                        >
+                          {pickLang(lang, { az: "Yenidən yoxla", en: "Retry / check", ru: "Повторить / проверить" })}
+                        </button>
+                      )}
                     </td>
                     <td className="py-3 text-slate-500">{r.createdAt.slice(0, 10)}</td>
                   </tr>
