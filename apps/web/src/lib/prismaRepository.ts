@@ -607,3 +607,54 @@ export async function updatePrismaPartnerPackage(user: User, packageId: string, 
   });
   return { status: 200 as const, pkg: { id: updated.id, name: updated.name, type: input.type, pricePerPerson: Math.round(Number(updated.pricePerPerson ?? 0) * 100), dishes: dishPayload } };
 }
+
+
+export async function listPrismaAdminPayments() {
+  const rows = await prisma.payment.findMany({ orderBy: { createdAt: "desc" } });
+  return rows.map((payment) => ({
+    id: payment.id,
+    reservationId: payment.bookingId,
+    amount: Math.round(Number(payment.grossAmount) * 100),
+    status: payment.status === "SUCCEEDED" ? "PAID" as const : payment.status === "REFUNDED" || payment.status === "PARTIALLY_REFUNDED" ? "REFUNDED" as const : payment.status === "FAILED" ? "FAILED" as const : "PENDING" as const,
+    createdAt: payment.createdAt.toISOString(),
+  }));
+}
+
+export async function createPrismaAdminRefund(paymentId: string, amountQepik: number) {
+  if (!Number.isInteger(amountQepik) || amountQepik < 1) return { status: 400 as const, code: "INVALID_AMOUNT", message: "Geri ödəniş məbləği müsbət tam ədəd olmalıdır." };
+  const payment = await prisma.payment.findUnique({ where: { id: paymentId }, include: { refunds: true } });
+  if (!payment) return { status: 404 as const, code: "NOT_FOUND", message: "Ödəniş tapılmadı." };
+  if (payment.status !== "SUCCEEDED") return { status: 409 as const, code: "NOT_REFUNDABLE", message: "Yalnız uğurlu ödənişlər geri qaytarıla bilər." };
+  const alreadyReserved = payment.refunds.filter((refund) => refund.status !== "REJECTED").reduce((sum, refund) => sum + Number(refund.amount), 0);
+  const remainingQepik = Math.round((Number(payment.grossAmount) - alreadyReserved) * 100);
+  if (amountQepik > remainingQepik) return { status: 422 as const, code: "AMOUNT_EXCEEDS_PAYMENT", message: "Geri ödəniş məbləği qalan ödənişdən böyük ola bilməz." };
+  const refund = await prisma.refund.create({
+    data: {
+      paymentId: payment.id,
+      bookingId: payment.bookingId,
+      amount: amountQepik / 100,
+      reason: "Admin tərəfindən başladılmış geri ödəniş",
+      status: "REQUESTED",
+    },
+  });
+  return { status: 201 as const, refund: { id: refund.id, paymentId: refund.paymentId, amount: amountQepik, status: "PENDING" as const, createdAt: refund.createdAt.toISOString() } };
+}
+
+export async function setPrismaAdminVenueCommission(venueId: string, commissionBps: number) {
+  if (!Number.isInteger(commissionBps) || commissionBps < 0 || commissionBps > 10000) return { status: 400 as const, code: "INVALID_COMMISSION", message: "Komissiya 0 ilə 10000 bps arasında olmalıdır." };
+  const venue = await prisma.venue.findUnique({ where: { id: venueId } });
+  if (!venue) return { status: 404 as const, code: "NOT_FOUND", message: "Məkan tapılmadı." };
+  const updated = await prisma.venue.update({ where: { id: venueId }, data: { commissionRate: commissionBps / 100 } });
+  return { status: 200 as const, venue: { id: updated.id, name: updated.name, category: updated.category, status: updated.status === "ARCHIVED" ? "REJECTED" as const : updated.status as "PENDING" | "APPROVED" | "REJECTED", commissionBps } };
+}
+
+export async function listPrismaPartnerOrders(user: User) {
+  const rows = await prisma.booking.findMany({
+    where: {
+      venue: { OR: [{ owner: { is: { phone: user.phone } } }, { staff: { some: { phone: user.phone } } }] },
+    },
+    include: { venue: { select: { name: true } } },
+    orderBy: [{ eventDate: "desc" }, { createdAt: "desc" }],
+  });
+  return rows.map(toApiReservation);
+}
