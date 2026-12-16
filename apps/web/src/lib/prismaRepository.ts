@@ -145,7 +145,7 @@ async function findPartnerOwnedVenue(user: User, venueId: string) {
     where: {
       id: venueId,
       OR: [
-        { owner: { phone: user.phone } },
+        { owner: { is: { phone: user.phone } } },
         { staff: { some: { phone: user.phone } } },
       ],
     },
@@ -250,6 +250,7 @@ export async function createPrismaPartnerDish(user: User, venueId: string, input
 }
 
 export async function updatePrismaPartnerDish(user: User, dishId: string, input: { name: string; category: string; pricePerPerson: number; available: boolean }) {
+  if (!input.name.trim() || !Number.isFinite(input.pricePerPerson) || input.pricePerPerson < 0) return { status: 400 as const, code: "INVALID_DISH", message: "Yemək məlumatları yanlışdır." };
   const item = await prisma.menuItem.findUnique({ where: { id: dishId }, select: { venueId: true, kind: true } });
   if (!item) return { status: 404 as const, code: "NOT_FOUND", message: "Yemək tapılmadı." };
   if (item.kind !== "EXTRA" || !(await findPartnerOwnedVenue(user, item.venueId))) return { status: 403 as const, code: "FORBIDDEN", message: "Bu yeməyi dəyişmək icazəniz yoxdur." };
@@ -414,7 +415,7 @@ export async function createPrismaPartnerApplication(input: {
       category: input.category,
       district: input.district?.trim() || null,
       address: input.address?.trim() || null,
-      capacityEstimate: Number.isInteger(input.capacityEstimate) && (input.capacityEstimate ?? 0) > 0 ? input.capacityEstimate : null,
+      capacityEstimate: typeof input.capacityEstimate === "number" && Number.isInteger(input.capacityEstimate) && input.capacityEstimate > 0 ? input.capacityEstimate : null,
       notes: input.notes?.trim() || null,
     },
   });
