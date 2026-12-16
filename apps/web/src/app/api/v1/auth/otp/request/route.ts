@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isValidAzPhone } from "@/lib/reservation";
 import { dispatchOtpViaSmsGateway } from "@/lib/smsGateway";
-import { getOtpResendTtl, saveOtpState } from "@/lib/redisState";
+import { claimOtpResend, saveOtpState } from "@/lib/redisState";
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
 
   let resendTtl: number;
   try {
-    resendTtl = await getOtpResendTtl(phone);
+    resendTtl = await claimOtpResend(phone, 60);
   } catch {
     return NextResponse.json(
       { code: "AUTH_STORAGE_UNAVAILABLE", message: "Təsdiq xidməti hazırda əlçatan deyil.", details: [] },
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
       {
         codeHash: dispatch.codeHash,
         externalVerify: dispatch.externalVerify,
-        expiresAt: Date.now() + 120_000,
+        expiresAt: Date.now() + 5 * 60_000,
         attempts: 0,
       },
       60,
