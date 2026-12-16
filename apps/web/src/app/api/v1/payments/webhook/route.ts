@@ -99,6 +99,13 @@ export async function POST(request: NextRequest) {
   }
 
   // 3. Generic HMAC-SHA256 webhook (`X-Signature`)
+  // A committed demo key must never authenticate production callbacks.
+  if (process.env.NODE_ENV === "production" && !process.env.PAYMENT_WEBHOOK_SECRET?.trim()) {
+    return NextResponse.json(
+      { code: "WEBHOOK_NOT_CONFIGURED", message: "Webhook secret konfiqurasiya edilməyib.", details: [] },
+      { status: 503 },
+    );
+  }
   const expectedSecret = getWebhookSecret();
   if (!genericSig || !verifyGenericHmacWebhookSignature(rawBody, genericSig, expectedSecret)) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "Yanlış webhook imzası.", details: [] }, { status: 401 });
