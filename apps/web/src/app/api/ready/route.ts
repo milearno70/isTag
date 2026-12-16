@@ -35,7 +35,22 @@ export async function GET() {
       return NextResponse.json({ status: "not_ready", reason: "payment_webhook_not_configured" }, { status: 503 });
     }
 
-    if (!process.env.APP_URL?.trim() || !process.env.CRON_SECRET?.trim() || Buffer.byteLength(process.env.CRON_SECRET, "utf8") < 32) {
+    let appOrigin: URL;
+    try {
+      appOrigin = new URL(process.env.APP_URL ?? "");
+    } catch {
+      return NextResponse.json({ status: "not_ready", reason: "application_or_cron_configuration_missing" }, { status: 503 });
+    }
+    if (
+      appOrigin.protocol !== "https:" ||
+      appOrigin.username ||
+      appOrigin.password ||
+      appOrigin.pathname !== "/" ||
+      appOrigin.search ||
+      appOrigin.hash ||
+      !process.env.CRON_SECRET?.trim() ||
+      Buffer.byteLength(process.env.CRON_SECRET, "utf8") < 32
+    ) {
       return NextResponse.json({ status: "not_ready", reason: "application_or_cron_configuration_missing" }, { status: 503 });
     }
 
