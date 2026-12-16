@@ -201,10 +201,13 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
 
       const removed = await deletePrismaPartnerBlock(partner, block.block.id);
       expect(removed.status).toBe(204);
+      const reopened = await getPrismaPartnerCalendar(partner, hallId, date, date);
+      expect(reopened.status).toBe(200);
+      if (reopened.status === 200) expect(reopened.items.every((item) => item.status === "FREE")).toBe(true);
     } finally {
       await prisma.menuItem.deleteMany({ where: { id: { in: createdMenuIds } } });
       await prisma.availabilityCalendar.deleteMany({
-        where: { hallId, date: new Date(date + "T00:00:00.000Z"), note: "partner-manual-block" },
+        where: { hallId, date: new Date(date + "T00:00:00.000Z") },
       });
     }
   });
