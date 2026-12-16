@@ -52,6 +52,14 @@
 - [ ] Capture desktop and mobile screenshots for visual review.
 - [ ] Reconcile any runtime/build failures.
 
+## Phase 6 — Performance and bundle analysis
+
+- [x] Baseline production output and identify the largest client chunks and static assets.
+- [x] Defer Firebase/Auth and Firestore runtime modules from the global initial provider path.
+- [x] Recompress public venue images and remove verified-unused duplicate source copies.
+- [x] Record bundle and asset measurements in `PERFORMANCE_ANALYSIS.md`.
+- [ ] Capture managed Preview Lighthouse/browser-trace metrics for LCP, initial JavaScript transfer, and route navigation.
+
 ## Known remaining work
 
 Live PostgreSQL repository persistence, cleanup of the legacy mock domain adapter, automatic expiry workers, live SMS delivery, and live payment provider configuration remain. Redis-backed routes require `REDIS_URL`; when it is absent, the sandbox/test compatibility adapter is used so the existing Preview and tests remain functional. The UI and safe integration boundaries remain in place; no live provider success is claimed.

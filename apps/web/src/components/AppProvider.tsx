@@ -1,21 +1,25 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type User as FirebaseUser,
-} from "firebase/auth";
+import type { User as FirebaseUser } from "firebase/auth";
 import type { components } from "@/lib/api/schema";
-import { auth, googleProvider } from "@/lib/firebase";
-import {
-  loadUserPreferences,
-  saveUserPreferences,
-  syncFirebaseUserProfile,
-} from "@/lib/firestoreRepo";
 import { pickLang, type Lang } from "@/lib/i18n";
 import { DEFAULT_COMPARE_IDS } from "@/lib/mockData";
+
+type FirebaseClient = typeof import("@/lib/firebase");
+type FirestoreRepo = typeof import("@/lib/firestoreRepo");
+let firebaseClientPromise: Promise<FirebaseClient> | undefined;
+let firestoreRepoPromise: Promise<FirestoreRepo> | undefined;
+
+function loadFirebaseClient() {
+  firebaseClientPromise ??= import("@/lib/firebase");
+  return firebaseClientPromise;
+}
+
+function loadFirestoreRepo() {
+  firestoreRepoPromise ??= import("@/lib/firestoreRepo");
+  return firestoreRepoPromise;
+}
 
 export type { Lang };
 export type User = components["schemas"]["User"];
@@ -224,6 +228,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshUser = useCallback(async (): Promise<User | null> => {
+    const [{ auth }, { syncFirebaseUserProfile }] = await Promise.all([loadFirebaseClient(), loadFirestoreRepo()]);
     const currentFb = auth.currentUser;
     if (currentFb) {
       try {
@@ -257,46 +262,50 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
 
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+    let unsub = () => {};
+    void Promise.all([loadFirebaseClient(), loadFirestoreRepo(), import("firebase/auth")]).then(([{ auth }, { loadUserPreferences, syncFirebaseUserProfile }, { onAuthStateChanged }]) => {
       if (cancelled) return;
-      setFirebaseUser(fbUser);
-      if (fbUser) {
-        try {
-          const synced = await syncFirebaseUserProfile(fbUser);
-          if (cancelled) return;
-          setUser(synced);
-          saveProfileMeta({
-            name: synced.name ?? fbUser.displayName ?? "Host",
-            email: fbUser.email ?? getProfileMetaSnapshot().email,
-          });
-          const prefs = await loadUserPreferences(fbUser.uid).catch(() => null);
-          if (!cancelled && prefs) {
-            try {
-              localStorage.setItem(FAVORITE_KEY, JSON.stringify(prefs.favoriteIds));
-              localStorage.setItem(COMPARE_KEY, JSON.stringify(prefs.compareIds));
-              emitStoreChange();
-            } catch {}
+      unsub = onAuthStateChanged(auth, async (fbUser) => {
+        if (cancelled) return;
+        setFirebaseUser(fbUser);
+        if (fbUser) {
+          try {
+            const synced = await syncFirebaseUserProfile(fbUser);
+            if (cancelled) return;
+            setUser(synced);
+            saveProfileMeta({
+              name: synced.name ?? fbUser.displayName ?? "Host",
+              email: fbUser.email ?? getProfileMetaSnapshot().email,
+            });
+            const prefs = await loadUserPreferences(fbUser.uid).catch(() => null);
+            if (!cancelled && prefs) {
+              try {
+                localStorage.setItem(FAVORITE_KEY, JSON.stringify(prefs.favoriteIds));
+                localStorage.setItem(COMPARE_KEY, JSON.stringify(prefs.compareIds));
+                emitStoreChange();
+              } catch {}
+            }
+            if (!cancelled) setAuthChecked(true);
+            return;
+          } catch {
+            // Fall back to OTP session check if Firestore sync fails temporarily
           }
-          if (!cancelled) setAuthChecked(true);
-          return;
-        } catch {
-          // Fall back to OTP session check if Firestore sync fails temporarily
         }
-      }
 
-      try {
-        const res = await fetch("/api/v1/auth/me", { cache: "no-store" });
-        const data = res.ok ? ((await res.json()) as User) : null;
-        if (!cancelled) {
-          setUser(data);
-          setAuthChecked(true);
+        try {
+          const res = await fetch("/api/v1/auth/me", { cache: "no-store" });
+          const data = res.ok ? ((await res.json()) as User) : null;
+          if (!cancelled) {
+            setUser(data);
+            setAuthChecked(true);
+          }
+        } catch {
+          if (!cancelled) {
+            setUser(null);
+            setAuthChecked(true);
+          }
         }
-      } catch {
-        if (!cancelled) {
-          setUser(null);
-          setAuthChecked(true);
-        }
-      }
+      });
     });
 
     return () => {
@@ -307,6 +316,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => null);
+    const [{ auth }, { signOut }] = await Promise.all([loadFirebaseClient(), import("firebase/auth")]);
     if (auth.currentUser) {
       await signOut(auth).catch(() => null);
     }
@@ -332,6 +342,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const signInWithGoogle = useCallback(async (): Promise<User | null> => {
     setAuthBusy(true);
     try {
+      const [{ auth, googleProvider }, { signInWithPopup }] = await Promise.all([
+        loadFirebaseClient(),
+        import("firebase/auth"),
+      ]);
+      const { loadUserPreferences, syncFirebaseUserProfile } = await loadFirestoreRepo();
       const cred = await signInWithPopup(auth, googleProvider);
       setFirebaseUser(cred.user);
       const synced = await syncFirebaseUserProfile(cred.user);
@@ -428,7 +443,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         emitStoreChange();
       } catch {}
       if (firebaseUser) {
-        void saveUserPreferences(firebaseUser.uid, getFavSnapshot(), next).catch(() => {});
+        void loadFirestoreRepo().then(({ saveUserPreferences }) => saveUserPreferences(firebaseUser.uid, getFavSnapshot(), next)).catch(() => {});
       }
     },
     [firebaseUser, lang, notify],
@@ -442,7 +457,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         emitStoreChange();
       } catch {}
       if (firebaseUser) {
-        void saveUserPreferences(firebaseUser.uid, getFavSnapshot(), next).catch(() => {});
+        void loadFirestoreRepo().then(({ saveUserPreferences }) => saveUserPreferences(firebaseUser.uid, getFavSnapshot(), next)).catch(() => {});
       }
       notify(
         pickLang(lang, {
@@ -465,7 +480,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         emitStoreChange();
       } catch {}
       if (firebaseUser) {
-        void saveUserPreferences(firebaseUser.uid, next, getCompareSnapshot()).catch(() => {});
+        void loadFirestoreRepo().then(({ saveUserPreferences }) => saveUserPreferences(firebaseUser.uid, next, getCompareSnapshot())).catch(() => {});
       }
       notify(
         exists
