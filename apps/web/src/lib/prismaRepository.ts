@@ -139,7 +139,7 @@ export async function listPrismaReservations(user: User, scope: "active" | "past
   await prisma.$queryRaw`SELECT istag_expire_held_bookings()`;
   const statuses: BookingStatus[] = scope === "active" ? ["HELD", "CONFIRMED"] : ["COMPLETED", "CANCELLED", "EXPIRED"];
   const rows = await prisma.booking.findMany({
-    where: { user: { phone: user.phone }, status: { in: statuses } },
+    where: { user: { is: { phone: user.phone } }, status: { in: statuses } },
     include: { venue: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
   });
@@ -651,7 +651,7 @@ export async function setPrismaAdminVenueCommission(venueId: string, commissionB
 export async function listPrismaPartnerOrders(user: User) {
   const rows = await prisma.booking.findMany({
     where: {
-      venue: { OR: [{ owner: { is: { phone: user.phone } } }, { staff: { some: { phone: user.phone } } }] },
+      venue: { is: { OR: [{ owner: { is: { phone: user.phone } } }, { staff: { some: { phone: user.phone } } }] } },
     },
     include: { venue: { select: { name: true } } },
     orderBy: [{ eventDate: "desc" }, { createdAt: "desc" }],
