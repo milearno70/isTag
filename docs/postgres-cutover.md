@@ -31,5 +31,5 @@ The scheduled workflow is skipped until both secrets exist.
 
 - Refunds are recorded as `REQUESTED`; the payment-provider refund execution and reconciliation step still requires provider-specific integration.
 - Cancellation refund policy remains a business decision and is not inferred by the database.
-- Redis remains responsible for OTP state and reservation locks; PostgreSQL stores user sessions as SHA-256 token hashes.
+- Redis remains responsible for OTP state and reservation locks; PostgreSQL stores user sessions as SHA-256 token hashes. Existing Redis-only sessions are not migrated, so users will need to sign in again after enabling PostgreSQL sessions.
 - Staff and admin authorization is enforced by API role checks; SQL reporting views are not a substitute for authorization.
