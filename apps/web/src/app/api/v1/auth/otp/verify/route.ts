@@ -67,6 +67,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  let attempts: number;
+  try {
+    attempts = await incrementOtpAttempts(phone);
+  } catch {
+    return NextResponse.json({ code: "AUTH_STORAGE_UNAVAILABLE", message: "Təsdiq xidməti hazırda əlçatan deyil.", details: [] }, { status: 503 });
+  }
+  if (attempts === 0) {
+    return NextResponse.json(
+      { code: "TOO_MANY_ATTEMPTS", message: "Çox sayda yanlış cəhd. Yeni kod istəyin.", details: [] },
+      { status: 429 },
+    );
+  }
+
   const externalVerified = challenge.externalVerify
     ? await checkTwilioVerifyOtp(phone, code)
     : undefined;
@@ -75,12 +88,6 @@ export async function POST(request: NextRequest) {
     : Boolean(challenge.codeHash && verifyHashedOtp(phone, code, challenge.codeHash));
 
   if (!matched) {
-    let attempts: number;
-    try {
-      attempts = await incrementOtpAttempts(phone);
-    } catch {
-      return NextResponse.json({ code: "AUTH_STORAGE_UNAVAILABLE", message: "Təsdiq xidməti hazırda əlçatan deyil.", details: [] }, { status: 503 });
-    }
     return NextResponse.json(
       { code: "INVALID_OTP", message: `Kod yanlışdır (${Math.max(0, 5 - attempts)} cəhd qalıb).`, details: [] },
       { status: 400 },
