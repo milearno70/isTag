@@ -61,7 +61,7 @@ export function RestaurantDiscovery() {
     }
   }, [applied]);
 
-  useEffect(() => { void load(1); }, [load]);
+  useEffect(() => { void Promise.resolve().then(() => load(1)); }, [load]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
