@@ -24,6 +24,8 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
   const { user, firebaseUser, openOtpModal } = useApp();
   const [date, setDate] = useState(bakuToday());
   const [time, setTime] = useState("");
+  const [waitlistTime, setWaitlistTime] = useState("19:00");
+  const [waitlistMessage, setWaitlistMessage] = useState("");
   const [slots, setSlots] = useState<Array<{ time: string; availableTables: number; available: boolean }>>([]);
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [availabilityError, setAvailabilityError] = useState("");
@@ -113,6 +115,30 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
     }
   }
 
+  async function joinWaitlist() {
+    if (!user) { openOtpModal(); return; }
+    setWaitlistMessage("");
+    try {
+      const start = new Date(`${date}T${waitlistTime}:00+04:00`);
+      const end = new Date(start.getTime() + Number(duration) * 60_000);
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (firebaseUser) {
+        const token = await firebaseUser.getIdToken().catch(() => "");
+        if (token) headers.Authorization = "Bearer " + token;
+      }
+      const response = await fetch("/api/v1/waitlist", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ venueId, date, startsAt: start.toISOString(), endsAt: end.toISOString(), partySize: Number(partySize) }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.message || "Gözləmə siyahısına qoşulmaq mümkün olmadı.");
+      setWaitlistMessage("Gözləmə siyahısına əlavə olundunuz. Masa boşaldıqda sizə bildiriş göndəriləcək.");
+    } catch (err) {
+      setWaitlistMessage(err instanceof Error ? err.message : "Xəta baş verdi.");
+    }
+  }
+
   return (
     <section className="mx-auto w-full max-w-2xl rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
       <div className="mb-6">
@@ -159,6 +185,17 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
           {busy ? "Yoxlanılır..." : user ? "Masa rezerv et" : "Daxil ol və rezerv et"}
         </button>
       </form>
+
+      <div className="mt-5 rounded-2xl border border-dashed border-slate-300 p-4 dark:border-slate-700">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><p className="text-sm font-bold text-slate-800 dark:text-slate-100">Uyğun masa tapılmadı?</p><p className="mt-1 text-xs text-slate-500">İstədiyiniz vaxt üçün gözləmə siyahısına qoşulun.</p></div>
+          <div className="flex items-center gap-2">
+            <input type="time" value={waitlistTime} onChange={(e) => setWaitlistTime(e.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-2 py-2 text-sm dark:border-slate-700" />
+            <button type="button" onClick={() => void joinWaitlist()} className="rounded-lg border border-[#142D63] px-3 py-2 text-xs font-semibold text-[#142D63] dark:border-slate-500 dark:text-white">Gözləmə siyahısına qoşul</button>
+          </div>
+        </div>
+        {waitlistMessage && <p role="status" className="mt-3 text-xs text-slate-600 dark:text-slate-300">{waitlistMessage}</p>}
+      </div>
 
       {reservation && (
         <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/30">
