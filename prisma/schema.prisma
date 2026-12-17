@@ -174,6 +174,7 @@ model Venue {
   tableReservations TableReservation[]
   favorites Favorite[]
   waitlistEntries WaitlistEntry[]
+  cancellationPolicy CancellationPolicy?
 
   @@index([status, category])
   @@index([district])
@@ -547,4 +548,18 @@ model QRCheckIn {
 
   @@index([checkedInAt])
   @@map("qr_check_ins")
+}
+
+
+model CancellationPolicy {
+  id                       String   @id @default(uuid()) @db.Uuid
+  venueId                  String   @unique @map("venue_id") @db.Uuid
+  freeCancellationDays     Int      @default(7) @map("free_cancellation_days")
+  refundBeforeDeadlinePct  Int      @default(100) @map("refund_before_deadline_pct")
+  refundAfterDeadlinePct   Int      @default(0) @map("refund_after_deadline_pct")
+  noShowRefundPct          Int      @default(0) @map("no_show_refund_pct")
+  updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  venue                    Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@map("cancellation_policies")
 }
