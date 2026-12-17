@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 
 type VenueResult = {
   id: string;
@@ -35,7 +35,7 @@ export function RestaurantDiscovery() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
 
-  async function load(nextPage = 1) {
+  const load = useCallback(async (nextPage = 1) => {
     setBusy(true);
     setError("");
     try {
@@ -59,9 +59,9 @@ export function RestaurantDiscovery() {
     } finally {
       setBusy(false);
     }
-  }
+  }, [applied]);
 
-  useEffect(() => { void load(1); }, [applied]);
+  useEffect(() => { void load(1); }, [load]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
