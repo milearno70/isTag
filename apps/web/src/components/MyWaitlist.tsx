@@ -50,7 +50,7 @@ export function MyWaitlist() {
   }
 
   if (!user) {
-    return <main className="mx-auto max-w-3xl px-4 py-16 text-center"><h1 className="text-2xl font-bold">Gözləmə siyahım</h1><p className="mt-2 text-sm text-slate-500">Gözləmə siyahısını görmək üçün daxil olun.</p><button onClick={openOtpModal} className="mt-5 rounded-xl bg-[#142D63] px-5 py-2.5 text-sm font-semibold text-white">Daxil ol</button></main>;
+    return <main className="mx-auto max-w-3xl px-4 py-16 text-center"><h1 className="text-2xl font-bold">Gözləmə siyahım</h1><p className="mt-2 text-sm text-slate-500">Gözləmə siyahısını görmək üçün daxil olun.</p><button onClick={() => openOtpModal()} className="mt-5 rounded-xl bg-[#142D63] px-5 py-2.5 text-sm font-semibold text-white">Daxil ol</button></main>;
   }
 
   return (
