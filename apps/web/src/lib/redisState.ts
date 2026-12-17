@@ -339,7 +339,11 @@ export async function consumeRateLimit(key: string, limit: number, windowSeconds
     }
     return true;
   }
-  const count = await redis.incr(`istag:ratelimit:${key}`);
-  if (count === 1) await redis.expire(`istag:ratelimit:${key}`, windowSeconds);
+  const count = Number(await redis.eval(
+    "local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]); end; return count",
+    1,
+    `istag:ratelimit:${key}`,
+    String(windowSeconds),
+  ));
   return count <= limit;
 }
