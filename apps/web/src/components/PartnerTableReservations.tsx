@@ -44,7 +44,7 @@ export function PartnerTableReservations() {
     setBusy(false);
   }, [from, to, headers]);
 
-  useEffect(() => { if (user?.role === "PARTNER") void load(); }, [user, load]);
+  useEffect(() => { if (user?.role === "PARTNER") void Promise.resolve().then(load); }, [user, load]);
 
   async function checkIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
