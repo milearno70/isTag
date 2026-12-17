@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
     { description: { contains: q, mode: "insensitive" } },
     { district: { contains: q, mode: "insensitive" } },
     { address: { contains: q, mode: "insensitive" } },
-    { cuisineTags: { has: q } },
+    { cuisineTags: { has: q.toLocaleLowerCase() } },
   ] });
   const where: Prisma.VenueWhereInput = { status: "APPROVED", category: category as "RESTAURANT" | "WEDDING_HALL" | "LOUNGE", ...(and.length ? { AND: and } : {}) };
   const orderBy: Prisma.VenueOrderByWithRelationInput[] = sort === "rating"
