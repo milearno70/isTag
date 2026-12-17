@@ -39,6 +39,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!Number.isInteger(capacity) || capacity < 1 || capacity > 50 || !Number.isInteger(minCapacity) || minCapacity < 1 || minCapacity > capacity) {
       return error("INVALID_CAPACITY", "Masa tutumu 1-50, minimum tutum isə 1 ilə maksimum tutum arasında olmalıdır.", 422);
     }
+    const incompatibleBookings = await prisma.tableReservation.count({
+      where: {
+        tableId,
+        status: { in: ["HELD", "CONFIRMED", "SEATED"] },
+        endsAt: { gt: new Date() },
+        OR: [{ partySize: { gt: capacity } }, { partySize: { lt: minCapacity } }],
+      },
+    });
+    if (incompatibleBookings) return error("ACTIVE_RESERVATIONS_CONFLICT", "Mövcud gələcək rezervasiyaların qonaq sayı yeni tutuma uyğun gəlmir.", 409);
     data.capacity = capacity;
     data.minCapacity = minCapacity;
   }
