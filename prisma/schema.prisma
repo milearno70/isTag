@@ -187,8 +187,6 @@ model Hall {
   venue        Venue                  @relation(fields: [venueId], references: [id], onDelete: Cascade)
   availability AvailabilityCalendar[]
   bookings     Booking[]
-  tableReservations TableReservation[]
-  waitlistOffers WaitlistEntry[] @relation("WaitlistOfferedTable")
 
   @@unique([venueId, name])
   @@index([venueId, maxCapacity])
