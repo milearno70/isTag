@@ -12,7 +12,7 @@ async function authorize(request: NextRequest, venueId: string) {
   if (user.role !== "PARTNER") return { error: error("FORBIDDEN", "Masa planını yalnız partnyor idarə edə bilər.", 403) } as const;
   const dbUser = await prisma.user.findUnique({ where: { phone: user.phone }, select: { id: true } });
   if (!dbUser) return { error: error("USER_NOT_FOUND", "Partnyor hesabı tapılmadı.", 404) } as const;
-  const venue = await prisma.venue.findFirst({ where: { id: venueId, OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] }, select: { id: true } });
+  const venue = await prisma.venue.findFirst({ where: { id: venueId, category: "RESTAURANT", OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] }, select: { id: true } });
   if (!venue) return { error: error("FORBIDDEN", "Bu restoranın masalarını idarə etmək icazəniz yoxdur.", 403) } as const;
   return { dbUser, venue } as const;
 }
