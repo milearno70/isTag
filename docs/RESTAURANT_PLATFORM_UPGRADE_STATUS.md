@@ -21,7 +21,7 @@ This document distinguishes implemented code from features that still require ve
   - `20261217225000_cancellation_policy`
 - New endpoints explicitly require PostgreSQL persistence and return `503` if it is disabled; they do not silently write to mock storage.
 
-**Verification completed on feature-branch commit `98e475f`**
+**Verification completed on feature-branch commit `7b8aa4a`**
 - Prisma schema validation and Client generation passed.
 - All five migrations deployed successfully to a clean PostgreSQL 16 CI service.
 - SQL integrity regression suite passed.
@@ -158,13 +158,14 @@ Still required: QR image rendering in the customer UI, camera/scanner UI for par
 - `GET/PUT /api/v1/partner/venues/:venueId/opening-hours`
 - `GET/PUT/DELETE /api/v1/partner/venues/:venueId/special-hours`
 - `GET /api/v1/partner/table-reservations`
+- `POST /api/v1/partner/table-reservations/:reservationId/cancel`
 - `GET /api/v1/table-reservations`
 - `PATCH /api/v1/partner/venues/:venueId/profile`
 - `POST /api/v1/qr/check-in`
 
 ## CI workflow
 
-A branch-specific workflow is available at `.github/workflows/restaurant-platform-validation.yml`. It provisions PostgreSQL 16 and Redis 7, then runs Prisma validation/generation/migrations, SQL integrity regression, seed, lint, typecheck, unit tests, DB tests and production build. Run #57 completed successfully for feature-branch commit `98e475f`.
+A branch-specific workflow is available at `.github/workflows/restaurant-platform-validation.yml`. It provisions PostgreSQL 16 and Redis 7, then runs Prisma validation/generation/migrations, SQL integrity regression, seed, lint, typecheck, unit tests, DB tests and production build. Run #62 completed successfully for feature-branch commit `98e475f`.
 
 ## Required release gates
 
