@@ -41,8 +41,9 @@ export function CancellationPolicyManager() {
   useEffect(() => {
     if (!venueId) return;
     let cancelled = false;
-    setBusy(true);
-    void (async () => {
+    void Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setBusy(true);
       const response = await fetch(`/api/v1/partner/venues/${encodeURIComponent(venueId)}/cancellation-policy`, { cache: "no-store", headers: await headers() });
       const data = await response.json().catch(() => null);
       if (!cancelled && response.ok) {
@@ -50,7 +51,7 @@ export function CancellationPolicyManager() {
         setIsDefault(Boolean(data.isDefault));
       }
       if (!cancelled) setBusy(false);
-    })();
+    });
     return () => { cancelled = true; };
   }, [venueId, headers]);
 
