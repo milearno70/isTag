@@ -150,22 +150,39 @@ export async function POST(request: NextRequest) {
   try {
     const qrToken = randomBytes(32).toString("hex");
     const tokenHash = createHash("sha256").update(qrToken).digest("hex");
-    const reservation = await prisma.tableReservation.create({
-      data: {
-        bookingCode: `IST-${Date.now().toString(36).toUpperCase()}-${randomBytes(3).toString("hex").toUpperCase()}`,
-        userId: databaseUser.id,
-        venueId,
-        tableId: table.id,
-        reservationDate: dateValue,
-        startsAt,
-        endsAt,
-        partySize,
-        status: "CONFIRMED",
-        idempotencyKey,
-        customerNote,
-        qrCheckIn: { create: { tokenHash } },
-      },
-      include: { venue: { select: { name: true } }, table: { select: { name: true } } },
+    const reservation = await prisma.$transaction(async (tx) => {
+      const created = await tx.tableReservation.create({
+        data: {
+          bookingCode: `IST-${Date.now().toString(36).toUpperCase()}-${randomBytes(3).toString("hex").toUpperCase()}`,
+          userId: databaseUser.id,
+          venueId,
+          tableId: table.id,
+          reservationDate: dateValue,
+          startsAt,
+          endsAt,
+          partySize,
+          status: "CONFIRMED",
+          idempotencyKey,
+          customerNote,
+          qrCheckIn: { create: { tokenHash } },
+        },
+        include: { venue: { select: { name: true } }, table: { select: { name: true } } },
+      });
+      await tx.notification.create({
+        data: {
+          userId: databaseUser.id,
+          type: "BOOKING_UPDATE",
+          title: "Rezervasiyanız təsdiqləndi",
+          body: `${created.venue.name} restoranında ${created.table.name} masası üçün rezervasiyanız təsdiqləndi.`,
+          data: { tableReservationId: created.id, bookingCode: created.bookingCode },
+        },
+      });
+      await tx.loyaltyAccount.upsert({
+        where: { userId: databaseUser.id },
+        create: { userId: databaseUser.id },
+        update: {},
+      });
+      return created;
     });
     // The raw token is returned once. Only its SHA-256 hash is stored in PostgreSQL.
     return NextResponse.json({ ...reservation, qrToken }, { status: 201 });
