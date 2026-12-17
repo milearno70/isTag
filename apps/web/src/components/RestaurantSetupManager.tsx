@@ -70,7 +70,7 @@ export function RestaurantSetupManager() {
     })();
   }, [user, headers]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
   async function addTable(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
