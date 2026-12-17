@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
@@ -31,7 +32,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   try { body = await request.json(); } catch { return error("BAD_REQUEST", "Yanlış JSON.", 400); }
   if (!body || typeof body !== "object") return error("VALIDATION_ERROR", "Profil məlumatları tələb olunur.", 422);
   const input = body as Record<string, unknown>;
-  const data: Record<string, unknown> = {};
+  const data: Prisma.VenueUpdateInput = {};
 
   if ("name" in input) {
     if (typeof input.name !== "string" || input.name.trim().length < 2 || input.name.trim().length > 180) return error("INVALID_NAME", "Restoran adı 2-180 simvol olmalıdır.", 422);
@@ -63,7 +64,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   if ("priceLevel" in input) {
     if (input.priceLevel !== null && (!Number.isInteger(input.priceLevel) || Number(input.priceLevel) < 1 || Number(input.priceLevel) > 4)) return error("INVALID_PRICE_LEVEL", "Qiymət səviyyəsi 1-4 aralığında olmalıdır.", 422);
-    data.priceLevel = input.priceLevel;
+    data.priceLevel = input.priceLevel as number | null;
   }
   if ("cuisineTags" in input) {
     const tags = cleanTags(input.cuisineTags, 10);
