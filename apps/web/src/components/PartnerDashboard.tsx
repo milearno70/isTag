@@ -574,6 +574,9 @@ export function PartnerDashboard() {
           <Link href="/partner/policies" className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
             {pickLang(lang, { az: "Ləğv qaydaları", en: "Cancellation policy", ru: "Правила отмены" })}
           </Link>
+          <Link href="/partner/restaurant-setup" className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+            {pickLang(lang, { az: "Masa planı", en: "Table setup", ru: "Настройка столов" })}
+          </Link>
           <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold dark:border-slate-800 dark:bg-slate-900">
             {(
               [
