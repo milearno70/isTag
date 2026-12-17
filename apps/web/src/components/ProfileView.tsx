@@ -46,7 +46,7 @@ export function ProfileView() {
   const [editEmail, setEditEmail] = useState(profileMeta.email);
   const [notifRead, setNotifRead] = useState(false);
   const [liveReservations, setLiveReservations] = useState<Reservation[]>([]);
-  const [liveNotifications, setLiveNotifications] = useState<Array<{ id: string; title: string; body: string; readAt: string | null; type: string }>>([]);
+  const [liveNotifications, setLiveNotifications] = useState<Array<{ id: string; title: string; body: string; readAt: string | null; type: string; data?: { tableReservationId?: string } | null }>>([]);
   const [loyalty, setLoyalty] = useState<{ account: { pointsBalance: number; lifetimePoints: number }; transactions: Array<{ id: string; type: string; points: number; description: string | null; createdAt: string }> } | null>(null);
 
   useEffect(() => {
