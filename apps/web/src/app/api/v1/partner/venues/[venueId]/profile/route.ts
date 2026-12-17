@@ -14,6 +14,22 @@ function cleanTags(value: unknown, max: number): string[] | null {
   return [...new Set(values)];
 }
 
+export async function GET(request: NextRequest, { params }: { params: Promise<{ venueId: string }> }) {
+  const user = await getRequestAppUser(request);
+  if (!user) return error("UNAUTHORIZED", "Daxil olun.", 401);
+  if (user.role !== "PARTNER") return error("FORBIDDEN", "Restoran profilini yalnız partnyor idarə edə bilər.", 403);
+  if (!isPrismaPersistenceEnabled()) return error("PERSISTENCE_DISABLED", "Profil məlumatları üçün PostgreSQL aktiv olmalıdır.", 503);
+  const { venueId } = await params;
+  const dbUser = await prisma.user.findUnique({ where: { phone: user.phone }, select: { id: true } });
+  if (!dbUser) return error("USER_NOT_FOUND", "Partnyor hesabı tapılmadı.", 404);
+  const venue = await prisma.venue.findFirst({
+    where: { id: venueId, OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] },
+    select: { id: true, name: true, description: true, district: true, address: true, phone: true, website: true, coverUrl: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true, verifiedAt: true },
+  });
+  if (!venue) return error("FORBIDDEN", "Bu restoranın profilini görmək icazəniz yoxdur.", 403);
+  return NextResponse.json({ venue });
+}
+
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ venueId: string }> }) {
   const user = await getRequestAppUser(request);
   if (!user) return error("UNAUTHORIZED", "Daxil olun.", 401);
