@@ -1,0 +1,108 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useApp } from "@/components/AppProvider";
+
+type Reservation = {
+  id: string; bookingCode: string; reservationDate: string; startsAt: string; endsAt: string;
+  partySize: number; status: string; venue: { name: string }; table: { name: string; area: string | null };
+  user: { name: string; phone: string };
+};
+
+function bakuToday() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  return `${parts.find((p) => p.type === "year")?.value}-${parts.find((p) => p.type === "month")?.value}-${parts.find((p) => p.type === "day")?.value}`;
+}
+
+export function PartnerTableReservations() {
+  const { user, firebaseUser } = useApp();
+  const [items, setItems] = useState<Reservation[]>([]);
+  const [from, setFrom] = useState(bakuToday());
+  const [to, setTo] = useState("");
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const headers = useCallback(async () => {
+    const result: Record<string, string> = { "Content-Type": "application/json" };
+    if (firebaseUser) {
+      const value = await firebaseUser.getIdToken().catch(() => "");
+      if (value) result.Authorization = "Bearer " + value;
+    }
+    return result;
+  }, [firebaseUser]);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    const response = await fetch(`/api/v1/partner/table-reservations?${params.toString()}`, { cache: "no-store", headers: await headers() });
+    const data = await response.json().catch(() => null);
+    if (response.ok) setItems(data.items ?? []);
+    else setMessage(data?.message || "Rezervasiyalar yüklənmədi.");
+    setBusy(false);
+  }, [from, to, headers]);
+
+  useEffect(() => { if (user?.role === "PARTNER") void load(); }, [user, load]);
+
+  async function checkIn(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage("");
+    const response = await fetch("/api/v1/qr/check-in", { method: "POST", headers: await headers(), body: JSON.stringify({ token: token.trim() }) });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) { setMessage(data?.message || "QR check-in uğursuz oldu."); return; }
+    setToken("");
+    setMessage(`Check-in tamamlandı: ${data.bookingCode}, ${data.table}.`);
+    await load();
+  }
+
+  async function action(id: string, kind: "cancel" | "no-show") {
+    setMessage("");
+    const response = await fetch(`/api/v1/table-reservations/${encodeURIComponent(id)}/${kind}`, { method: "POST", headers: await headers() });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) { setMessage(data?.message || "Əməliyyat alınmadı."); return; }
+    setMessage(kind === "cancel" ? "Rezervasiya ləğv edildi." : "No-show statusu qeydə alındı.");
+    await load();
+  }
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-6xl px-4 py-10 sm:px-6">
+      <div className="mb-7">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#B58B4A]">PARTNER BOOKINGS</p>
+        <h1 className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">Restoran rezervasiyaları</h1>
+        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Müştəri bronlarını izləyin, QR token ilə check-in edin və no-show/ləğv statuslarını idarə edin.</p>
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); void load(); }} className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <label className="grid gap-1 text-xs">Başlanğıc<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /></label>
+        <label className="grid gap-1 text-xs">Son tarix<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /></label>
+        <button type="submit" disabled={busy} className="rounded-lg bg-[#142D63] px-4 py-2.5 text-sm font-semibold text-white">Yenilə</button>
+      </form>
+
+      <form onSubmit={checkIn} className="mb-6 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:flex-row">
+        <input required value={token} onChange={(e) => setToken(e.target.value)} placeholder="Müştərinin QR tokenini daxil edin" className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-transparent px-3 py-2.5 text-sm dark:border-slate-700" />
+        <button type="submit" className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white">QR check-in</button>
+      </form>
+      {message && <p role="status" className="mb-5 rounded-xl bg-slate-100 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">{message}</p>}
+      <div className="space-y-3">
+        {items.map((item) => (
+          <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="font-bold text-slate-900 dark:text-white">{item.venue.name} · {item.table.name}</p>
+                <p className="mt-1 text-xs text-slate-500">{item.reservationDate} · {new Date(item.startsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })}–{new Date(item.endsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })} · {item.partySize} nəfər</p>
+                <p className="mt-1 text-xs text-slate-500">{item.user.name} · {item.user.phone} · {item.bookingCode}</p>
+              </div>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{item.status}</span>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {item.status === "CONFIRMED" && <button type="button" onClick={() => void action(item.id, "cancel")} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700">Ləğv et</button>}
+              {item.status === "CONFIRMED" && new Date(item.endsAt) <= new Date() && <button type="button" onClick={() => void action(item.id, "no-show")} className="rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-700">No-show qeyd et</button>}
+            </div>
+          </article>
+        ))}
+        {!items.length && <p className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500 dark:border-slate-700">{busy ? "Yüklənir..." : "Bu tarix aralığında rezervasiya yoxdur."}</p>}
+      </div>
+    </main>
+  );
+}
