@@ -73,7 +73,7 @@ export function ProfileView() {
       if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
       const response = await fetch("/api/v1/notifications", { cache: "no-store", headers }).catch(() => null);
       if (!response?.ok) return;
-      const data = await response.json().catch(() => null) as { items?: Array<{ id: string; title: string; body: string; readAt: string | null; type: string }> } | null;
+      const data = await response.json().catch(() => null) as { items?: Array<{ id: string; title: string; body: string; readAt: string | null; type: string; data?: { tableReservationId?: string } | null }> } | null;
       if (!cancelled && Array.isArray(data?.items)) setLiveNotifications(data.items);
     })();
     return () => { cancelled = true; };
@@ -205,7 +205,7 @@ export function ProfileView() {
         ];
 
   const notifications = liveNotifications.length > 0
-    ? liveNotifications.map((item) => ({ ...item, href: item.type === "WAITLIST_OFFER" ? "/waitlist" : "/reservations" }))
+    ? liveNotifications.map((item) => ({ ...item, href: item.type === "WAITLIST_OFFER" ? "/waitlist" : item.data?.tableReservationId ? "/table-reservations" : "/reservations" }))
     : fallbackNotifications;
   const unreadCount = liveNotifications.length > 0
     ? liveNotifications.filter((item) => !item.readAt).length
