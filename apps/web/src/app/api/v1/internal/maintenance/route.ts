@@ -22,13 +22,78 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ code: "DATABASE_DISABLED", message: "PostgreSQL production konfiqurasiyası hazır deyil." }, { status: 503 });
   }
 
+  const now = new Date();
   const expired = await prisma.$queryRaw<Array<{ count: number }>>`SELECT istag_expire_held_bookings() AS count`;
   const completed = await prisma.$queryRaw<Array<{ count: number }>>`SELECT istag_complete_past_bookings() AS count`;
+  const expiredTableHolds = await prisma.tableReservation.updateMany({
+    where: { status: "HELD", expiresAt: { lte: now } },
+    data: { status: "EXPIRED" },
+  });
+  const expiredWaitlistOffers = await prisma.waitlistEntry.updateMany({
+    where: { status: "OFFERED", offerExpiresAt: { lte: now } },
+    data: { status: "EXPIRED", offeredTableId: null },
+  });
+  const completedTableReservations = await prisma.tableReservation.updateMany({
+    where: { status: { in: ["CONFIRMED", "SEATED"] }, endsAt: { lte: now } },
+    data: { status: "COMPLETED" },
+  });
+
+  const configuredPoints = Number(process.env.LOYALTY_POINTS_PER_VISIT ?? "10");
+  const pointsPerVisit = Number.isInteger(configuredPoints) && configuredPoints > 0 && configuredPoints <= 1000
+    ? configuredPoints
+    : 10;
+  const rewardCandidates = await prisma.tableReservation.findMany({
+    where: { status: "COMPLETED", loyaltyTransaction: null },
+    select: { id: true, userId: true },
+    take: 500,
+    orderBy: { endsAt: "asc" },
+  });
+  let loyaltyRewardsIssued = 0;
+  for (const visit of rewardCandidates) {
+    try {
+      const issued = await prisma.$transaction(async (tx) => {
+        const account = await tx.loyaltyAccount.upsert({
+          where: { userId: visit.userId },
+          create: { userId: visit.userId },
+          update: {},
+        });
+        const existing = await tx.loyaltyTransaction.findUnique({
+          where: { tableReservationId: visit.id },
+          select: { id: true },
+        });
+        if (existing) return false;
+        await tx.loyaltyTransaction.create({
+          data: {
+            accountId: account.id,
+            tableReservationId: visit.id,
+            type: "EARN",
+            points: pointsPerVisit,
+            idempotencyKey: `table-visit:${visit.id}`,
+            description: "Tamamlanmış restoran ziyarəti",
+          },
+        });
+        await tx.loyaltyAccount.update({
+          where: { id: account.id },
+          data: { pointsBalance: { increment: pointsPerVisit }, lifetimePoints: { increment: pointsPerVisit } },
+        });
+        return true;
+      });
+      if (issued) loyaltyRewardsIssued += 1;
+    } catch (error) {
+      // A concurrent maintenance run may have awarded the same visit; the unique key prevents double credit.
+      if (!(error && typeof error === "object" && "code" in error && error.code === "P2002")) throw error;
+    }
+  }
 
   return NextResponse.json({
     ok: true,
-    expiredHolds: Number(expired[0]?.count ?? 0),
-    completedBookings: Number(completed[0]?.count ?? 0),
+    expiredEventBookingHolds: Number(expired[0]?.count ?? 0),
+    completedEventBookings: Number(completed[0]?.count ?? 0),
+    expiredTableReservationHolds: expiredTableHolds.count,
+    expiredWaitlistOffers: expiredWaitlistOffers.count,
+    completedTableReservations: completedTableReservations.count,
+    loyaltyRewardsIssued,
+    pointsPerCompletedVisit: pointsPerVisit,
     executedAt: new Date().toISOString(),
   });
 }
