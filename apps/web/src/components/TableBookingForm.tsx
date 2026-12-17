@@ -38,11 +38,13 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
 
   useEffect(() => {
     let cancelled = false;
-    setAvailabilityBusy(true);
-    setAvailabilityError("");
-    const params = new URLSearchParams({ date, partySize, durationMinutes: duration });
-    void fetch(`/api/v1/venues/${encodeURIComponent(venueId)}/table-availability?${params.toString()}`, { cache: "no-store" })
-      .then(async (response) => {
+    void Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setAvailabilityBusy(true);
+      setAvailabilityError("");
+      const params = new URLSearchParams({ date, partySize, durationMinutes: duration });
+      try {
+        const response = await fetch(`/api/v1/venues/${encodeURIComponent(venueId)}/table-availability?${params.toString()}`, { cache: "no-store" });
         const data = await response.json().catch(() => null);
         if (!response.ok) throw new Error(data?.message || "Masa mövcudluğunu yoxlamaq mümkün olmadı.");
         if (cancelled) return;
@@ -51,15 +53,16 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
         setTime((current) => nextSlots.some((slot: { time: string; available: boolean }) => slot.time === current && slot.available)
           ? current
           : nextSlots.find((slot: { available: boolean }) => slot.available)?.time ?? "");
-      })
-      .catch((err) => {
+      } catch (err) {
         if (!cancelled) {
           setSlots([]);
           setTime("");
           setAvailabilityError(err instanceof Error ? err.message : "Mövcudluq yoxlanılmadı.");
         }
-      })
-      .finally(() => { if (!cancelled) setAvailabilityBusy(false); });
+      } finally {
+        if (!cancelled) setAvailabilityBusy(false);
+      }
+    });
     return () => { cancelled = true; };
   }, [venueId, date, partySize, duration]);
 
