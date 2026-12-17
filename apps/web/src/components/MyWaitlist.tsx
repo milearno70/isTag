@@ -36,7 +36,7 @@ export function MyWaitlist() {
     setBusy(false);
   }, [user, headers]);
 
-  useEffect(() => { if (user) void load(); }, [user, load]);
+  useEffect(() => { if (user) void Promise.resolve().then(load); }, [user, load]);
 
   async function accept(id: string) {
     setMessage("");
