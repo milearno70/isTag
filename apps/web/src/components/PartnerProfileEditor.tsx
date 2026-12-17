@@ -50,7 +50,7 @@ export function PartnerProfileEditor() {
     setBusy(false);
   }, [venueId, headers]);
 
-  useEffect(() => { void loadProfile(); }, [loadProfile]);
+  useEffect(() => { void Promise.resolve().then(loadProfile); }, [loadProfile]);
 
   function update<K extends keyof Profile>(key: K, value: Profile[K]) {
     setProfile((current) => current ? { ...current, [key]: value } : current);
