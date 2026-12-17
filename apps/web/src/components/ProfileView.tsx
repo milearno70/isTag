@@ -68,7 +68,7 @@ export function ProfileView() {
   }, [user, firebaseUser]);
 
   useEffect(() => {
-    if (!user) { setLiveNotifications([]); return; }
+    if (!user) return;
     let cancelled = false;
     void (async () => {
       const headers: Record<string, string> = {};
