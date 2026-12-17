@@ -22,7 +22,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const date = search.get("date") ?? "";
   const partySize = Number(search.get("partySize") ?? "2");
   const duration = Number(search.get("durationMinutes") ?? "120");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T00:00:00.000Z`).getTime()) ||
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00.000Z`) : new Date(Number.NaN);
+  if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date ||
       !Number.isInteger(partySize) || partySize < 1 || partySize > 30 ||
       ![90, 120, 150, 180].includes(duration)) {
     return NextResponse.json({ code: "VALIDATION_ERROR", message: "Tarix, qonaq sayı və müddət düzgün deyil.", details: [] }, { status: 422 });
