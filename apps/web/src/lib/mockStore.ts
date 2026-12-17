@@ -32,6 +32,7 @@ export interface VenueReview {
   eventType: string;
   comment: string;
   createdAt: string;
+  verified?: boolean;
 }
 
 interface OtpChallenge {
