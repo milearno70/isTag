@@ -21,11 +21,19 @@ This document distinguishes implemented code from features that still require ve
   - `20261217225000_cancellation_policy`
 - New endpoints explicitly require PostgreSQL persistence and return `503` if it is disabled; they do not silently write to mock storage.
 
+**Verification completed on feature-branch commit `98e475f`**
+- Prisma schema validation and Client generation passed.
+- All five migrations deployed successfully to a clean PostgreSQL 16 CI service.
+- SQL integrity regression suite passed.
+- Database seed passed.
+- Lint, TypeScript, unit tests, PostgreSQL integration/concurrency tests and production build passed in GitHub Actions run #57.
+
 **Still required**
-- Run `prisma validate`, `prisma generate` and `prisma migrate deploy` against a clean PostgreSQL 16 database.
-- Audit every existing event/hall, payment, auth, partner and admin endpoint for mock-store fallbacks and verify production mode fails closed.
-- Verify data migration/seed behaviour and restore from backup.
-- Run the full CI suite on this branch. The earlier passing CI run belongs to the base branch, not this new feature branch.
+- The representative core route audit confirms explicit Prisma persistence gates/repository paths for venue catalogue/detail/menu, event reservations, payment checkout/completion/webhook/return verification, OTP verification/session lookup, partner venue/orders and admin applications/venues/payments/refunds. These routes retain mock-store branches for local demo mode; production must keep `PRISMA_PERSISTENCE=true`.
+- OTP request and logout are Redis/provider/session operations and do not perform direct database writes.
+- Complete a leaf-route-by-leaf-route audit of all remaining admin/partner/maintenance endpoints and verify production mode fails closed.
+- Verify production data migration and backup/restore behaviour.
+- Live payment/SMS provider flows and browser E2E are separate release gates.
 
 ### 2. Real-time restaurant table booking
 
@@ -156,13 +164,12 @@ Still required: QR image rendering in the customer UI, camera/scanner UI for par
 
 ## CI workflow
 
-A branch-specific workflow was added at `.github/workflows/restaurant-platform-validation.yml`. It provisions PostgreSQL 16 and Redis 7, then runs Prisma validation/generation/migrations, seed, lint, typecheck, unit tests, DB tests and production build. GitHub returned no workflow run/status for the current feature-branch head; the workflow still needs to be enabled from the repository's base/default branch before it can provide a verified green check.
+A branch-specific workflow is available at `.github/workflows/restaurant-platform-validation.yml`. It provisions PostgreSQL 16 and Redis 7, then runs Prisma validation/generation/migrations, SQL integrity regression, seed, lint, typecheck, unit tests, DB tests and production build. Run #57 completed successfully for feature-branch commit `98e475f`.
 
 ## Required release gates
 
-1. Run Prisma validation and apply all five migrations to an empty PostgreSQL 16 database.
-2. Run `npm run lint`, `npm run typecheck`, `npm run test` and `npm run test:db --workspace=apps/web`.
-3. Run browser E2E on customer, partner and admin roles.
+1. Prisma validation, all five migrations, SQL integrity, seed, lint, typecheck, unit tests, DB concurrency/integration tests and production build passed on feature-branch commit `98e475f`.
+2. Add and run browser E2E on customer, partner and admin roles.
 4. Verify Stripe and Epoint sandbox flows; test partial refunds and provider webhook replays.
 5. Verify SMS/OTP, Redis rate limiting, scheduled maintenance and backup/restore.
 6. Review the provisional cancellation policy with the product owner.
