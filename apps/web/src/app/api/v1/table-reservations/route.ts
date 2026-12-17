@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
       previous.partySize === partySize &&
       (!tableId || previous.tableId === tableId);
     if (!sameRequest) return apiError("IDEMPOTENCY_CONFLICT", "Idempotency-Key fərqli rezervasiya məlumatları ilə təkrar istifadə edilib.", 409);
-    return NextResponse.json(previous, { status: 200 });
+    return NextResponse.json({ ...previous, qrTokenRequired: true }, { status: 200 });
   }
 
   const venue = await prisma.venue.findFirst({
