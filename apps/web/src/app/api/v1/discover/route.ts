@@ -18,8 +18,8 @@ export async function GET(request: NextRequest) {
   const q = (params.get("q") ?? "").trim().slice(0, 80);
   const district = (params.get("district") ?? "").trim().slice(0, 80);
   const category = (params.get("category") ?? "RESTAURANT").toUpperCase();
-  const cuisine = (params.get("cuisine") ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 8);
-  const features = (params.get("features") ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 12);
+  const cuisine = (params.get("cuisine") ?? "").split(",").map((x) => x.trim().toLocaleLowerCase()).filter(Boolean).slice(0, 8);
+  const features = (params.get("features") ?? "").split(",").map((x) => x.trim().toLocaleLowerCase()).filter(Boolean).slice(0, 12);
   const minRatingRaw = params.get("minRating");
   const minRating = minRatingRaw && /^\d(?:\.\d)?$/.test(minRatingRaw) ? Number(minRatingRaw) : undefined;
   const maxPriceLevelRaw = params.get("maxPriceLevel");
