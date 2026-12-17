@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 
@@ -156,6 +157,19 @@ export function RestaurantSetupManager() {
           <button type="button" onClick={() => void saveHours()} disabled={!venueId || busy} className="mt-5 rounded-lg bg-[#142D63] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">İş saatlarını saxla</button>
         </section>
       </div>
+      {venueId && (
+        <section className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <div>
+            <h2 className="text-sm font-bold">İctimai QR menyu linki</h2>
+            <p className="mt-1 break-all text-xs text-slate-500">/venues/{venueId}/menu</p>
+          </div>
+          <div className="flex gap-2">
+            <Link href={`/venues/${venueId}/menu`} target="_blank" className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold dark:border-slate-700">Menyunu aç</Link>
+            <button type="button" onClick={() => void navigator.clipboard.writeText(`${window.location.origin}/venues/${venueId}/menu`)} className="rounded-lg bg-[#142D63] px-3 py-2 text-xs font-semibold text-white">Linki kopyala</button>
+          </div>
+          <p className="w-full text-xs text-slate-500">Bu link QR koduna çevrilərək masalarda istifadə oluna bilər. IS-TAG daxilində QR şəkli generasiyası hələ əlavə edilməyib.</p>
+        </section>
+      )}
       {message && <p role="status" className="mt-5 rounded-xl bg-slate-100 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">{message}</p>}
     </main>
   );
