@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 
 type Analytics = {
@@ -21,7 +21,7 @@ export function PartnerAnalytics() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     setBusy(true);
     setError("");
     try {
@@ -42,9 +42,9 @@ export function PartnerAnalytics() {
     } finally {
       setBusy(false);
     }
-  }
+  }, [firebaseUser, from, to]);
 
-  useEffect(() => { if (user?.role === "PARTNER") void load(); }, [user, firebaseUser]);
+  useEffect(() => { if (user?.role === "PARTNER") void load(); }, [user, load]);
 
   return (
     <main className="mx-auto min-h-[70vh] max-w-6xl px-4 py-10 sm:px-6">
