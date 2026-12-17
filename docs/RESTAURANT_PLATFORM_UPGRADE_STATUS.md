@@ -36,8 +36,9 @@ This document distinguishes implemented code from features that still require ve
 - Customer booking endpoint: `GET/POST /api/v1/table-reservations`.
 - Database exclusion constraint prevents overlapping active reservations for the same table, including concurrent requests.
 - Idempotency keys are required for booking creation.
-- Partner APIs/UI manage tables and weekly opening hours.
-- Customer page: `/venues/:venueId/table-booking`.
+- Partner APIs/UI manage tables and weekly opening hours at `/partner/restaurant-setup`.
+- Partner reservation inbox at `/partner/table-reservations` supports listing, cancellation, no-show and manual QR-token check-in.
+- Customer page: `/venues/:venueId/table-booking`, with live available-slot selection.
 
 **Limitations**
 - Opening hours currently support same-day hours only; overnight opening intervals are not supported.
@@ -86,7 +87,7 @@ Implemented `GET /api/v1/discover` and `/restaurants` page with text, district, 
 
 ### 6. Restaurant profiles and verified reviews
 - Venue profile schema now includes phone, website, cuisine tags, features, price level and verification metadata.
-- Partner profile update API is available at `PATCH /api/v1/partner/venues/:venueId/profile`.
+- Partner profile GET/PATCH API and editor page are available at `/partner/profile` and `/api/v1/partner/venues/:venueId/profile`.
 - Admin venue approval now sets `isVerified` and `verifiedAt`.
 - Reviews can reference either a completed event booking or a completed table visit. A database trigger enforces ownership and completion; the UI labels verified visits.
 
@@ -123,7 +124,7 @@ Implemented authenticated `POST /api/v1/assistant` and `/assistant` UI. It uses 
 - Table reservations issue random one-time QR tokens; only SHA-256 hashes are stored.
 - Partner check-in endpoint validates the token and marks the reservation as seated.
 - A token can be reissued before check-in.
-- Public menu page exists at `/venues/:venueId/menu`.
+- Public menu page exists at `/venues/:venueId/menu`; partner setup exposes a copyable menu URL for external QR generation.
 
 Still required: QR image rendering in the customer UI, camera/scanner UI for partner staff, QR menu image generation/download and a dedicated QR-menu management experience. At present the booking UI shows a one-time token, not a rendered QR image.
 
@@ -147,6 +148,7 @@ Still required: QR image rendering in the customer UI, camera/scanner UI for par
 - `PATCH/DELETE /api/v1/partner/venues/:venueId/tables/:tableId`
 - `GET/PUT /api/v1/partner/venues/:venueId/opening-hours`
 - `GET/PUT/DELETE /api/v1/partner/venues/:venueId/special-hours`
+- `GET /api/v1/partner/table-reservations`
 - `PATCH /api/v1/partner/venues/:venueId/profile`
 - `POST /api/v1/qr/check-in`
 
