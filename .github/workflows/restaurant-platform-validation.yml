@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - db/backend-integration
+      - feature/p0-release-hardening
   push:
     branches:
       - feature/restaurant-platform-upgrades
