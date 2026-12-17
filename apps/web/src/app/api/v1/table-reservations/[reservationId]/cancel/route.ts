@@ -28,7 +28,7 @@ export async function POST(
   if (!["HELD", "CONFIRMED"].includes(reservation.status) || reservation.startsAt <= new Date()) return error("INVALID_STATE", "Rezervasiya yalnız başlanğıc vaxtından əvvəl ləğv edilə bilər.", 409);
 
   const updated = await prisma.tableReservation.updateMany({
-    where: { id: reservation.id, status: { in: ["HELD", "CONFIRMED"] } },
+    where: { id: reservation.id, status: reservation.status, startsAt: { gt: new Date() } },
     data: { status: "CANCELLED" },
   });
   if (!updated.count) return error("INVALID_STATE", "Rezervasiya statusu dəyişib. Yenidən yoxlayın.", 409);
