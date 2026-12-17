@@ -49,6 +49,7 @@ jobs:
       REDIS_URL: redis://localhost:6379
       PRISMA_PERSISTENCE: "true"
       NODE_ENV: test
+      ISTAG_DB_INTEGRATION: "true"
       SMS_PROVIDER: sandbox
       PAYMENT_PROVIDER: sandbox
       LOYALTY_POINTS_PER_VISIT: "10"
@@ -75,6 +76,9 @@ jobs:
 
       - name: Apply database migrations
         run: npx prisma migrate deploy
+
+      - name: Run SQL integrity regression suite
+        run: npx prisma db execute --file prisma/tests/integrity.sql --schema prisma/schema.prisma
 
       - name: Seed test database
         run: npm run db:seed
