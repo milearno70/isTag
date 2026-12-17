@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
@@ -9,14 +9,21 @@ const TIME_RE = /^\d{2}:\d{2}$/;
 
 function localTimeInBaku(value: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Baku",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
+    timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).formatToParts(value);
   const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
   const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
   return `${hour}:${minute}`;
+}
+
+function localDateInBaku(value: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(value);
+  const year = parts.find((part) => part.type === "year")?.value ?? "";
+  const month = parts.find((part) => part.type === "month")?.value ?? "";
+  const day = parts.find((part) => part.type === "day")?.value ?? "";
+  return `${year}-${month}-${day}`;
 }
 
 function validDate(value: string): boolean {
@@ -73,8 +80,8 @@ export async function POST(request: NextRequest) {
       !Number.isInteger(partySize) || partySize < 1 || partySize > 30) {
     return apiError("VALIDATION_ERROR", "Restoran, gələcək tarix, düzgün vaxt intervalı və 1-30 arası qonaq sayı daxil edin.", 422);
   }
-  if (startsAt.toISOString().slice(0, 10) !== date && localTimeInBaku(startsAt) === "00:00") {
-    return apiError("DATE_MISMATCH", "Rezervasiya tarixi ilə başlanğıc vaxtı uyğun deyil.", 422);
+  if (localDateInBaku(startsAt) !== date || localDateInBaku(endsAt) !== date) {
+    return apiError("DATE_MISMATCH", "Rezervasiya başlanğıcı və sonu seçilmiş Bakı tarixinə düşməlidir.", 422);
   }
 
   const databaseUser = await prisma.user.upsert({
@@ -141,6 +148,8 @@ export async function POST(request: NextRequest) {
   if (!table) return apiError("NO_TABLE_AVAILABLE", "Bu vaxt və qonaq sayı üçün boş masa yoxdur.", 409);
 
   try {
+    const qrToken = randomBytes(32).toString("hex");
+    const tokenHash = createHash("sha256").update(qrToken).digest("hex");
     const reservation = await prisma.tableReservation.create({
       data: {
         bookingCode: `IST-${Date.now().toString(36).toUpperCase()}-${randomBytes(3).toString("hex").toUpperCase()}`,
@@ -151,14 +160,15 @@ export async function POST(request: NextRequest) {
         startsAt,
         endsAt,
         partySize,
-        status: "HELD",
+        status: "CONFIRMED",
         idempotencyKey,
-        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
         customerNote,
+        qrCheckIn: { create: { tokenHash } },
       },
       include: { venue: { select: { name: true } }, table: { select: { name: true } } },
     });
-    return NextResponse.json(reservation, { status: 201 });
+    // The raw token is returned once. Only its SHA-256 hash is stored in PostgreSQL.
+    return NextResponse.json({ ...reservation, qrToken }, { status: 201 });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
     if (code === "P2002" || code === "P2004" || (error instanceof Error && /exclusion|overlap|23P01/i.test(error.message))) {
