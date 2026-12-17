@@ -54,7 +54,7 @@ export function MyTableReservations() {
     setTokens((current) => ({ ...current, [id]: data.qrToken }));
   }
 
-  if (!user) return <main className="mx-auto max-w-3xl px-4 py-16 text-center"><h1 className="text-2xl font-bold">Masa rezervasiyalarım</h1><p className="mt-2 text-sm text-slate-500">Rezervasiyalarınızı görmək üçün daxil olun.</p><button onClick={openOtpModal} className="mt-5 rounded-xl bg-[#142D63] px-5 py-2.5 text-sm font-semibold text-white">Daxil ol</button></main>;
+  if (!user) return <main className="mx-auto max-w-3xl px-4 py-16 text-center"><h1 className="text-2xl font-bold">Masa rezervasiyalarım</h1><p className="mt-2 text-sm text-slate-500">Rezervasiyalarınızı görmək üçün daxil olun.</p><button onClick={() => openOtpModal()} className="mt-5 rounded-xl bg-[#142D63] px-5 py-2.5 text-sm font-semibold text-white">Daxil ol</button></main>;
 
   return (
     <main className="mx-auto min-h-[70vh] max-w-4xl px-4 py-10 sm:px-6">
