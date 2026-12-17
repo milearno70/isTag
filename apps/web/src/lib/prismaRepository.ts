@@ -511,7 +511,12 @@ export async function verifyPrismaAdminVenue(venueId: string, decision: "APPROVE
   if (existing.status === nextStatus) return { status: 409 as const, code: "ALREADY_DECIDED", message: `Məkan artıq "${nextStatus}" statusundadır.` };
   const updated = await prisma.venue.update({
     where: { id: venueId },
-    data: { status: nextStatus, rejectionReason: decision === "REJECT" ? reason!.trim() : null },
+    data: {
+      status: nextStatus,
+      rejectionReason: decision === "REJECT" ? reason!.trim() : null,
+      isVerified: decision === "APPROVE",
+      verifiedAt: decision === "APPROVE" ? new Date() : null,
+    },
   });
   return { status: 200 as const, venue: { id: updated.id, name: updated.name, category: updated.category, status: updated.status as "PENDING" | "APPROVED" | "REJECTED", commissionBps: Math.round(Number(updated.commissionRate) * 100) } };
 }
