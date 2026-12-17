@@ -59,7 +59,8 @@ export function PartnerTableReservations() {
 
   async function action(id: string, kind: "cancel" | "no-show") {
     setMessage("");
-    const response = await fetch(`/api/v1/table-reservations/${encodeURIComponent(id)}/${kind}`, { method: "POST", headers: await headers() });
+    const path = kind === "cancel" ? `/api/v1/partner/table-reservations/${encodeURIComponent(id)}/cancel` : `/api/v1/table-reservations/${encodeURIComponent(id)}/no-show`;
+    const response = await fetch(path, { method: "POST", headers: await headers() });
     const data = await response.json().catch(() => null);
     if (!response.ok) { setMessage(data?.message || "Əməliyyat alınmadı."); return; }
     setMessage(kind === "cancel" ? "Rezervasiya ləğv edildi." : "No-show statusu qeydə alındı.");
