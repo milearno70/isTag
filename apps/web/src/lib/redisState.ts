@@ -325,3 +325,21 @@ export async function pingRedis() {
     return { configured: true, ok: false };
   }
 }
+
+
+/** Fixed-window rate limiter. Production requires Redis; local development remains permissive. */
+export async function consumeRateLimit(key: string, limit: number, windowSeconds: number): Promise<boolean> {
+  if (!key || !Number.isInteger(limit) || limit < 1 || !Number.isInteger(windowSeconds) || windowSeconds < 1) {
+    throw new Error("Invalid rate limit configuration.");
+  }
+  const redis = getRedis();
+  if (!redis) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Production rate limiting requires REDIS_URL.");
+    }
+    return true;
+  }
+  const count = await redis.incr(`istag:ratelimit:${key}`);
+  if (count === 1) await redis.expire(`istag:ratelimit:${key}`, windowSeconds);
+  return count <= limit;
+}
