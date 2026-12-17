@@ -48,6 +48,7 @@ jobs:
       DATABASE_URL: postgresql://istag:istag_test_password@localhost:5432/istag_e2e?schema=public
       REDIS_URL: redis://localhost:6379
       PRISMA_PERSISTENCE: "true"
+      ISTAG_DB_INTEGRATION: "true"
       NODE_ENV: development
       SMS_PROVIDER: sandbox
       PAYMENT_PROVIDER: sandbox
@@ -79,6 +80,18 @@ jobs:
 
       - name: Seed isolated E2E database
         run: npm run db:seed
+
+      - name: Lint
+        run: npm run lint
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: Unit and route tests
+        run: npm run test
+
+      - name: PostgreSQL payment, refund and concurrency integration tests
+        run: npm run test:db --workspace=apps/web
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
