@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ code: "INVALID_RATING", message: "minRating 0-5 aralığında olmalıdır.", details: [] }, { status: 400 });
   }
 
-  const and: Record<string, unknown>[] = [];
+  const and: Prisma.VenueWhereInput[] = [];
   if (district) and.push({ district: { contains: district, mode: "insensitive" } });
   if (cuisine.length) and.push({ cuisineTags: { hasSome: cuisine } });
   if (features.length) and.push({ features: { hasSome: features } });
@@ -47,8 +48,8 @@ export async function GET(request: NextRequest) {
     { address: { contains: q, mode: "insensitive" } },
     { cuisineTags: { has: q } },
   ] });
-  const where = { status: "APPROVED" as const, category: category as "RESTAURANT" | "WEDDING_HALL" | "LOUNGE", ...(and.length ? { AND: and } : {}) };
-  const orderBy = sort === "rating"
+  const where: Prisma.VenueWhereInput = { status: "APPROVED", category: category as Prisma.VenueCategory, ...(and.length ? { AND: and } : {}) };
+  const orderBy: Prisma.VenueOrderByWithRelationInput[] = sort === "rating"
     ? [{ ratingAverage: "desc" as const }, { reviewCount: "desc" as const }]
     : sort === "popular"
       ? [{ reviewCount: "desc" as const }, { ratingAverage: "desc" as const }]
