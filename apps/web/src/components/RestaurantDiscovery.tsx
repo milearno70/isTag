@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 
@@ -100,7 +101,7 @@ export function RestaurantDiscovery() {
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((venue) => (
           <article key={venue.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            {venue.coverUrl ? <Link href={`/venues/${venue.id}`}><img src={venue.coverUrl} alt={venue.name} className="aspect-[16/10] w-full object-cover" /></Link> : <div className="aspect-[16/10] bg-slate-100 dark:bg-slate-800" />}
+            {venue.coverUrl ? <Link href={`/venues/${venue.id}`}><Image src={venue.coverUrl} alt={venue.name} width={800} height={500} unoptimized className="aspect-[16/10] w-full object-cover" /></Link> : <div className="aspect-[16/10] bg-slate-100 dark:bg-slate-800" />}
             <div className="p-4">
               <div className="flex items-start justify-between gap-2">
                 <h2 className="font-bold text-slate-900 dark:text-white">{venue.name}</h2>
