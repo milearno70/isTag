@@ -44,7 +44,7 @@ export function PartnerAnalytics() {
     }
   }, [firebaseUser, from, to]);
 
-  useEffect(() => { if (user?.role === "PARTNER") void load(); }, [user, load]);
+  useEffect(() => { if (user?.role === "PARTNER") void Promise.resolve().then(load); }, [user, load]);
 
   return (
     <main className="mx-auto min-h-[70vh] max-w-6xl px-4 py-10 sm:px-6">
