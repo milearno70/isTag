@@ -104,11 +104,11 @@ export function CancellationPolicyManager() {
               <label className="grid gap-1.5 text-sm">Son tarixdən sonra refund (%)
                 <input type="number" min="0" max="100" value={policy.refundAfterDeadlinePct} onChange={(e) => update("refundAfterDeadlinePct", e.target.value)} className="rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 dark:border-slate-700" />
               </label>
-              <label className="grid gap-1.5 text-sm">No-show refund (%)
+              <label className="grid gap-1.5 text-sm">No-show refund (%) · no-show emalı ayrıca mərhələdə
                 <input type="number" min="0" max="100" value={policy.noShowRefundPct} onChange={(e) => update("noShowRefundPct", e.target.value)} className="rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 dark:border-slate-700" />
               </label>
             </div>
-            <p className="mt-4 text-xs text-slate-500">Refund faizi yalnız uğurla ödənilmiş məbləğə tətbiq edilir. Stripe refund avtomatik emal edilir; Epoint refund hazırda admin tərəfindən manual tamamlanmalıdır.</p>
+            <p className="mt-4 text-xs text-slate-500">Refund faizi yalnız uğurla ödənilmiş məbləğə tətbiq edilir. Stripe refund avtomatik emal edilir; Epoint refund admin tərəfindən manual tamamlanmalıdır. No-show faizi saxlanılır, lakin avtomatik refund tətbiqi hələ aktiv deyil.</p>
             {message && <p role="status" className="mt-4 text-sm text-slate-600 dark:text-slate-300">{message}</p>}
             <button type="button" onClick={() => void save()} disabled={saving || !venueId} className="mt-5 rounded-xl bg-[#142D63] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Saxlanılır..." : "Qaydaları saxla"}</button>
           </>
