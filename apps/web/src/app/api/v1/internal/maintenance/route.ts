@@ -34,9 +34,34 @@ export async function POST(request: NextRequest) {
     data: { status: "EXPIRED", offeredTableId: null },
   });
   const completedTableReservations = await prisma.tableReservation.updateMany({
-    where: { status: { in: ["CONFIRMED", "SEATED"] }, endsAt: { lte: now } },
+    where: { status: "SEATED", endsAt: { lte: now } },
     data: { status: "COMPLETED" },
   });
+  const noShowCandidates = await prisma.tableReservation.findMany({
+    where: { status: "CONFIRMED", endsAt: { lte: now } },
+    select: { id: true, userId: true, bookingCode: true },
+    take: 500,
+    orderBy: { endsAt: "asc" },
+  });
+  let noShowReservations = 0;
+  for (const candidate of noShowCandidates) {
+    const changed = await prisma.tableReservation.updateMany({
+      where: { id: candidate.id, status: "CONFIRMED", endsAt: { lte: now } },
+      data: { status: "NO_SHOW" },
+    });
+    if (changed.count) {
+      noShowReservations += 1;
+      await prisma.notification.create({
+        data: {
+          userId: candidate.userId,
+          type: "BOOKING_UPDATE",
+          title: "Rezervasiya no-show kimi qeyd edildi",
+          body: "Rezervasiya vaxtı bitdi və restoran check-in qeydə almadı.",
+          data: { tableReservationId: candidate.id, bookingCode: candidate.bookingCode },
+        },
+      });
+    }
+  }
 
   const configuredPoints = Number(process.env.LOYALTY_POINTS_PER_VISIT ?? "10");
   const pointsPerVisit = Number.isInteger(configuredPoints) && configuredPoints > 0 && configuredPoints <= 1000
@@ -92,6 +117,7 @@ export async function POST(request: NextRequest) {
     expiredTableReservationHolds: expiredTableHolds.count,
     expiredWaitlistOffers: expiredWaitlistOffers.count,
     completedTableReservations: completedTableReservations.count,
+    noShowReservations,
     loyaltyRewardsIssued,
     pointsPerCompletedVisit: pointsPerVisit,
     executedAt: new Date().toISOString(),
