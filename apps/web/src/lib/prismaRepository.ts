@@ -179,12 +179,85 @@ export async function getPrismaReservation(user: User, reservationId: string) {
 
 export async function cancelPrismaReservation(user: User, reservationId: string) {
   const databaseUser = await ensureDatabaseUser(user);
-  await prisma.$queryRaw`SELECT istag_cancel_booking(${reservationId}::uuid, ${databaseUser.id}::uuid)`;
+  const booking = await prisma.booking.findUnique({
+    where: { id: reservationId },
+    include: {
+      venue: { select: { name: true, cancellationPolicy: true } },
+      payments: { where: { status: "SUCCEEDED" }, include: { refunds: true }, orderBy: { createdAt: "asc" } },
+    },
+  });
+  if (!booking) throw new Error("P0002: booking not found");
+  if (booking.userId !== databaseUser.id) throw new Error("P0002: booking not found");
+
+  const policy = booking.venue.cancellationPolicy ?? {
+    freeCancellationDays: 7,
+    refundBeforeDeadlinePct: 100,
+    refundAfterDeadlinePct: 0,
+    noShowRefundPct: 0,
+  };
+  const localDateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const todayBaku = `${localDateParts.find((part) => part.type === "year")?.value}-${localDateParts.find((part) => part.type === "month")?.value}-${localDateParts.find((part) => part.type === "day")?.value}`;
+  const today = new Date(`${todayBaku}T00:00:00.000Z`);
+  const daysBeforeEvent = Math.floor((booking.eventDate.getTime() - today.getTime()) / 86400000);
+  const refundPct = daysBeforeEvent >= policy.freeCancellationDays
+    ? policy.refundBeforeDeadlinePct
+    : policy.refundAfterDeadlinePct;
+  const paidQepik = booking.payments.reduce((sum, payment) => sum + Math.round(Number(payment.grossAmount) * 100), 0);
+  const alreadyReservedQepik = booking.payments.reduce((sum, payment) => sum + payment.refunds
+    .filter((refund) => refund.status !== "REJECTED")
+    .reduce((refundSum, refund) => refundSum + Math.round(Number(refund.amount) * 100), 0), 0);
+  let refundRemainingQepik = Math.max(0, Math.floor(paidQepik * refundPct / 100) - alreadyReservedQepik);
+  const refundIds: string[] = [];
+  const reason = `Cancellation policy: ${refundPct}% refund; ${daysBeforeEvent} day(s) before event.`;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT istag_cancel_booking(${reservationId}::uuid, ${databaseUser.id}::uuid)`;
+    for (const payment of booking.payments) {
+      if (refundRemainingQepik <= 0) break;
+      const paymentPaidQepik = Math.round(Number(payment.grossAmount) * 100);
+      const paymentRefundedQepik = payment.refunds
+        .filter((refund) => refund.status !== "REJECTED")
+        .reduce((sum, refund) => sum + Math.round(Number(refund.amount) * 100), 0);
+      const availableQepik = Math.max(0, paymentPaidQepik - paymentRefundedQepik);
+      const amountQepik = Math.min(refundRemainingQepik, availableQepik);
+      if (amountQepik <= 0) continue;
+      const refund = await tx.refund.create({
+        data: {
+          paymentId: payment.id,
+          bookingId: booking.id,
+          amount: (amountQepik / 100).toFixed(2),
+          reason,
+          status: "REQUESTED",
+          idempotencyKey: `cancel:${booking.id}:${payment.id}`,
+        },
+        select: { id: true },
+      });
+      refundIds.push(refund.id);
+      refundRemainingQepik -= amountQepik;
+    }
+  });
+
+  const processedRefunds = [];
+  for (const refundId of refundIds) {
+    processedRefunds.push(await processPrismaRefund(refundId));
+  }
   const row = await prisma.booking.findUniqueOrThrow({
     where: { id: reservationId },
     include: { venue: { select: { name: true } } },
   });
-  return toApiReservation(row);
+  return {
+    ...toApiReservation(row),
+    cancellation: {
+      daysBeforeEvent,
+      refundPercent: refundPct,
+      policySource: booking.venue.cancellationPolicy ? "venue" : "default",
+      refundRequests: processedRefunds.map((result) => result.status === 200 || result.status === 202
+        ? result.refund
+        : { status: "PENDING", message: "Refund manual yoxlama tələb edir." }),
+    },
+  };
 }
 
 
