@@ -18,7 +18,7 @@ export async function POST(
   if (!dbUser) return error("USER_NOT_FOUND", "İstifadəçi tapılmadı.", 404);
   const reservation = await prisma.tableReservation.findUnique({
     where: { id: reservationId },
-    include: { venue: { select: { ownerId: true, staff: { select: { id: true } } } }, table: { select: { capacity: true, minCapacity: true } } },
+    include: { venue: { select: { ownerId: true, staff: { select: { id: true } } } }, table: { select: { capacity: true, minCapacity: true, isActive: true } } },
   });
   if (!reservation) return error("NOT_FOUND", "Rezervasiya tapılmadı.", 404);
   const isCustomer = reservation.userId === dbUser.id;
@@ -46,7 +46,7 @@ export async function POST(
     orderBy: { createdAt: "asc" },
   });
   let waitlistOffer: { id: string; expiresAt: string } | null = null;
-  if (candidate) {
+  if (candidate && reservation.table.isActive) {
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
     try {
       await prisma.$transaction(async (tx) => {
