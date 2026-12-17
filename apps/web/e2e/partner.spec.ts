@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.use({ storageState: "apps/web/e2e/.auth/partner.json" });
+test.use({ storageState: "e2e/.auth/partner.json" });
 
 test("restaurant partner can open the partner dashboard and read owned venues", async ({ page }) => {
   const response = await page.goto("/partner");
