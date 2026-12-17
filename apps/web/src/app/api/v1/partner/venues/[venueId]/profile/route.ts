@@ -9,7 +9,7 @@ function error(code: string, message: string, status: number) {
 
 function cleanTags(value: unknown, max: number): string[] | null {
   if (!Array.isArray(value) || value.length > max || value.some((item) => typeof item !== "string")) return null;
-  const values = value.map((item) => (item as string).trim()).filter(Boolean);
+  const values = value.map((item) => (item as string).trim().toLocaleLowerCase()).filter(Boolean);
   if (values.some((item) => item.length > 40)) return null;
   return [...new Set(values)];
 }
