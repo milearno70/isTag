@@ -17,6 +17,7 @@ DECLARE
   u uuid := gen_random_uuid(); u2 uuid := gen_random_uuid();
   v uuid := gen_random_uuid(); v2 uuid := gen_random_uuid();
   h uuid := gen_random_uuid(); m uuid := gen_random_uuid(); m2 uuid := gen_random_uuid();
+  rt uuid := gen_random_uuid(); tr uuid := gen_random_uuid(); tr2 uuid := gen_random_uuid();
   d date := (now() AT TIME ZONE 'Asia/Baku')::date + 200;
   b record; b2 record; p record; p2 record; q record; rid uuid;
 BEGIN
@@ -92,6 +93,29 @@ BEGIN
   PERFORM pg_temp.rejects('negative menu price','23514', format('UPDATE menu_items SET price_per_person=-1 WHERE id=%L',m));
   PERFORM pg_temp.rejects('unknown reviewer','23503', format('INSERT INTO partner_applications(id,applicant_name,phone,venue_name,district,address,reviewed_by,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,gen_random_uuid(),now())','a','b','c','d','e'));
   PERFORM pg_temp.rejects('review before completion','P0001', format('INSERT INTO reviews(id,booking_id,user_id,venue_id,overall_score,food_score,service_score,cleanliness_score,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,5,5,5,5,now())',q.booking_id,u,v));
+
+  INSERT INTO restaurant_tables(id,venue_id,name,capacity,min_capacity,updated_at)
+    VALUES (rt,v,'Restaurant Table',4,1,now());
+  INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at)
+    VALUES (tr,'IST-TABLE-1',u,v,rt,d+10,(d+10)::timestamp + time '18:00',(d+10)::timestamp + time '20:00',2,'CONFIRMED','table-test-1',now());
+  PERFORM pg_temp.check_('restaurant table reservation persisted', EXISTS(SELECT 1 FROM table_reservations WHERE id=tr AND status='CONFIRMED'));
+  PERFORM pg_temp.rejects('overlapping table reservation blocked','23P01',
+    format('INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,%L,%L,2,%L,%L,now())',
+      'IST-TABLE-OVERLAP',u2,v,rt,d+10,(d+10)::timestamp + time '19:00',(d+10)::timestamp + time '21:00','CONFIRMED','table-test-overlap'));
+  PERFORM pg_temp.rejects('table capacity enforced','23514',
+    format('INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,%L,%L,5,%L,%L,now())',
+      'IST-TABLE-CAPACITY',u2,v,rt,d+11,(d+11)::timestamp + time '18:00',(d+11)::timestamp + time '20:00','CONFIRMED','table-test-capacity'));
+  INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at)
+    VALUES (tr2,'IST-TABLE-2',u,v,rt,d+11,(d+11)::timestamp + time '18:00',(d+11)::timestamp + time '20:00',2,'CONFIRMED','table-test-2',now());
+  PERFORM pg_temp.rejects('table review before completed visit','P0001',
+    format('INSERT INTO reviews(id,table_reservation_id,user_id,venue_id,overall_score,food_score,service_score,cleanliness_score,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,5,5,5,5,now())',tr2,u,v));
+  UPDATE table_reservations SET status='COMPLETED' WHERE id=tr;
+  INSERT INTO reviews(id,table_reservation_id,user_id,venue_id,overall_score,food_score,service_score,cleanliness_score,updated_at)
+    VALUES (gen_random_uuid(),tr,u,v,5,5,5,5,now());
+  PERFORM pg_temp.check_('verified review accepts completed table visit', EXISTS(SELECT 1 FROM reviews WHERE table_reservation_id=tr));
+  INSERT INTO favorites(user_id,venue_id) VALUES (u,v);
+  PERFORM pg_temp.rejects('favorite unique per user and venue','23505', format('INSERT INTO favorites(user_id,venue_id) VALUES (%L,%L)',u,v));
+
   PERFORM pg_temp.rejects('user with bookings cannot be deleted','23503', format('DELETE FROM users WHERE id=%L',u));
   PERFORM pg_temp.rejects('venue with bookings cannot be deleted','23503', format('DELETE FROM venues WHERE id=%L',v));
 END $$;
