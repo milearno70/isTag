@@ -11,7 +11,7 @@ import { venues } from "@/lib/mockData";
 
 type Reservation = components["schemas"]["Reservation"];
 
-type ActiveDrawer = null | "edit" | "favorites" | "notifications" | "settings" | "help" | "partnerAccess";
+type ActiveDrawer = null | "edit" | "favorites" | "notifications" | "rewards" | "settings" | "help" | "partnerAccess";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -47,6 +47,7 @@ export function ProfileView() {
   const [notifRead, setNotifRead] = useState(false);
   const [liveReservations, setLiveReservations] = useState<Reservation[]>([]);
   const [liveNotifications, setLiveNotifications] = useState<Array<{ id: string; title: string; body: string; readAt: string | null }>>([]);
+  const [loyalty, setLoyalty] = useState<{ account: { pointsBalance: number; lifetimePoints: number }; transactions: Array<{ id: string; type: string; points: number; description: string | null; createdAt: string }> } | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -74,6 +75,20 @@ export function ProfileView() {
       if (!response?.ok) return;
       const data = await response.json().catch(() => null) as { items?: Array<{ id: string; title: string; body: string; readAt: string | null }> } | null;
       if (!cancelled && Array.isArray(data?.items)) setLiveNotifications(data.items);
+    })();
+    return () => { cancelled = true; };
+  }, [user, firebaseUser]);
+
+  useEffect(() => {
+    if (!user) { setLoyalty(null); return; }
+    let cancelled = false;
+    void (async () => {
+      const headers: Record<string, string> = {};
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
+      const response = await fetch("/api/v1/loyalty", { cache: "no-store", headers }).catch(() => null);
+      if (!response?.ok) return;
+      const data = await response.json().catch(() => null);
+      if (!cancelled && data?.account) setLoyalty(data);
     })();
     return () => { cancelled = true; };
   }, [user, firebaseUser]);
@@ -256,6 +271,17 @@ export function ProfileView() {
       icon: (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
           <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+        </svg>
+      ),
+    },
+    {
+      id: "rewards",
+      label: pickLang(lang, { az: "Bonuslarım", en: "My Rewards", ru: "Мои бонусы" }),
+      action: () => setDrawer("rewards"),
+      badge: loyalty?.account.pointsBalance ? loyalty.account.pointsBalance : undefined,
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.9L12 3Z" />
         </svg>
       ),
     },
@@ -689,6 +715,38 @@ export function ProfileView() {
                 ))}
               </ul>
             )}
+          </div>
+        </div>
+      )}
+
+      {drawer === "rewards" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">{pickLang(lang, { az: "IS-TAG Rewards", en: "IS-TAG Rewards", ru: "IS-TAG Rewards" })}</h2>
+              <button type="button" onClick={() => setDrawer(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-[#F8F5EC] p-4 dark:bg-slate-800">
+                <p className="text-xs text-slate-500">{pickLang(lang, { az: "Mövcud bal", en: "Available points", ru: "Доступные баллы" })}</p>
+                <p className="mt-1 text-2xl font-bold text-[#153375] dark:text-[#F2B84B]">{loyalty?.account.pointsBalance ?? 0}</p>
+              </div>
+              <div className="rounded-xl bg-[#F8F5EC] p-4 dark:bg-slate-800">
+                <p className="text-xs text-slate-500">{pickLang(lang, { az: "Toplam qazanılan", en: "Lifetime earned", ru: "Всего заработано" })}</p>
+                <p className="mt-1 text-2xl font-bold text-[#153375] dark:text-[#F2B84B]">{loyalty?.account.lifetimePoints ?? 0}</p>
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-slate-500">{pickLang(lang, { az: "Tamamlanmış restoran ziyarətinə görə bonus xalları texniki xidmət prosesi işlədikdən sonra hesablanır. Xalların istifadəsi hələ aktiv deyil.", en: "Visit points are credited after the maintenance job marks a restaurant visit complete. Redemption is not enabled yet.", ru: "Баллы начисляются после завершения визита. Использование баллов пока не включено." })}</p>
+            <h3 className="mt-6 text-sm font-bold text-slate-900 dark:text-white">{pickLang(lang, { az: "Əməliyyat tarixçəsi", en: "Points history", ru: "История баллов" })}</h3>
+            <ul className="mt-3 max-h-56 space-y-2 overflow-y-auto">
+              {(loyalty?.transactions ?? []).map((transaction) => (
+                <li key={transaction.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-800">
+                  <span className="text-slate-600 dark:text-slate-300">{transaction.description || transaction.type}</span>
+                  <strong className={transaction.points > 0 ? "text-emerald-600" : "text-rose-600"}>{transaction.points > 0 ? "+" : ""}{transaction.points}</strong>
+                </li>
+              ))}
+              {!loyalty?.transactions.length && <li className="text-xs text-slate-500">{pickLang(lang, { az: "Hələ bonus əməliyyatı yoxdur.", en: "No reward activity yet.", ru: "Пока нет операций с бонусами." })}</li>}
+            </ul>
           </div>
         </div>
       )}
