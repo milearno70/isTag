@@ -14,8 +14,9 @@ This is a source-level audit of the current restaurant-platform implementation. 
 ### 1. PostgreSQL persistence
 
 - `apps/web/src/lib/prisma.ts` correctly refuses to return demo persistence in production when `DATABASE_URL` or `PRISMA_PERSISTENCE=true` is missing.
-- The audited route samples use the persistence gate for partner venue/order routes, admin venue/payment routes, partner table setup, opening hours, and table booking.
-- Several legacy route handlers retain mock branches for local demo mode. This is acceptable only while production is forced to use PostgreSQL; it is not evidence that every leaf route has been exhaustively audited.
+- A source scan covered all 65 `route.ts` files under `apps/web/src/app/api`. 61 explicitly call the persistence gate. The four without a direct gate are the liveness endpoint, logout, OTP request, and provider-status endpoint; these do not directly create or mutate business records. Logout delegates to the session store, OTP request uses Redis/SMS, and provider status reads configuration only.
+- Partner/admin business routes in the scan contain role/authentication checks; public catalogue, availability, quote and partner-application endpoints are intentionally unauthenticated. This source scan is not a substitute for negative authorization tests on every route.
+- Several legacy route handlers retain mock branches for local demo mode. This is acceptable only while production is forced to use PostgreSQL.
 - OTP challenge and session state are Redis-backed; user/profile persistence must be verified separately from the OTP challenge store.
 - Remaining release task: complete a route-by-route matrix for every handler under `apps/web/src/app/api`, including every HTTP method and all nested partner/admin leaf routes. Verify that no production code path writes to mock storage.
 
@@ -25,7 +26,7 @@ File: `apps/web/src/app/api/v1/table-reservations/[reservationId]/cancel/route.t
 
 The original implementation checked the reservation's start time before issuing an `updateMany`, but the database update did not repeat the time predicate. If the start time passed between the read and update, a stale request could still cancel a reservation after it had started.
 
-The update now uses the previously-read status as a compare-and-set condition and requires `startsAt > now` at the database write. This makes the final write authoritative under a concurrent status/time change. CI must still verify the change.
+The update now uses the previously-read status as a compare-and-set condition and requires `startsAt > now` at the database write. A route-level regression test asserts both predicates and the conflict response when the conditional update affects zero rows. This makes the final write authoritative under a concurrent status/time change. CI is running for the hardening branch.
 
 ### 3. Payments and refunds
 
