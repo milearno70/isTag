@@ -359,6 +359,11 @@ export function VenueDetailView({ venue, menu, meta }: VenueDetailViewProps) {
                   <div>
                     <p className="text-xs font-bold text-slate-900 dark:text-white">{rev.authorName}</p>
                     <p className="text-[11px] text-slate-400">{rev.eventType}</p>
+                    {rev.verified && (
+                      <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        ✓ Təsdiqlənmiş ziyarət
+                      </span>
+                    )}
                   </div>
                   <span className="text-xs font-bold text-[#F59E0B]">
                     {"★".repeat(Math.max(1, Math.min(5, rev.rating)))}
