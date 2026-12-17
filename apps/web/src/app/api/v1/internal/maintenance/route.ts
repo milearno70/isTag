@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     ? configuredPoints
     : 10;
   const rewardCandidates = await prisma.tableReservation.findMany({
-    where: { status: "COMPLETED", loyaltyTransaction: null },
+    where: { status: "COMPLETED", loyaltyTransaction: { is: null } },
     select: { id: true, userId: true },
     take: 500,
     orderBy: { endsAt: "asc" },
