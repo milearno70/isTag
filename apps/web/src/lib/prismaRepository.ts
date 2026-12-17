@@ -458,11 +458,16 @@ export async function listPrismaVenueReviews(venueId: string) {
     eventType: "Tədbir",
     comment: review.comment ?? "",
     createdAt: review.createdAt.toISOString(),
+    verified: true,
   }));
 }
 
 export async function addPrismaVenueReview(venueId: string, user: User, input: { rating: number; eventType?: string; comment: string }) {
   await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
+  await prisma.tableReservation.updateMany({
+    where: { venueId, status: { in: ["CONFIRMED", "SEATED"] }, endsAt: { lte: new Date() } },
+    data: { status: "COMPLETED" },
+  });
   const venue = await prisma.venue.findFirst({ where: { id: venueId, status: "APPROVED" }, select: { id: true } });
   if (!venue) return { status: 404 as const, code: "NOT_FOUND", message: "Təsdiqlənmiş məkan tapılmadı." };
   const rating = Math.round(input.rating);
@@ -470,15 +475,25 @@ export async function addPrismaVenueReview(venueId: string, user: User, input: {
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { status: 400 as const, code: "INVALID_RATING", message: "Qiymət 1 ilə 5 arasında olmalıdır." };
   if (comment.length < 5 || comment.length > 500) return { status: 400 as const, code: "INVALID_COMMENT", message: "Rəy mətni 5 ilə 500 simvol arasında olmalıdır." };
   const databaseUser = await ensureDatabaseUser(user);
-  const booking = await prisma.booking.findFirst({
-    where: { venueId, userId: databaseUser.id, status: "COMPLETED", review: null },
-    orderBy: { eventDate: "desc" },
-    select: { id: true },
-  });
-  if (!booking) return { status: 409 as const, code: "COMPLETED_BOOKING_REQUIRED", message: "Rəy yazmaq üçün bu məkanda tamamlanmış rezervasiyanız olmalıdır." };
+  const [booking, tableReservation] = await Promise.all([
+    prisma.booking.findFirst({
+      where: { venueId, userId: databaseUser.id, status: "COMPLETED", review: null },
+      orderBy: { eventDate: "desc" },
+      select: { id: true, eventDate: true },
+    }),
+    prisma.tableReservation.findFirst({
+      where: { venueId, userId: databaseUser.id, status: "COMPLETED", review: null },
+      orderBy: { endsAt: "desc" },
+      select: { id: true, endsAt: true },
+    }),
+  ]);
+  const useTableVisit = Boolean(tableReservation && (!booking || tableReservation.endsAt > booking.eventDate));
+  if (!booking && !tableReservation) {
+    return { status: 409 as const, code: "COMPLETED_BOOKING_REQUIRED", message: "Təsdiqlənmiş rəy üçün bu məkanda tamamlanmış rezervasiyanız olmalıdır." };
+  }
   const review = await prisma.review.create({
     data: {
-      bookingId: booking.id,
+      ...(useTableVisit ? { tableReservationId: tableReservation!.id } : { bookingId: booking!.id }),
       userId: databaseUser.id,
       venueId,
       overallScore: rating,
@@ -495,8 +510,8 @@ export async function addPrismaVenueReview(venueId: string, user: User, input: {
     review: {
       id: review.id, venueId: review.venueId,
       authorName: review.user.name || `Host ${review.user.phone.slice(-4)}`,
-      rating: review.overallScore, eventType: input.eventType?.trim() || "Tədbir",
-      comment: review.comment ?? "", createdAt: review.createdAt.toISOString(),
+      rating: review.overallScore, eventType: input.eventType?.trim() || (useTableVisit ? "Restoran ziyarəti" : "Tədbir"),
+      comment: review.comment ?? "", createdAt: review.createdAt.toISOString(), verified: true,
     },
   };
 }
