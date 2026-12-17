@@ -1,0 +1,145 @@
+"use client";
+
+import { useState } from "react";
+import { useApp } from "@/components/AppProvider";
+
+type CreatedReservation = {
+  id: string;
+  bookingCode: string;
+  status: string;
+  qrToken?: string;
+  qrTokenRequired?: boolean;
+  table?: { name: string };
+  venue?: { name: string };
+};
+
+function bakuToday() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  return `${parts.find((p) => p.type === "year")?.value}-${parts.find((p) => p.type === "month")?.value}-${parts.find((p) => p.type === "day")?.value}`;
+}
+
+export function TableBookingForm({ venueId, venueName }: { venueId: string; venueName: string }) {
+  const { user, firebaseUser, openOtpModal } = useApp();
+  const [date, setDate] = useState(bakuToday());
+  const [time, setTime] = useState("19:00");
+  const [duration, setDuration] = useState("120");
+  const [partySize, setPartySize] = useState("2");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [reservation, setReservation] = useState<CreatedReservation | null>(null);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user) {
+      openOtpModal();
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setReservation(null);
+    try {
+      const start = new Date(`${date}T${time}:00+04:00`);
+      const end = new Date(start.getTime() + Number(duration) * 60_000);
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "Idempotency-Key": crypto.randomUUID(),
+      };
+      if (firebaseUser) {
+        const token = await firebaseUser.getIdToken().catch(() => "");
+        if (token) headers.Authorization = "Bearer " + token;
+      }
+      const response = await fetch("/api/v1/table-reservations", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          venueId,
+          date,
+          startsAt: start.toISOString(),
+          endsAt: end.toISOString(),
+          partySize: Number(partySize),
+          customerNote: note.trim() || undefined,
+        }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.message || "Rezervasiya yaratmaq mümkün olmadı.");
+      let created = payload as CreatedReservation;
+      if (!created.qrToken && created.id) {
+        const qrResponse = await fetch(`/api/v1/table-reservations/${encodeURIComponent(created.id)}/qr-token`, {
+          method: "POST",
+          headers: firebaseUser ? { Authorization: "Bearer " + await firebaseUser.getIdToken() } : {},
+        });
+        const qrPayload = await qrResponse.json().catch(() => null);
+        if (qrResponse.ok && typeof qrPayload?.qrToken === "string") created = { ...created, qrToken: qrPayload.qrToken };
+      }
+      setReservation(created);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gözlənilməyən xəta baş verdi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mx-auto w-full max-w-2xl rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+      <div className="mb-6">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#B58B4A]">IS-TAG TABLE BOOKING</p>
+        <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">Masa rezervasiyası</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{venueName} restoranında tarix və vaxt seçin. Sistem uyğun boş masanı təyin edəcək.</p>
+      </div>
+
+      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+        <label className="grid gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
+          Tarix
+          <input required type="date" min={bakuToday()} value={date} onChange={(e) => setDate(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-950" />
+        </label>
+        <label className="grid gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
+          Başlama vaxtı
+          <input required type="time" value={time} onChange={(e) => setTime(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-950" />
+        </label>
+        <label className="grid gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
+          Müddət
+          <select value={duration} onChange={(e) => setDuration(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-950">
+            <option value="90">1 saat 30 dəqiqə</option>
+            <option value="120">2 saat</option>
+            <option value="150">2 saat 30 dəqiqə</option>
+            <option value="180">3 saat</option>
+          </select>
+        </label>
+        <label className="grid gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
+          Qonaq sayı
+          <select value={partySize} onChange={(e) => setPartySize(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-950">
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} nəfər</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 sm:col-span-2">
+          Əlavə qeyd (istəyə bağlı)
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} placeholder="Məsələn: pəncərə kənarında masa..." className="resize-y rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-950" />
+        </label>
+        {error && <p role="alert" className="sm:col-span-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</p>}
+        <button disabled={busy} type="submit" className="sm:col-span-2 rounded-xl bg-[#142D63] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#1B3D82] disabled:cursor-not-allowed disabled:opacity-60">
+          {busy ? "Yoxlanılır..." : user ? "Masa rezerv et" : "Daxil ol və rezerv et"}
+        </button>
+      </form>
+
+      {reservation && (
+        <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/30">
+          <p className="text-sm font-bold text-emerald-900 dark:text-emerald-200">Rezervasiya təsdiqləndi</p>
+          <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-300">Bron kodu: <strong>{reservation.bookingCode}</strong></p>
+          {reservation.qrToken ? (
+            <div className="mt-3 rounded-xl bg-white p-3 dark:bg-slate-900">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Check-in üçün birdəfəlik QR token</p>
+              <code className="mt-2 block break-all text-xs text-slate-600 dark:text-slate-300">{reservation.qrToken}</code>
+              <button type="button" onClick={() => void navigator.clipboard.writeText(reservation.qrToken!)} className="mt-3 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold dark:border-slate-700">Tokeni kopyala</button>
+              <p className="mt-2 text-xs text-slate-500">Token yalnız hash şəklində serverdə saxlanılır. Vizual QR kod generasiyası ayrıca inteqrasiya tələb edir.</p>
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">Rezervasiya yaradıldı, lakin QR tokenini almaq mümkün olmadı. Rezervasiya kodunu saxlayın.</p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
