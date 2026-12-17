@@ -46,6 +46,7 @@ export function ProfileView() {
   const [editEmail, setEditEmail] = useState(profileMeta.email);
   const [notifRead, setNotifRead] = useState(false);
   const [liveReservations, setLiveReservations] = useState<Reservation[]>([]);
+  const [liveNotifications, setLiveNotifications] = useState<Array<{ id: string; title: string; body: string; readAt: string | null }>>([]);
 
   useEffect(() => {
     if (!user) return;
@@ -62,6 +63,29 @@ export function ProfileView() {
       cancelled = true;
     };
   }, [user, firebaseUser]);
+
+  useEffect(() => {
+    if (!user) { setLiveNotifications([]); return; }
+    let cancelled = false;
+    void (async () => {
+      const headers: Record<string, string> = {};
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
+      const response = await fetch("/api/v1/notifications", { cache: "no-store", headers }).catch(() => null);
+      if (!response?.ok) return;
+      const data = await response.json().catch(() => null) as { items?: Array<{ id: string; title: string; body: string; readAt: string | null }> } | null;
+      if (!cancelled && Array.isArray(data?.items)) setLiveNotifications(data.items);
+    })();
+    return () => { cancelled = true; };
+  }, [user, firebaseUser]);
+
+  const markAllNotificationsRead = async () => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
+    await fetch("/api/v1/notifications", { method: "PATCH", headers, body: JSON.stringify({ markAllRead: true }) }).catch(() => null);
+    const readAt = new Date().toISOString();
+    setLiveNotifications((items) => items.map((item) => ({ ...item, readAt })));
+    setNotifRead(true);
+  };
 
   const displayName = user?.name || profileMeta.name;
   const displaySub = user
@@ -104,7 +128,7 @@ export function ProfileView() {
     );
   };
 
-  const notifications =
+  const fallbackNotifications =
     activeReservations.length > 0
       ? activeReservations.slice(0, 5).map((r) => ({
           id: r.id,
@@ -165,7 +189,12 @@ export function ProfileView() {
           },
         ];
 
-  const unreadCount = notifRead ? 0 : notifications.length;
+  const notifications = liveNotifications.length > 0
+    ? liveNotifications.map((item) => ({ ...item, href: "/reservations" }))
+    : fallbackNotifications;
+  const unreadCount = liveNotifications.length > 0
+    ? liveNotifications.filter((item) => !item.readAt).length
+    : (notifRead ? 0 : fallbackNotifications.length);
 
   const menuRows: {
     id: string;
@@ -235,7 +264,7 @@ export function ProfileView() {
       label: pickLang(lang, { az: "Bildirişlər", en: "Notifications", ru: "Уведомления" }),
       action: () => {
         setDrawer("notifications");
-        setNotifRead(true);
+        void markAllNotificationsRead();
       },
       badge: unreadCount > 0 ? unreadCount : undefined,
       icon: (
