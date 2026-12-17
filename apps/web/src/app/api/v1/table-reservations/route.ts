@@ -93,7 +93,15 @@ export async function POST(request: NextRequest) {
 
   const previous = await prisma.tableReservation.findUnique({ where: { idempotencyKey } });
   if (previous) {
-    if (previous.userId !== databaseUser.id) return apiError("IDEMPOTENCY_CONFLICT", "Bu idempotency açarı başqa istifadəçiyə aiddir.", 409);
+    const sameRequest =
+      previous.userId === databaseUser.id &&
+      previous.venueId === venueId &&
+      previous.reservationDate.toISOString().slice(0, 10) === date &&
+      previous.startsAt.getTime() === startsAt.getTime() &&
+      previous.endsAt.getTime() === endsAt.getTime() &&
+      previous.partySize === partySize &&
+      (!tableId || previous.tableId === tableId);
+    if (!sameRequest) return apiError("IDEMPOTENCY_CONFLICT", "Idempotency-Key fərqli rezervasiya məlumatları ilə təkrar istifadə edilib.", 409);
     return NextResponse.json(previous, { status: 200 });
   }
 
