@@ -270,6 +270,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [saveProfileMeta]);
 
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void (async () => {
+      const headers: Record<string, string> = {};
+      if (firebaseUser) {
+        const token = await firebaseUser.getIdToken().catch(() => "");
+        if (token) headers.Authorization = "Bearer " + token;
+      }
+      const response = await fetch("/api/v1/favorites", { cache: "no-store", headers }).catch(() => null);
+      if (!response?.ok) return;
+      const data = await response.json().catch(() => null) as { items?: Array<{ venueId?: string }> } | null;
+      if (cancelled || !data || !Array.isArray(data.items)) return;
+      const ids = data.items.flatMap((item) => typeof item.venueId === "string" ? [item.venueId] : []);
+      try {
+        localStorage.setItem(FAVORITE_KEY, JSON.stringify(ids));
+        emitStoreChange();
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, [firebaseUser, user]);
+
   const logout = useCallback(async () => {
     await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => null);
     const [{ auth }, { signOut }] = await Promise.all([loadFirebaseClient(), import("firebase/auth")]);
@@ -427,21 +449,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         emitStoreChange();
       } catch {}
 
+      if (user) {
+        void (async () => {
+          const headers: Record<string, string> = { "Content-Type": "application/json" };
+          if (firebaseUser) {
+            const token = await firebaseUser.getIdToken().catch(() => "");
+            if (token) headers.Authorization = "Bearer " + token;
+          }
+          const response = await fetch("/api/v1/favorites", {
+            method: exists ? "DELETE" : "POST",
+            headers,
+            body: JSON.stringify({ venueId: id }),
+          }).catch(() => null);
+          if (response && !response.ok && response.status !== 503) {
+            notify(pickLang(lang, {
+              az: "Seçilmişlər serverə sinxronlaşdırılmadı.",
+              en: "Favorites could not be synced.",
+              ru: "Не удалось синхронизировать избранное.",
+            }));
+          }
+        })();
+      }
+
       notify(
         exists
-          ? pickLang(lang, {
-              az: "Seçilmişlərdən silindi",
-              en: "Removed from saved venues",
-              ru: "Удалено из избранного",
-            })
-          : pickLang(lang, {
-              az: "Seçilmişlərə əlavə edildi",
-              en: "Saved to your favorites",
-              ru: "Сохранено в избранное",
-            }),
+          ? pickLang(lang, { az: "Seçilmişlərdən silindi", en: "Removed from saved venues", ru: "Удалено из избранного" })
+          : pickLang(lang, { az: "Seçilmişlərə əlavə edildi", en: "Saved to your favorites", ru: "Сохранено в избранное" }),
       );
     },
-    [lang, notify],
+    [firebaseUser, lang, notify, user],
   );
 
   return (
