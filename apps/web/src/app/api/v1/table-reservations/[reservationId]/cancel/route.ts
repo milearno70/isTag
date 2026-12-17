@@ -25,7 +25,7 @@ export async function POST(
   const isPartner = user.role === "PARTNER" &&
     (reservation.venue.ownerId === dbUser.id || reservation.venue.staff.some((staff) => staff.id === dbUser.id));
   if (!isCustomer && !isPartner) return error("FORBIDDEN", "Bu rezervasiyanı ləğv etmək icazəniz yoxdur.", 403);
-  if (!["HELD", "CONFIRMED"].includes(reservation.status)) return error("INVALID_STATE", "Bu rezervasiya artıq ləğv edilə bilməz.", 409);
+  if (!["HELD", "CONFIRMED"].includes(reservation.status) || reservation.startsAt <= new Date()) return error("INVALID_STATE", "Rezervasiya yalnız başlanğıc vaxtından əvvəl ləğv edilə bilər.", 409);
 
   const updated = await prisma.tableReservation.updateMany({
     where: { id: reservation.id, status: { in: ["HELD", "CONFIRMED"] } },
