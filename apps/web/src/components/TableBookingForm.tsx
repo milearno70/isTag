@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 
 type CreatedReservation = {
@@ -23,13 +23,43 @@ function bakuToday() {
 export function TableBookingForm({ venueId, venueName }: { venueId: string; venueName: string }) {
   const { user, firebaseUser, openOtpModal } = useApp();
   const [date, setDate] = useState(bakuToday());
-  const [time, setTime] = useState("19:00");
+  const [time, setTime] = useState("");
+  const [slots, setSlots] = useState<Array<{ time: string; availableTables: number; available: boolean }>>([]);
+  const [availabilityBusy, setAvailabilityBusy] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState("");
   const [duration, setDuration] = useState("120");
   const [partySize, setPartySize] = useState("2");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reservation, setReservation] = useState<CreatedReservation | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setAvailabilityBusy(true);
+    setAvailabilityError("");
+    const params = new URLSearchParams({ date, partySize, durationMinutes: duration });
+    void fetch(`/api/v1/venues/${encodeURIComponent(venueId)}/table-availability?${params.toString()}`, { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.message || "Masa mövcudluğunu yoxlamaq mümkün olmadı.");
+        if (cancelled) return;
+        const nextSlots = Array.isArray(data?.slots) ? data.slots : [];
+        setSlots(nextSlots);
+        setTime((current) => nextSlots.some((slot: { time: string; available: boolean }) => slot.time === current && slot.available)
+          ? current
+          : nextSlots.find((slot: { available: boolean }) => slot.available)?.time ?? "");
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSlots([]);
+          setTime("");
+          setAvailabilityError(err instanceof Error ? err.message : "Mövcudluq yoxlanılmadı.");
+        }
+      })
+      .finally(() => { if (!cancelled) setAvailabilityBusy(false); });
+    return () => { cancelled = true; };
+  }, [venueId, date, partySize, duration]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,6 +71,7 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
     setError("");
     setReservation(null);
     try {
+      if (!time || !slots.some((slot) => slot.time === time && slot.available)) throw new Error("Seçilmiş vaxt artıq boş deyil. Başqa vaxt seçin.");
       const start = new Date(`${date}T${time}:00+04:00`);
       const end = new Date(start.getTime() + Number(duration) * 60_000);
       const headers: Record<string, string> = {
@@ -97,7 +128,10 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
         </label>
         <label className="grid gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
           Başlama vaxtı
-          <input required type="time" value={time} onChange={(e) => setTime(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-950" />
+          <select required value={time} disabled={availabilityBusy || !slots.some((slot) => slot.available)} onChange={(e) => setTime(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-950">
+            <option value="">{availabilityBusy ? "Vaxtlar yoxlanılır..." : "Boş vaxt seçin"}</option>
+            {slots.filter((slot) => slot.available).map((slot) => <option key={slot.time} value={slot.time}>{slot.time} · {slot.availableTables} boş masa</option>)}
+          </select>
         </label>
         <label className="grid gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
           Müddət
@@ -114,12 +148,14 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
             {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} nəfər</option>)}
           </select>
         </label>
+        {availabilityError && <p role="alert" className="sm:col-span-2 text-xs text-rose-600">{availabilityError}</p>}
+        {!availabilityBusy && !availabilityError && slots.length === 0 && <p className="sm:col-span-2 text-xs text-amber-700 dark:text-amber-300">Bu tarix və qonaq sayı üçün boş vaxt yoxdur.</p>}
         <label className="grid gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 sm:col-span-2">
           Əlavə qeyd (istəyə bağlı)
           <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} placeholder="Məsələn: pəncərə kənarında masa..." className="resize-y rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-950" />
         </label>
         {error && <p role="alert" className="sm:col-span-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</p>}
-        <button disabled={busy} type="submit" className="sm:col-span-2 rounded-xl bg-[#142D63] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#1B3D82] disabled:cursor-not-allowed disabled:opacity-60">
+        <button disabled={busy || availabilityBusy || !time || !slots.some((slot) => slot.time === time && slot.available)} type="submit" className="sm:col-span-2 rounded-xl bg-[#142D63] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#1B3D82] disabled:cursor-not-allowed disabled:opacity-60">
           {busy ? "Yoxlanılır..." : user ? "Masa rezerv et" : "Daxil ol və rezerv et"}
         </button>
       </form>
