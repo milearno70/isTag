@@ -1,0 +1,98 @@
+name: Playwright E2E
+
+on:
+  pull_request:
+    branches:
+      - feature/p0-release-hardening
+  push:
+    branches:
+      - test/playwright-payment-e2e
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playwright-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-e2e:
+    name: Customer, partner and admin browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: istag
+          POSTGRES_PASSWORD: istag_test_password
+          POSTGRES_DB: istag_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U istag -d istag_e2e"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://istag:istag_test_password@localhost:5432/istag_e2e?schema=public
+      REDIS_URL: redis://localhost:6379
+      PRISMA_PERSISTENCE: "true"
+      NODE_ENV: test
+      SMS_PROVIDER: sandbox
+      PAYMENT_PROVIDER: sandbox
+      OTP_HMAC_SECRET: playwright-e2e-only-secret-change-me-32-bytes
+      APP_URL: http://127.0.0.1:3000
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+      CI: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install application dependencies
+        run: npm ci
+
+      - name: Install Playwright test runner (CI-only)
+        run: npm install --no-save --package-lock=false @playwright/test
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      - name: Seed isolated E2E database
+        run: npm run db:seed
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run customer, partner and admin browser tests
+        run: npx playwright test --config=apps/web/playwright.config.ts
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
