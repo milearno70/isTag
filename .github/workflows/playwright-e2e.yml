@@ -48,7 +48,7 @@ jobs:
       DATABASE_URL: postgresql://istag:istag_test_password@localhost:5432/istag_e2e?schema=public
       REDIS_URL: redis://localhost:6379
       PRISMA_PERSISTENCE: "true"
-      NODE_ENV: test
+      NODE_ENV: development
       SMS_PROVIDER: sandbox
       PAYMENT_PROVIDER: sandbox
       OTP_HMAC_SECRET: playwright-e2e-only-secret-change-me-32-bytes
