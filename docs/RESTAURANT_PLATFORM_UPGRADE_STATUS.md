@@ -38,7 +38,8 @@ This document distinguishes implemented code from features that still require ve
 - Idempotency keys are required for booking creation.
 - Partner APIs/UI manage tables and weekly opening hours at `/partner/restaurant-setup`.
 - Partner reservation inbox at `/partner/table-reservations` supports listing, cancellation, no-show and manual QR-token check-in.
-- Customer page: `/venues/:venueId/table-booking`, with live available-slot selection.
+- Partner profile editor at `/partner/profile` updates restaurant details and search metadata.
+- Customer pages: `/venues/:venueId/table-booking`, `/table-reservations` and `/waitlist`; live available-slot selection, booking management, waitlist offer acceptance and one-time token display.
 
 **Limitations**
 - Opening hours currently support same-day hours only; overnight opening intervals are not supported.
@@ -149,8 +150,13 @@ Still required: QR image rendering in the customer UI, camera/scanner UI for par
 - `GET/PUT /api/v1/partner/venues/:venueId/opening-hours`
 - `GET/PUT/DELETE /api/v1/partner/venues/:venueId/special-hours`
 - `GET /api/v1/partner/table-reservations`
+- `GET /api/v1/table-reservations`
 - `PATCH /api/v1/partner/venues/:venueId/profile`
 - `POST /api/v1/qr/check-in`
+
+## CI workflow
+
+A branch-specific workflow was added at `.github/workflows/restaurant-platform-validation.yml`. It provisions PostgreSQL 16 and Redis 7, then runs Prisma validation/generation/migrations, seed, lint, typecheck, unit tests, DB tests and production build. GitHub returned no workflow run/status for the current feature-branch head; the workflow still needs to be enabled from the repository's base/default branch before it can provide a verified green check.
 
 ## Required release gates
 
