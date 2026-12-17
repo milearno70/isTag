@@ -387,7 +387,7 @@ export function AdminDashboard() {
         setActionBusy(false);
       }
     },
-    [dangerModal, lang, notify, refundAmountAzn, rejectReason],
+    [dangerModal, lang, notify, refundAmountAzn, refundIdempotencyKey, rejectReason],
   );
 
   if (!authChecked) {
