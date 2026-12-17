@@ -45,7 +45,11 @@ export async function GET(request: NextRequest) {
   if (!databaseUser) return NextResponse.json({ items: [] });
   const items = await prisma.tableReservation.findMany({
     where: { userId: databaseUser.id },
-    include: { venue: { select: { id: true, name: true, slug: true, coverUrl: true } }, table: { select: { name: true, area: true } } },
+    include: {
+      venue: { select: { id: true, name: true, slug: true, coverUrl: true } },
+      table: { select: { name: true, area: true } },
+      qrCheckIn: { select: { checkedInAt: true } },
+    },
     orderBy: [{ reservationDate: "desc" }, { startsAt: "desc" }],
     take: 50,
   });
