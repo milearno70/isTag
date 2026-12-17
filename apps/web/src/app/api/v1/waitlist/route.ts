@@ -35,8 +35,8 @@ export async function POST(request: NextRequest) {
   const startsAt = typeof data.startsAt === "string" ? new Date(data.startsAt) : new Date(Number.NaN);
   const endsAt = typeof data.endsAt === "string" ? new Date(data.endsAt) : new Date(Number.NaN);
   const partySize = Number(data.partySize);
-  if (!venueId || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-      Number.isNaN(new Date(`${date}T00:00:00.000Z`).getTime()) ||
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00.000Z`) : new Date(Number.NaN);
+  if (!venueId || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date ||
       Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) ||
       startsAt <= new Date() || endsAt <= startsAt || endsAt.getTime() - startsAt.getTime() > 4 * 60 * 60 * 1000 ||
       !Number.isInteger(partySize) || partySize < 1 || partySize > 30) {
