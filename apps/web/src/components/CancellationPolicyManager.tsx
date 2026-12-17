@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 
 type VenueOption = { id: string; name: string };
@@ -18,14 +18,14 @@ export function CancellationPolicyManager() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
-  async function headers() {
+  const headers = useCallback(async () => {
     const result: Record<string, string> = { "Content-Type": "application/json" };
     if (firebaseUser) {
       const token = await firebaseUser.getIdToken().catch(() => "");
       if (token) result.Authorization = "Bearer " + token;
     }
     return result;
-  }
+  }, [firebaseUser]);
 
   useEffect(() => {
     if (user?.role !== "PARTNER") return;
@@ -36,7 +36,7 @@ export function CancellationPolicyManager() {
       setVenues(items);
       if (items.length) setVenueId(items[0].id);
     })();
-  }, [user, firebaseUser]);
+  }, [user, headers]);
 
   useEffect(() => {
     if (!venueId) return;
@@ -52,7 +52,7 @@ export function CancellationPolicyManager() {
       if (!cancelled) setBusy(false);
     })();
     return () => { cancelled = true; };
-  }, [venueId, firebaseUser]);
+  }, [venueId, headers]);
 
   async function save() {
     if (!venueId) return;
