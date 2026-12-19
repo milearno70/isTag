@@ -165,3 +165,13 @@ Redis contains transient OTP/session/rate-limit state. Its production volume use
 - Do not store backups only on the same VPS.
 - Do not commit `.env.production`, certificates, provider credentials, session cookies or backup files.
 - This single-VPS topology is a starting point, not high availability. Plan separate managed database/cache, object storage and a second application instance as load and recovery requirements grow.
+
+
+## 10. Rollback and release recovery
+
+1. Before each release, record the currently deployed Git commit/image tag and confirm that a recent encrypted PostgreSQL backup is available off-host.
+2. Deploy an immutable image built from the reviewed release commit; do not rely on a mutable `latest` tag.
+3. If the application release fails, stop the rollout and redeploy the previously recorded application image/commit. Keep PostgreSQL and Redis data volumes intact.
+4. Do not automatically roll back database migrations. Migrations must be backward-compatible with the previous application version. Prefer a forward-fix migration; restore a database backup only under an approved recovery procedure after assessing data loss and downtime.
+5. Verify `/api/health`, `/api/ready`, customer booking, partner access and payment callback status after rollback. Check logs and the monitoring incident before closing it.
+6. Record the cause, affected release, recovery time and any data reconciliation required. Rehearse this procedure in staging before public launch.
