@@ -191,3 +191,50 @@ test("logout revokes the persisted session", async ({ page }) => {
   expect(result.logout).toBe(204);
   expect(result.me).toBe(401);
 });
+
+
+test("OTP request and verification enforce Redis resend and attempt limits", async ({ browser }, testInfo) => {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto("/");
+    const phone = `+99450111998${testInfo.retry}`;
+    const requestOtp = async () => page.evaluate(async (phone) => {
+      const response = await fetch("/api/v1/auth/otp/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, phone);
+
+    const requested = await requestOtp();
+    expect(requested.status).toBe(202);
+    expect(requested.body.provider).toBe("sandbox");
+
+    const throttled = await requestOtp();
+    expect(throttled.status).toBe(429);
+    expect(throttled.body.code).toBe("TOO_MANY_REQUESTS");
+
+    const verifyWrongCode = async () => page.evaluate(async (phone) => {
+      const response = await fetch("/api/v1/auth/otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, code: "000000" }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, phone);
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const invalid = await verifyWrongCode();
+      expect(invalid.status).toBe(400);
+      expect(invalid.body.code).toBe("INVALID_OTP");
+    }
+
+    const locked = await verifyWrongCode();
+    expect(locked.status).toBe(429);
+    expect(locked.body.code).toBe("TOO_MANY_ATTEMPTS");
+  } finally {
+    await context.close();
+  }
+});
