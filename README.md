@@ -73,6 +73,19 @@ Never commit `.env`, `.env.local`, provider credentials, tokens or production se
 
 See [Restaurant Platform Upgrade Status](docs/RESTAURANT_PLATFORM_UPGRADE_STATUS.md) for implemented modules, API routes, migration order, current limitations and release gates.
 
+## Production deployment
+
+The production Compose topology, Nginx TLS reverse proxy, separate Prisma migration image, environment template, PostgreSQL backup/restore scripts and deployment runbook are provided here:
+
+- [Production deployment and recovery runbook](docs/PRODUCTION_DEPLOYMENT.md)
+- `docker-compose.production.yml`
+- `Dockerfile.migrate`
+- `.env.production.example`
+- `scripts/backup-postgres.sh`
+- `scripts/restore-postgres.sh`
+
+These are deployment assets, not evidence of a live deployment. Configure real provider credentials, origin certificates, DNS and off-host backups before public launch.
+
 ## Git workflow
 
 - Do not push directly to `main`.
