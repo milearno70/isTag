@@ -147,13 +147,15 @@ Redis contains transient OTP/session/rate-limit state. Its production volume use
 
 - [ ] Main branch CI is green for the release commit.
 - [ ] Playwright customer, partner and admin E2E suites pass.
-- [ ] Partner/admin tenant-boundary and IDOR tests pass.\n- [ ] API method authorization matrix static audit passes; runtime tests cover cross-tenant and role denials.
+- [ ] Partner/admin tenant-boundary and IDOR tests pass.
+- [ ] API method authorization matrix static audit passes; runtime tests cover cross-tenant and role denials.
 - [ ] Payment provider sandbox checkout, signature rejection, replay and refund tests pass.
 - [ ] Live SMS verification is confirmed with provider test numbers.
 - [ ] Database migration has been applied and verified.
 - [ ] `/api/health` returns 200 and `/api/ready` returns 200.
 - [ ] Cloudflare Full (strict), HTTPS and origin certificate are verified.
-- [ ] PostgreSQL backup is age-encrypted, copied off-host, checksum-verified and a restore drill has passed.\n- [ ] Redis AOF recovery smoke test and production-volume recovery drill have passed.
+- [ ] PostgreSQL backup is age-encrypted, copied off-host, checksum-verified and a restore drill has passed.
+- [ ] Redis AOF recovery smoke test and production-volume recovery drill have passed.
 - [ ] Monitoring, error reporting, alert recipients and incident contacts are configured.
 - [ ] Customer-facing cancellation/refund terms and privacy/legal disclosures are approved.
 - [ ] Production smoke tests pass on desktop and mobile.
