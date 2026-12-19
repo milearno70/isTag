@@ -3,6 +3,7 @@ name: Restaurant Platform Validation
 on:
   pull_request:
     branches:
+      - main
       - db/backend-integration
       - feature/p0-release-hardening
   push:
