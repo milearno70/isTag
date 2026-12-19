@@ -1,0 +1,55 @@
+name: Production uptime monitoring
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: istag-production-uptime
+  cancel-in-progress: true
+jobs:
+  monitor:
+    if: ${{ secrets.ISTAG_PRODUCTION_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe health and readiness
+        env:
+          BASE_URL: ${{ secrets.ISTAG_PRODUCTION_URL }}
+        run: |
+          set -euo pipefail
+          node - "$BASE_URL" <<'NODE'
+          const url = new URL(process.argv[2]);
+          if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("ISTAG_PRODUCTION_URL must be a clean HTTPS origin.");
+          NODE
+          for endpoint in /api/health /api/ready; do
+            status="$(curl --silent --show-error --output /tmp/response.json --write-out '%{http_code}' --connect-timeout 5 --max-time 15 "${BASE_URL%/}$endpoint")"
+            if [ "$status" != "200" ]; then echo "$endpoint returned HTTP $status"; cat /tmp/response.json || true; exit 1; fi
+          done
+      - name: Create or update monitoring incident
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = "[monitoring] IS-TAG production health/readiness failure";
+            const { owner, repo } = context.repo;
+            const issues = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "open", per_page: 100 });
+            const existing = issues.find(i => !i.pull_request && i.title === title);
+            const body = "Scheduled production probe failed.\n\nWorkflow: " + context.serverUrl + "/" + owner + "/" + repo + "/actions/runs/" + context.runId + "\n\nCheck health/readiness, app logs, PostgreSQL, Redis, TLS and provider configuration. Do not add secrets or personal data.";
+            if (existing) await github.rest.issues.createComment({ owner, repo, issue_number: existing.number, body });
+            else await github.rest.issues.create({ owner, repo, title, body });
+      - name: Close monitoring incident after recovery
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = "[monitoring] IS-TAG production health/readiness failure";
+            const { owner, repo } = context.repo;
+            const issues = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "open", per_page: 100 });
+            const existing = issues.find(i => !i.pull_request && i.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: existing.number, body: "Production health and readiness probes recovered. Verify logs, then close the incident." });
+              await github.rest.issues.update({ owner, repo, issue_number: existing.number, state: "closed", state_reason: "completed" });
+            }
