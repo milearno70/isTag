@@ -7,9 +7,11 @@ const prisma = new PrismaClient();
 const authDirectory = path.resolve(process.cwd(), "e2e/.auth");
 
 const accounts = [
-  { name: "customer", phone: "+994501234567" },
-  { name: "partner", phone: "+994502223344" },
-  { name: "admin", phone: "+994509990000" },
+  { name: "customer", phone: "+994501234567", role: "CUSTOMER", displayName: "E2E Customer" },
+  { name: "partner", phone: "+994502223344", role: "VENUE_ADMIN", displayName: "E2E Partner" },
+  { name: "admin", phone: "+994509990000", role: "SUPER_ADMIN", displayName: "E2E Admin" },
+  { name: "waitlist-customer", phone: "+994501112233", role: "CUSTOMER", displayName: "E2E Waitlist Customer" },
+  { name: "outsider-partner", phone: "+994503335566", role: "VENUE_ADMIN", displayName: "E2E Outsider Partner" },
 ] as const;
 
 const e2eRestaurantId = "00000000-0000-4000-8000-000000000005";
@@ -27,10 +29,19 @@ export default async function globalSetup() {
   try {
     const users = new Map<string, { id: string }>();
     for (const account of accounts) {
-      const user = await prisma.user.findUnique({ where: { phone: account.phone }, select: { id: true } });
-      if (!user) {
-        throw new Error(`Missing seeded ${account.name} account. Run prisma db seed before Playwright.`);
-      }
+      const user = await prisma.user.upsert({
+        where: { phone: account.phone },
+        update: account.name === "waitlist-customer" || account.name === "outsider-partner"
+          ? { role: account.role, isVerified: true }
+          : {},
+        create: {
+          phone: account.phone,
+          name: account.displayName,
+          role: account.role,
+          isVerified: true,
+        },
+        select: { id: true },
+      });
       users.set(account.name, user);
       const token = crypto.randomUUID();
       const tokenHash = crypto.createHash("sha256").update(token, "utf8").digest("hex");
