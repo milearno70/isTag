@@ -90,7 +90,7 @@ The following code and CI changes extend the baseline described above. They are 
 
 - Customer waitlist E2E now exercises the full `WAITING -> OFFERED -> ACCEPTED` lifecycle: a real PostgreSQL table booking is cancelled by its owning partner, the oldest eligible waitlist customer receives the held table, and the customer accepts the offer.
 - Partner E2E covers table create/update/deactivate, opening-hours update, QR check-in, duplicate QR rejection, and cross-tenant denial for a partner who does not own the venue.
-- Admin E2E covers invalid rejection reasons and pending-venue approval.
+- Admin E2E covers invalid rejection reasons, pending-venue approval, refund-request idempotency/conflict handling and the manual-settlement guard for the seeded non-Stripe payment.
 - Session E2E verifies logout invalidates the persisted session.
 - OTP helper tests cover concurrent attempt limits, atomic one-time challenge consumption, expiry and session revocation.
 - `scripts/check-api-authorization.mjs` discovers exported HTTP methods in all API route files. Each handler must contain a recognized auth/role/tenant/session/signature/cron guard or be explicitly documented in `docs/API_AUTHORIZATION_MATRIX.md`. OTP, logout and payment webhook special controls are checked separately. This static scan is a regression guard, not a proof of resource-level authorization.
