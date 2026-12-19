@@ -28,13 +28,44 @@ jobs:
       - name: Install ShellCheck
         run: |
           sudo apt-get update
-          sudo apt-get install -y shellcheck
+          sudo apt-get install -y shellcheck age
 
       - name: Validate shell scripts
         run: |
           bash -n scripts/backup-postgres.sh
           bash -n scripts/restore-postgres.sh
           shellcheck scripts/backup-postgres.sh scripts/restore-postgres.sh
+
+      - name: Verify encrypted backup round-trip
+        run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          age-keygen -o "$tmp_dir/identity.txt"
+          recipient="$(age-keygen -y "$tmp_dir/identity.txt")"
+          printf 'IS-TAG encrypted backup validation\\n' > "$tmp_dir/plain.txt"
+          age -r "$recipient" -o "$tmp_dir/archive.age" "$tmp_dir/plain.txt"
+          age -d -i "$tmp_dir/identity.txt" -o "$tmp_dir/restored.txt" "$tmp_dir/archive.age"
+          cmp "$tmp_dir/plain.txt" "$tmp_dir/restored.txt"
+
+      - name: Verify Redis AOF recovery after container restart
+        run: |
+          set -euo pipefail
+          docker run -d --name istag-redis-recovery -p 6380:6379 redis:7-alpine redis-server --appendonly yes --appendfsync always
+          trap 'docker rm -f istag-redis-recovery >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if docker exec istag-redis-recovery redis-cli ping | grep -q PONG; then break; fi
+            sleep 1
+          done
+          export REDIS_URL=redis://127.0.0.1:6380
+          export ISTAG_REDIS_TEST_KEY="istag:ci:recovery:${GITHUB_RUN_ID:-local}"
+          node scripts/redis-recovery-smoke.mjs write
+          docker restart istag-redis-recovery >/dev/null
+          for attempt in $(seq 1 30); do
+            if docker exec istag-redis-recovery redis-cli ping | grep -q PONG; then break; fi
+            sleep 1
+          done
+          node scripts/redis-recovery-smoke.mjs read
 
       - name: Validate production Compose configuration
         run: |
