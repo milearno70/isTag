@@ -25,3 +25,129 @@ test("partner cannot access admin payment or refund operations", async ({ page }
   });
   expect(statuses).toEqual([403, 403]);
 });
+
+
+test("partner can manage tables and opening hours only for its owned venue", async ({ page }) => {
+  const venueId = "00000000-0000-4000-8000-000000000005";
+  await page.goto("/partner");
+  const created = await page.evaluate(async ({ venueId, name }) => {
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/tables`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, capacity: 4, minCapacity: 1, area: "E2E" }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, { venueId, name: `E2E Table ${Date.now()}` });
+  expect(created.status).toBe(201);
+  const tableId = created.body.table.id as string;
+
+  const patched = await page.evaluate(async ({ venueId, tableId }) => {
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/tables/${tableId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ capacity: 6, name: "E2E Updated Table" }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, { venueId, tableId });
+  expect(patched.status).toBe(200);
+  expect(patched.body.table.capacity).toBe(6);
+
+  const hours = await page.evaluate(async (venueId) => {
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/opening-hours`);
+    return { status: response.status, body: await response.json() };
+  }, venueId);
+  expect(hours.status).toBe(200);
+  expect(Array.isArray(hours.body.items)).toBe(true);
+
+  const updatedHours = await page.evaluate(async (venueId) => {
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/opening-hours`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hours: [{ weekday: 0, isClosed: false, opensAt: "08:00", closesAt: "23:30" }] }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, venueId);
+  expect(updatedHours.status).toBe(200);
+
+  const removed = await page.evaluate(async ({ venueId, tableId }) => {
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/tables/${tableId}`, { method: "DELETE" });
+    return { status: response.status, body: await response.json() };
+  }, { venueId, tableId });
+  expect(removed.status).toBe(200);
+  expect(removed.body.deactivated).toBe(true);
+});
+
+test("partner check-in is single-use and another tenant cannot access the reservation", async ({ page, browser }, testInfo) => {
+  const venueId = "00000000-0000-4000-8000-000000000005";
+  const future = new Date(Date.now() + (11 + testInfo.retry) * 24 * 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Baku",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(future);
+  const date = [
+    parts.find((part) => part.type === "year")?.value,
+    parts.find((part) => part.type === "month")?.value,
+    parts.find((part) => part.type === "day")?.value,
+  ].join("-");
+  const startsAt = new Date(`${date}T18:00:00+04:00`).toISOString();
+  const endsAt = new Date(`${date}T19:00:00+04:00`).toISOString();
+  const customerContext = await browser.newContext({ storageState: "e2e/.auth/customer.json" });
+  const outsiderContext = await browser.newContext({ storageState: "e2e/.auth/outsider-partner.json" });
+  try {
+    const customerPage = await customerContext.newPage();
+    await customerPage.goto("/");
+    const booking = await customerPage.evaluate(async ({ venueId, date, startsAt, endsAt, key }) => {
+      const response = await fetch("/api/v1/table-reservations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ venueId, date, startsAt, endsAt, partySize: 2, customerNote: "Partner check-in E2E" }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, { venueId, date, startsAt, endsAt, key: `partner-checkin-${testInfo.retry}-${Date.now()}` });
+    expect(booking.status).toBe(201);
+
+    const outsiderPage = await outsiderContext.newPage();
+    await outsiderPage.goto("/");
+    const denied = await outsiderPage.evaluate(async ({ venueId, reservationId, qrToken }) => {
+      const [tables, cancel, checkIn] = await Promise.all([
+        fetch(`/api/v1/partner/venues/${venueId}/tables`),
+        fetch(`/api/v1/partner/table-reservations/${reservationId}/cancel`, { method: "POST" }),
+        fetch("/api/v1/qr/check-in", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: qrToken }),
+        }),
+      ]);
+      return [tables.status, cancel.status, checkIn.status];
+    }, { venueId, reservationId: booking.body.id, qrToken: booking.body.qrToken });
+    expect(denied).toEqual([403, 403, 403]);
+
+    await page.goto("/partner");
+    const checkedIn = await page.evaluate(async (qrToken) => {
+      const response = await fetch("/api/v1/qr/check-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: qrToken }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, booking.body.qrToken);
+    expect(checkedIn.status).toBe(200);
+    expect(checkedIn.body.checkedIn).toBe(true);
+
+    const replay = await page.evaluate(async (qrToken) => {
+      const response = await fetch("/api/v1/qr/check-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: qrToken }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, booking.body.qrToken);
+    expect(replay.status).toBe(409);
+    expect(replay.body.code).toBe("ALREADY_CHECKED_IN");
+  } finally {
+    await customerContext.close();
+    await outsiderContext.close();
+  }
+});
