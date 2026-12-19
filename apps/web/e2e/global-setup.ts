@@ -11,6 +11,7 @@ const accounts = [
   { name: "partner", phone: "+994502223344", role: "VENUE_ADMIN", displayName: "E2E Partner" },
   { name: "admin", phone: "+994509990000", role: "SUPER_ADMIN", displayName: "E2E Admin" },
   { name: "waitlist-customer", phone: "+994501112233", role: "CUSTOMER", displayName: "E2E Waitlist Customer" },
+  { name: "logout-customer", phone: "+994501112244", role: "CUSTOMER", displayName: "E2E Logout Customer" },
   { name: "outsider-partner", phone: "+994503335566", role: "VENUE_ADMIN", displayName: "E2E Outsider Partner" },
 ] as const;
 
@@ -31,7 +32,7 @@ export default async function globalSetup() {
     for (const account of accounts) {
       const user = await prisma.user.upsert({
         where: { phone: account.phone },
-        update: account.name === "waitlist-customer" || account.name === "outsider-partner"
+        update: account.name === "waitlist-customer" || account.name === "logout-customer" || account.name === "outsider-partner"
           ? { role: account.role, isVerified: true }
           : {},
         create: {
