@@ -36,6 +36,9 @@ jobs:
           bash -n scripts/restore-postgres.sh
           shellcheck scripts/backup-postgres.sh scripts/restore-postgres.sh
 
+      - name: Audit every API route method
+        run: node scripts/check-api-authorization.mjs
+
       - name: Verify encrypted backup round-trip
         run: |
           set -euo pipefail
