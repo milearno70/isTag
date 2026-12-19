@@ -34,3 +34,80 @@ test("admin session is recognized by the application", async ({ page }) => {
   expect(me.status).toBe(200);
   expect(me.body.role).toBe("ADMIN");
 });
+
+
+test("admin verifies a pending venue and invalid rejection is rejected", async ({ page }) => {
+  const venueId = "00000000-0000-4000-8000-000000000006";
+  await page.goto("/admin");
+
+  const invalidReject = await page.evaluate(async (venueId) => {
+    const response = await fetch(`/api/v1/admin/venues/${venueId}/verification`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision: "REJECT", reason: "   " }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, venueId);
+  expect(invalidReject.status).toBe(400);
+
+  const approved = await page.evaluate(async (venueId) => {
+    const response = await fetch(`/api/v1/admin/venues/${venueId}/verification`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision: "APPROVE" }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, venueId);
+  expect([200, 409]).toContain(approved.status);
+  if (approved.status === 200) expect(approved.body.status).toBe("APPROVED");
+
+  const listed = await page.evaluate(async () => {
+    const response = await fetch("/api/v1/admin/venues?status=APPROVED");
+    return { status: response.status, body: await response.json() };
+  });
+  expect(listed.status).toBe(200);
+  expect(listed.body.items.some((venue: { id: string }) => venue.id === venueId)).toBe(true);
+});
+
+
+test("admin refund request is idempotent and non-Stripe settlement stays manual", async ({ page }) => {
+  await page.goto("/admin");
+  const payments = await page.evaluate(async () => {
+    const response = await fetch("/api/v1/admin/payments");
+    return { status: response.status, body: await response.json() };
+  });
+  expect(payments.status).toBe(200);
+  const payment = payments.body.items.find((item: { status: string; refundableAmount: number }) =>
+    item.status === "PAID" && item.refundableAmount >= 100,
+  );
+  expect(payment).toBeTruthy();
+
+  const idempotencyKey = "playwright-admin-refund-e2e";
+  const create = async (amount: number) => page.evaluate(async ({ paymentId, amount, idempotencyKey }) => {
+    const response = await fetch(`/api/v1/admin/payments/${paymentId}/refund`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({ amount }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, { paymentId: payment.id, amount, idempotencyKey });
+
+  const requested = await create(100);
+  expect([200, 201]).toContain(requested.status);
+  expect(requested.body.status).toBe("PENDING");
+
+  const replay = await create(100);
+  expect(replay.status).toBe(200);
+  expect(replay.body.id).toBe(requested.body.id);
+
+  const conflict = await create(101);
+  expect(conflict.status).toBe(409);
+  expect(conflict.body.code).toBe("IDEMPOTENCY_CONFLICT");
+
+  const process = await page.evaluate(async (refundId) => {
+    const response = await fetch(`/api/v1/admin/refunds/${refundId}/process`, { method: "POST" });
+    return { status: response.status, body: await response.json() };
+  }, requested.body.id);
+  expect(process.status).toBe(409);
+  expect(process.body.code).toBe("MANUAL_PROVIDER_REFUND");
+});

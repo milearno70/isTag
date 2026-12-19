@@ -77,7 +77,7 @@ See [Restaurant Platform Upgrade Status](docs/RESTAURANT_PLATFORM_UPGRADE_STATUS
 
 The production Compose topology, Nginx TLS reverse proxy, separate Prisma migration image, environment template, PostgreSQL backup/restore scripts and deployment runbook are provided here:
 
-- [Production deployment and recovery runbook](docs/PRODUCTION_DEPLOYMENT.md)
+- [Production deployment and recovery runbook](docs/PRODUCTION_DEPLOYMENT.md)\n- [API authorization matrix](docs/API_AUTHORIZATION_MATRIX.md)
 - `docker-compose.production.yml`
 - `Dockerfile.migrate`
 - `.env.production.example`

@@ -7,6 +7,9 @@ import {
   incrementOtpAttempts,
   consumeOtpState,
   getOtpState,
+  saveSession,
+  getSession,
+  deleteSession,
 } from "./redisState";
 
 describe("reservation soft locks", () => {
@@ -65,5 +68,54 @@ describe("OTP storage atomicity", () => {
     expect(await incrementOtpAttempts(phone)).toBe(0);
     expect(await consumeOtpState(phone)).toBe(true);
     expect(await consumeOtpState(phone)).toBe(false);
+  });
+});
+
+
+describe("OTP concurrency and expiry", () => {
+  it("never accepts more than five attempts when requests race", async () => {
+    const phone = "+994509991123";
+    await saveOtpState(phone, { codeHash: "test-hash", expiresAt: Date.now() + 60_000, attempts: 0 }, 60);
+    const results = await Promise.all(Array.from({ length: 8 }, () => incrementOtpAttempts(phone)));
+    expect(results.filter((value) => value > 0).sort()).toEqual([1, 2, 3, 4, 5]);
+    expect(results.filter((value) => value === 0)).toHaveLength(3);
+  });
+
+  it("consumes a challenge exactly once under concurrent verification", async () => {
+    const phone = "+994509991124";
+    await saveOtpState(phone, { codeHash: "test-hash", expiresAt: Date.now() + 60_000, attempts: 0 }, 60);
+    const results = await Promise.all(Array.from({ length: 6 }, () => consumeOtpState(phone)));
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(results.filter((value) => !value)).toHaveLength(5);
+  });
+
+  it("does not return an expired OTP challenge", async () => {
+    const phone = "+994509991125";
+    await saveOtpState(phone, { codeHash: "expired-hash", expiresAt: Date.now() - 1_000, attempts: 0 }, 1);
+    expect(await getOtpState(phone)).toBeNull();
+    expect(await consumeOtpState(phone)).toBe(false);
+  });
+});
+
+describe("session lifecycle", () => {
+  it("revokes a session and prevents subsequent reads", async () => {
+    const previousPersistence = process.env.PRISMA_PERSISTENCE;
+    process.env.PRISMA_PERSISTENCE = "false";
+    const token = "redis-state-session-revocation-test";
+    const user = {
+      id: "00000000-0000-4000-8000-000000000099",
+      phone: "+994509991126",
+      name: "Session Test",
+      role: "CUSTOMER" as const,
+    };
+    try {
+      await saveSession(token, user, 60);
+      expect(await getSession(token)).toEqual(user);
+      await deleteSession(token);
+      expect(await getSession(token)).toBeNull();
+    } finally {
+      if (previousPersistence === undefined) delete process.env.PRISMA_PERSISTENCE;
+      else process.env.PRISMA_PERSISTENCE = previousPersistence;
+    }
   });
 });

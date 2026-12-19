@@ -100,34 +100,60 @@ The booking-maintenance GitHub Actions workflow calls `/api/v1/internal/maintena
 
 ## 8. Backups and recovery
 
-Create a backup:
+### Configure encryption and off-site storage
+
+1. Install `age` and `rclone` on the backup host. Configure an `rclone` remote for a separate object-storage account/bucket, with least-privilege write/read permissions and provider-side retention/versioning.
+2. Generate the age identity on a trusted offline machine, not on the production VPS:
+
+   ```bash
+   age-keygen -o istag-backup-identity.txt
+   age-keygen -y istag-backup-identity.txt
+   ```
+
+3. Keep `istag-backup-identity.txt` offline in at least two controlled recovery locations. Put only the public `age1...` recipient in `.env.production`.
+4. Configure `BACKUP_AGE_RECIPIENT` and `BACKUP_RCLONE_REMOTE` in `.env.production`. Configure rclone credentials through its protected config/secret mechanism; restrict that file to the deployment user.
+5. Keep `BACKUP_AGE_IDENTITY_FILE` empty on the production VPS. Supply the private identity only on an isolated restore machine when decrypting a backup.
+
+### Create and verify a backup
 
 ```bash
 bash scripts/backup-postgres.sh
 ```
 
-The script creates a PostgreSQL custom-format dump, validates that it can be listed by `pg_restore`, writes a SHA-256 checksum and applies local retention. It does not encrypt or upload the file. Copy backups to encrypted off-host storage and define access controls and retention there.
+With both settings configured, the script creates a custom-format PostgreSQL dump, validates it with `pg_restore --list`, encrypts it with age, deletes the temporary plaintext dump, writes a SHA-256 checksum, uploads the encrypted archive and checksum with rclone, and verifies the copied objects. The local retention policy applies to local artifacts; configure independent object-storage lifecycle retention and versioning. If either setting is absent, the script warns that the archive is unencrypted or remains on the VPS only. Treat either condition as a release blocker.
 
-Restore is destructive and requires an explicit confirmation token:
+### Restore an encrypted backup
+
+First download the archive and its checksum from the remote into an isolated recovery host:
+
+```bash
+rclone copyto s3-archive:istag-production/backups/istag-YYYYMMDDTHHMMSSZ.dump.age ./istag-restore.dump.age
+rclone copyto s3-archive:istag-production/backups/istag-YYYYMMDDTHHMMSSZ.dump.age.sha256 ./istag-restore.dump.age.sha256
+```
+
+Set `BACKUP_AGE_IDENTITY_FILE` to the offline identity file on the recovery host, then run the destructive restore only against a dedicated recovery database:
 
 ```bash
 CONFIRM_RESTORE=I_UNDERSTAND_THIS_OVERWRITES_DATABASE \
-  bash scripts/restore-postgres.sh ./backups/istag-YYYYMMDDTHHMMSSZ.dump
+  BACKUP_AGE_IDENTITY_FILE=./istag-backup-identity.txt \
+  bash scripts/restore-postgres.sh ./istag-restore.dump.age
 ```
 
-Perform restore drills against an isolated recovery database or staging environment before relying on this runbook. Confirm schema compatibility and application smoke tests after every restore. Redis contains transient OTP/session/rate-limit state; users may need to re-authenticate after Redis recovery.
+The restore script verifies the checksum, decrypts to a temporary file, validates the PostgreSQL archive before stopping the app, and removes the temporary plaintext on exit. Do not run it against production until the isolated recovery drill and post-restore smoke tests have passed.
+
+Redis contains transient OTP/session/rate-limit state. Its production volume uses AOF with `appendfsync everysec`; after a Redis restore/restart, verify Redis health and application readiness, and invalidate/re-authenticate sessions if the Redis dataset is lost. CI includes an AOF container-restart smoke test; that does not replace a production-volume recovery drill.
 
 ## 9. Release checklist
 
 - [ ] Main branch CI is green for the release commit.
 - [ ] Playwright customer, partner and admin E2E suites pass.
-- [ ] Partner/admin tenant-boundary and IDOR tests pass.
+- [ ] Partner/admin tenant-boundary and IDOR tests pass.\n- [ ] API method authorization matrix static audit passes; runtime tests cover cross-tenant and role denials.
 - [ ] Payment provider sandbox checkout, signature rejection, replay and refund tests pass.
 - [ ] Live SMS verification is confirmed with provider test numbers.
 - [ ] Database migration has been applied and verified.
 - [ ] `/api/health` returns 200 and `/api/ready` returns 200.
 - [ ] Cloudflare Full (strict), HTTPS and origin certificate are verified.
-- [ ] PostgreSQL backup is copied off-host and a restore drill has passed.
+- [ ] PostgreSQL backup is age-encrypted, copied off-host, checksum-verified and a restore drill has passed.\n- [ ] Redis AOF recovery smoke test and production-volume recovery drill have passed.
 - [ ] Monitoring, error reporting, alert recipients and incident contacts are configured.
 - [ ] Customer-facing cancellation/refund terms and privacy/legal disclosures are approved.
 - [ ] Production smoke tests pass on desktop and mobile.

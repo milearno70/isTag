@@ -33,8 +33,10 @@ export async function POST(request: NextRequest) {
   const reservation = qr.tableReservation;
   const authorized = reservation.venue.ownerId === dbUser.id || reservation.venue.staff.some((member) => member.id === dbUser.id);
   if (!authorized) return error("FORBIDDEN", "Bu rezervasiyanın restoranına giriş icazəniz yoxdur.", 403);
-  if (reservation.status !== "CONFIRMED") return error("INVALID_RESERVATION_STATE", "Yalnız təsdiqlənmiş rezervasiyalar check-in edilə bilər.", 409);
+  // Report a consumed QR before checking reservation state: a successful check-in
+  // moves the reservation to SEATED, so checking state first mislabels replays.
   if (qr.checkedInAt) return error("ALREADY_CHECKED_IN", "Bu QR kod artıq istifadə olunub.", 409);
+  if (reservation.status !== "CONFIRMED") return error("INVALID_RESERVATION_STATE", "Yalnız təsdiqlənmiş rezervasiyalar check-in edilə bilər.", 409);
 
   const checkedInAt = new Date();
   const result = await prisma.$transaction(async (tx) => {
