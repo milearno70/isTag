@@ -122,8 +122,8 @@ test("customer waitlist offer is created after partner cancellation and can be a
   const key = `playwright-waitlist-booking-${testInfo.retry}-${Date.now()}`;
   const payload = { venueId, date, startsAt, endsAt, partySize: 2, customerNote: "Waitlist lifecycle E2E" };
 
-  const waitlistContext = await browser.newContext({ storageState: "e2e/.auth/waitlist-customer.json" });
-  const partnerContext = await browser.newContext({ storageState: "e2e/.auth/partner.json" });
+  const waitlistContext = await browser.newContext({ baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000", storageState: "e2e/.auth/waitlist-customer.json" });
+  const partnerContext = await browser.newContext({ baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000", storageState: "e2e/.auth/partner.json" });
   try {
     await page.goto("/");
     const booking = await page.evaluate(async ({ key, payload }) => {
@@ -194,7 +194,7 @@ test("logout revokes the persisted session", async ({ page }) => {
 
 
 test("OTP request and verification enforce Redis resend and attempt limits", async ({ browser }, testInfo) => {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000" });
   try {
     const page = await context.newPage();
     await page.goto("/");
