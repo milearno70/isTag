@@ -2,10 +2,9 @@ import { PrismaClient } from "@prisma/client";
 import crypto from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { FullConfig } from "@playwright/test";
 
 const prisma = new PrismaClient();
-const authDirectory = path.resolve(process.cwd(), "apps/web/e2e/.auth");
+const authDirectory = path.resolve(process.cwd(), "e2e/.auth");
 
 const accounts = [
   { name: "customer", phone: "+994501234567" },
@@ -13,7 +12,7 @@ const accounts = [
   { name: "admin", phone: "+994509990000" },
 ] as const;
 
-export default async function globalSetup(_config: FullConfig) {
+export default async function globalSetup() {
   if (process.env.NODE_ENV === "production") {
     throw new Error("Playwright E2E session seeding is forbidden in production.");
   }
