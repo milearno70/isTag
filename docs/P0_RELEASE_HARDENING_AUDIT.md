@@ -84,6 +84,21 @@ The final conditional update rechecks both the previously-read status and `start
 - [ ] Perform backup/restore and Redis recovery drills.
 - [ ] Complete production smoke tests after real infrastructure and credentials exist.
 
+## Additional release-gate work prepared on `test/production-release-gates`
+
+The following code and CI changes extend the baseline described above. They are pending CI validation and merge:
+
+- Customer waitlist E2E now exercises the full `WAITING -> OFFERED -> ACCEPTED` lifecycle: a real PostgreSQL table booking is cancelled by its owning partner, the oldest eligible waitlist customer receives the held table, and the customer accepts the offer.
+- Partner E2E covers table create/update/deactivate, opening-hours update, QR check-in, duplicate QR rejection, and cross-tenant denial for a partner who does not own the venue.
+- Admin E2E covers invalid rejection reasons and pending-venue approval.
+- Session E2E verifies logout invalidates the persisted session.
+- OTP helper tests cover concurrent attempt limits, atomic one-time challenge consumption, expiry and session revocation.
+- `scripts/check-api-authorization.mjs` discovers exported HTTP methods in all API route files. Each handler must contain a recognized auth/role/tenant/session/signature/cron guard or be explicitly documented in `docs/API_AUTHORIZATION_MATRIX.md`. OTP, logout and payment webhook special controls are checked separately. This static scan is a regression guard, not a proof of resource-level authorization.
+- PostgreSQL backup scripts now support age encryption, off-site rclone upload, remote checksum verification and encrypted restore. The private age identity remains outside the production host.
+- Production configuration CI now performs an age encryption round-trip and a Redis AOF container-restart recovery smoke test.
+
+These checks still do not perform a live Stripe/Epoint transaction, deliver a real SMS, test an actual object-storage account, restore a production PostgreSQL volume, or validate a real VPS deployment. Those remain infrastructure/provider release gates.
+
 ## Release decision
 
 **Not production-ready yet.** The platform, P0 hardening, initial role-based and customer booking E2E, and production deployment baseline are on `main`, with CI passing. Live provider verification, exhaustive authorization tests, waitlist/partner/admin E2E, off-host backup/recovery evidence and real infrastructure smoke tests remain release gates.
