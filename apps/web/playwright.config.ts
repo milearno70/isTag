@@ -25,7 +25,7 @@ export default defineConfig({
     { name: "admin", testMatch: /admin\.spec\.ts/ },
   ],
   webServer: {
-    command: "npm run dev --workspace=apps/web",
+    command: "npm run dev",
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
