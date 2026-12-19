@@ -62,13 +62,15 @@ jobs:
           done
           export REDIS_URL=redis://127.0.0.1:6380
           export ISTAG_REDIS_TEST_KEY="istag:ci:recovery:${GITHUB_RUN_ID:-local}"
-          node scripts/redis-recovery-smoke.mjs write
+          docker exec istag-redis-recovery redis-cli SET "$ISTAG_REDIS_TEST_KEY" "istag-redis-aof-recovery-ok" EX 300
           docker restart istag-redis-recovery >/dev/null
           for attempt in $(seq 1 30); do
             if docker exec istag-redis-recovery redis-cli ping | grep -q PONG; then break; fi
             sleep 1
           done
-          node scripts/redis-recovery-smoke.mjs read
+          restored="$(docker exec istag-redis-recovery redis-cli GET "$ISTAG_REDIS_TEST_KEY")"
+          test "$restored" = "istag-redis-aof-recovery-ok"
+          docker exec istag-redis-recovery redis-cli DEL "$ISTAG_REDIS_TEST_KEY"
 
       - name: Validate production Compose configuration
         run: |
