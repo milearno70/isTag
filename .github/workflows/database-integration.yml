@@ -3,6 +3,7 @@ name: Database integration checks
 on:
   push:
     branches:
+      - main
       - db/backend-integration
   pull_request:
     branches:
