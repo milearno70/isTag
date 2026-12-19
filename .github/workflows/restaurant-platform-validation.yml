@@ -7,6 +7,7 @@ on:
       - feature/p0-release-hardening
   push:
     branches:
+      - main
       - feature/restaurant-platform-upgrades
       - feature/p0-release-hardening
   workflow_dispatch:
