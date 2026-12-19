@@ -7,6 +7,7 @@ const guardPatterns = [
   /\bgetRequestAppUser\s*\(/,
   /\brequireRole\s*\(/,
   /\bauthorize\s*\(/,
+  /\bauthorizedVenue\s*\(/,
   /\bgetUserBySessionAsync\s*\(/,
   /\bdestroySessionAsync\s*\(/,
   /\bverify(?:Stripe|Epoint|GenericHmac)WebhookSignature\s*\(/,
