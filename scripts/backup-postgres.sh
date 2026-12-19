@@ -5,9 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${ENV_FILE:-$ROOT_DIR/.env.production}"
 COMPOSE_FILE="${COMPOSE_FILE:-$ROOT_DIR/docker-compose.production.yml}"
 BACKUP_DIR="${BACKUP_DIR:-$ROOT_DIR/backups}"
-RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
-AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
-RCLONE_REMOTE="${BACKUP_RCLONE_REMOTE:-}"
+RETENTION_DAYS="14"
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "Missing environment file: $ENV_FILE" >&2
@@ -18,6 +16,10 @@ set -a
 # shellcheck disable=SC1090
 source "$ENV_FILE"
 set +a
+
+RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-$RETENTION_DAYS}"
+AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
+RCLONE_REMOTE="${BACKUP_RCLONE_REMOTE:-}"
 
 : "${POSTGRES_USER:?POSTGRES_USER is required}"
 : "${POSTGRES_DB:?POSTGRES_DB is required}"
