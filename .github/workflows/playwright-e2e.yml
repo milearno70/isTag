@@ -3,9 +3,10 @@ name: Playwright E2E
 on:
   pull_request:
     branches:
-      - feature/p0-release-hardening
+      - main
   push:
     branches:
+      - main
       - test/playwright-payment-e2e
   workflow_dispatch:
 
