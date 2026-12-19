@@ -47,7 +47,9 @@ function getRedis(): RedisLike | null {
     g.__istagRedis = new Redis(process.env.REDIS_URL, {
       lazyConnect: true,
       maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
+      // Queue the first auth/lock command while lazyConnect establishes the socket.
+      // maxRetriesPerRequest keeps failures bounded when Redis is genuinely unavailable.
+      enableOfflineQueue: true,
       connectTimeout: 1500,
     });
     g.__istagRedis.on("error", (error) => {
