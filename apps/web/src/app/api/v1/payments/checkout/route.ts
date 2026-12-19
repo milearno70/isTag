@@ -1,4 +1,6 @@
-import { getUserBySessionAsync } from "@/lib/authSession";
+import { getRequestAppUser } from "@/lib/firebaseServerAuth";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { getPrismaReservation } from "@/lib/prismaRepository";
 import { NextRequest, NextResponse } from "next/server";
 import { getFirestoreReservationAsCaller, verifyFirebaseBearerToken } from "@/lib/firebaseServerAuth";
 import { getUserReservation } from "@/lib/mockStore";
@@ -30,7 +32,7 @@ export async function POST(request: NextRequest) {
   } | null = null;
 
   // 1. Authenticate via Firebase ID token (Firestore reservations) or OTP session cookie (mockStore reservations)
-  const fbCaller = await verifyFirebaseBearerToken(request.headers.get("authorization"));
+  const fbCaller = isPrismaPersistenceEnabled() ? null : await verifyFirebaseBearerToken(request.headers.get("authorization"));
   if (fbCaller) {
     const fsReservation = await getFirestoreReservationAsCaller(fbCaller.idToken, reservationId);
     if (fsReservation && fsReservation.ownerId === fbCaller.uid) {
@@ -46,11 +48,13 @@ export async function POST(request: NextRequest) {
   }
 
   if (!authoritativeReservation) {
-    const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
+    const user = await getRequestAppUser(request);
     if (!user) {
       return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
     }
-    const owned = getUserReservation(user.id, reservationId);
+    const owned = isPrismaPersistenceEnabled()
+      ? await getPrismaReservation(user, reservationId)
+      : getUserReservation(user.id, reservationId);
     if (owned.status !== 200) {
       return NextResponse.json(
         { code: owned.status === 403 ? "FORBIDDEN" : "NOT_FOUND", message: owned.message, details: [] },

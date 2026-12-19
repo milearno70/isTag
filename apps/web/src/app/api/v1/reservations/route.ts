@@ -1,4 +1,4 @@
-import { getUserBySessionAsync } from "@/lib/authSession";
+import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { NextRequest, NextResponse } from "next/server";
 import {
   createUserReservation,
@@ -18,7 +18,7 @@ function unauthorized() {
 }
 
 export async function GET(request: NextRequest) {
-  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
+  const user = await getRequestAppUser(request);
   if (!user) return unauthorized();
   if (user.role !== "CUSTOMER") {
     return NextResponse.json({ code: "FORBIDDEN", message: "İcazə yoxdur.", details: [] }, { status: 403 });
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
   const pageSize = Math.min(50, Math.max(1, Number(request.nextUrl.searchParams.get("pageSize") ?? "12") || 12));
 
   const all = isPrismaPersistenceEnabled()
-    ? await listPrismaReservations(user.id, scopeParam)
+    ? await listPrismaReservations(user, scopeParam)
     : listUserReservations(user.id, scopeParam);
   return NextResponse.json({
     items: all.slice((page - 1) * pageSize, page * pageSize),
@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
+  const user = await getRequestAppUser(request);
   if (!user) return unauthorized();
   if (user.role !== "CUSTOMER") {
     return NextResponse.json({ code: "FORBIDDEN", message: "İcazə yoxdur.", details: [] }, { status: 403 });
@@ -83,8 +83,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const existing = findReservationByIdempotency(user.id, idempotencyKey);
-  if (existing) return NextResponse.json(existing, { status: 201 });
+  if (!isPrismaPersistenceEnabled()) {
+    const existing = findReservationByIdempotency(user.id, idempotencyKey);
+    if (existing) return NextResponse.json(existing, { status: 201 });
+  }
 
   const rawSelection = body.selection as Selection & { slot?: "DAY" | "EVENING" | "FULL_DAY"; timeSlot?: "DAY" | "EVENING" | "FULL_DAY" };
   const slot = rawSelection.timeSlot ?? rawSelection.slot ?? "FULL_DAY";
@@ -101,7 +103,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(reservation, { status: 201 });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Database reservation failed";
-      const status = /23P01|already|bağlı|tutulub|conflict/i.test(message) ? 409 : /P2025|not found|tapılmadı/i.test(message) ? 404 : 422;
+      const status = /23P01|IST01|already|bağlı|tutulub|conflict/i.test(message) ? 409 : /P2025|not found|tapılmadı/i.test(message) ? 404 : 422;
       return NextResponse.json(
         { code: status === 409 ? "SLOT_UNAVAILABLE" : status === 404 ? "NOT_FOUND" : "UNPROCESSABLE", message: "Rezervasiya məlumatları yoxlanıla bilmədi.", details: [] },
         { status },

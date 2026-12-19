@@ -1,0 +1,100 @@
+name: Restaurant Platform Validation
+
+on:
+  pull_request:
+    branches:
+      - db/backend-integration
+  push:
+    branches:
+      - feature/restaurant-platform-upgrades
+      - feature/p0-release-hardening
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restaurant-platform-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: PostgreSQL, tests and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: istag
+          POSTGRES_PASSWORD: istag_dev_password
+          POSTGRES_DB: istag_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U istag -d istag_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://istag:istag_dev_password@localhost:5432/istag_db?schema=public
+      REDIS_URL: redis://localhost:6379
+      PRISMA_PERSISTENCE: "true"
+      NODE_ENV: test
+      ISTAG_DB_INTEGRATION: "true"
+      SMS_PROVIDER: sandbox
+      PAYMENT_PROVIDER: sandbox
+      LOYALTY_POINTS_PER_VISIT: "10"
+      AI_CHAT_COMPLETIONS_URL: https://api.openai.com/v1/chat/completions
+      AI_MODEL: gpt-4.1-mini
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate Prisma schema
+        run: npx prisma validate
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      - name: Run SQL integrity regression suite
+        run: npx prisma db execute --file prisma/tests/integrity.sql --schema prisma/schema.prisma
+
+      - name: Seed test database
+        run: npm run db:seed
+
+      - name: Lint
+        run: npm run lint
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm run test
+
+      - name: PostgreSQL integration and concurrency tests
+        run: npm run test:db --workspace=apps/web
+
+      - name: Production build
+        run: npm run build

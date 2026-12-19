@@ -1,4 +1,6 @@
-import { getUserBySessionAsync } from "@/lib/authSession";
+import { getRequestAppUser } from "@/lib/firebaseServerAuth";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { addPrismaVenueReview, listPrismaVenueReviews } from "@/lib/prismaRepository";
 import { NextRequest, NextResponse } from "next/server";
 import { addVenueReview, listVenueReviews } from "@/lib/mockStore";
 
@@ -7,14 +9,15 @@ export async function GET(
   { params }: { params: Promise<{ venueId: string }> },
 ) {
   const { venueId } = await params;
-  return NextResponse.json({ items: listVenueReviews(venueId) }, { status: 200 });
+  const items = isPrismaPersistenceEnabled() ? await listPrismaVenueReviews(venueId) : listVenueReviews(venueId);
+  return NextResponse.json({ items }, { status: 200 });
 }
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ venueId: string }> },
 ) {
-  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
+  const user = await getRequestAppUser(request);
   if (!user) {
     return NextResponse.json(
       { code: "UNAUTHORIZED", message: "Rəy yazmaq üçün daxil olun.", details: [] },
@@ -35,11 +38,14 @@ export async function POST(
 
   const rec = body as Record<string, unknown>;
   const { venueId } = await params;
-  const result = addVenueReview(venueId, user, {
+  const reviewInput = {
     rating: typeof rec.rating === "number" ? rec.rating : 0,
     eventType: typeof rec.eventType === "string" ? rec.eventType : undefined,
     comment: typeof rec.comment === "string" ? rec.comment : "",
-  });
+  };
+  const result = isPrismaPersistenceEnabled()
+    ? await addPrismaVenueReview(venueId, user, reviewInput)
+    : addVenueReview(venueId, user, reviewInput);
 
   if (result.status !== 201) {
     return NextResponse.json(

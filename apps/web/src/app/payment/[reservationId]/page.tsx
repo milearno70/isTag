@@ -6,8 +6,6 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useApp } from "@/components/AppProvider";
 import { HoldCountdown } from "@/components/HoldCountdown";
 import type { components } from "@/lib/api/schema";
-import { auth } from "@/lib/firebase";
-import { completeFirestorePayment, getFirestoreReservation } from "@/lib/firestoreRepo";
 import { formatMoney } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 
@@ -66,16 +64,10 @@ export default function PaymentGatewayPage() {
     if (!authChecked || !reservationId) return;
     let cancelled = false;
     const load = async () => {
-      const fbUser = firebaseUser ?? auth.currentUser;
-      if (fbUser) {
-        const fsDoc = await getFirestoreReservation(reservationId).catch(() => null);
-        if (fsDoc) {
-          if (!cancelled) setReservation(fsDoc);
-          return;
-        }
-      }
+      const headers: Record<string, string> = {};
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
       const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservationId)}`, {
-        cache: "no-store",
+        cache: "no-store", headers,
       }).catch(() => null);
       if (res?.ok && !cancelled) {
         const data = (await res.json()) as Reservation;
@@ -107,12 +99,8 @@ export default function PaymentGatewayPage() {
       if (cancelled) return;
       setVerifyingReturn(true);
       setError(null);
-      const fbUser = firebaseUser ?? auth.currentUser;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (fbUser) {
-        const idToken = await fbUser.getIdToken().catch(() => "");
-        if (idToken) headers.Authorization = `Bearer ${idToken}`;
-      }
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken());
 
       const res = await fetch("/api/v1/payments/verify-return", {
         method: "POST",
@@ -125,7 +113,6 @@ export default function PaymentGatewayPage() {
       });
       const data = (await res.json().catch(() => null)) as {
         verified?: boolean;
-        isFirestore?: boolean;
         message?: string;
       } | null;
 
@@ -140,20 +127,6 @@ export default function PaymentGatewayPage() {
             }),
         );
         return;
-      }
-
-      if (data.isFirestore && fbUser) {
-        const fsOutcome = await completeFirestorePayment({
-          reservationId,
-          ownerId: fbUser.uid,
-          outcome: "PAID",
-        });
-        if (cancelled) return;
-        if (fsOutcome.outcome === "LATE_PAYMENT_REFUND_QUEUED") {
-          setLateRefundQueued(true);
-          setReservation((prev) => (prev ? { ...prev, status: "EXPIRED" } : prev));
-          return;
-        }
       }
 
       router.push(`/reservations/${encodeURIComponent(reservationId)}`);
@@ -182,12 +155,8 @@ export default function PaymentGatewayPage() {
     setBusy(true);
     setError(null);
     try {
-      const fbUser = firebaseUser ?? auth.currentUser;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (fbUser) {
-        const idToken = await fbUser.getIdToken().catch(() => "");
-        if (idToken) headers.Authorization = `Bearer ${idToken}`;
-      }
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken());
 
       const res = await fetch("/api/v1/payments/checkout", {
         method: "POST",
@@ -235,28 +204,12 @@ export default function PaymentGatewayPage() {
     setBusy(true);
     setError(null);
     try {
-      const fbUser = firebaseUser ?? auth.currentUser;
-      if (fbUser) {
-        const fsDoc = await getFirestoreReservation(reservationId).catch(() => null);
-        if (fsDoc) {
-          const result = await completeFirestorePayment({
-            reservationId,
-            ownerId: fbUser.uid,
-            outcome,
-          });
-          if (result.outcome === "LATE_PAYMENT_REFUND_QUEUED") {
-            setLateRefundQueued(true);
-            setReservation((prev) => (prev ? { ...prev, status: "EXPIRED" } : prev));
-            return;
-          }
-          router.push(`/reservations/${encodeURIComponent(reservationId)}`);
-          return;
-        }
-      }
-
       const res = await fetch("/api/v1/payments/complete", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(firebaseUser ? { Authorization: "Bearer " + (await firebaseUser.getIdToken()) } : {}),
+        },
         body: JSON.stringify({ reservationId, outcome }),
       });
       if (!res.ok) {

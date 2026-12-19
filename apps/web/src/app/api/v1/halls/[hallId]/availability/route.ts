@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { getPrismaHallAvailability } from "@/lib/prismaRepository";
 import { getHallAvailabilityRange } from "@/lib/mockStore";
 
 export async function GET(
@@ -16,7 +18,9 @@ export async function GET(
     );
   }
 
-  const availability = getHallAvailabilityRange(hallId, from, to);
+  const availability = isPrismaPersistenceEnabled()
+    ? await getPrismaHallAvailability(hallId, from, to)
+    : getHallAvailabilityRange(hallId, from, to);
   if (!availability) {
     return NextResponse.json(
       { code: "NOT_FOUND", message: "Zal tapılmadı.", details: [] },

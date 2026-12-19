@@ -1,10 +1,11 @@
-import { getUserBySessionAsync } from "@/lib/authSession";
+import { getRequestAppUser } from "@/lib/firebaseServerAuth";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { updatePrismaUserName } from "@/lib/prismaRepository";
 import { NextRequest, NextResponse } from "next/server";
 import { updateUserName } from "@/lib/mockStore";
 
 export async function GET(request: NextRequest) {
-  const token = request.cookies.get("session")?.value;
-  const user = await getUserBySessionAsync(token);
+  const user = await getRequestAppUser(request);
   if (!user) {
     return NextResponse.json(
       { code: "UNAUTHORIZED", message: "Sessiya aktiv deyil.", details: [] },
@@ -15,8 +16,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const token = request.cookies.get("session")?.value;
-  const user = await getUserBySessionAsync(token);
+  const user = await getRequestAppUser(request);
   if (!user) {
     return NextResponse.json(
       { code: "UNAUTHORIZED", message: "Sessiya aktiv deyil.", details: [] },
@@ -35,7 +35,13 @@ export async function PATCH(request: NextRequest) {
     body && typeof body === "object" && "name" in body && typeof body.name === "string"
       ? body.name
       : "";
-  const updated = updateUserName(user.id, name);
+  const cleanName = name.trim();
+  if (cleanName.length < 2 || cleanName.length > 80) {
+    return NextResponse.json({ code: "BAD_REQUEST", message: "Ad 2-80 simvol arasında olmalıdır.", details: [] }, { status: 400 });
+  }
+  const updated = isPrismaPersistenceEnabled()
+    ? await updatePrismaUserName(user, cleanName)
+    : updateUserName(user.id, cleanName);
   if (!updated) {
     return NextResponse.json(
       { code: "BAD_REQUEST", message: "Ad boş ola bilməz.", details: [] },

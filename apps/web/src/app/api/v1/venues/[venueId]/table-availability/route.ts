@@ -1,0 +1,71 @@
+import { NextRequest, NextResponse } from "next/server";
+import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+
+function localDateInBaku(value: Date) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
+  return `${parts.find((p) => p.type === "year")?.value}-${parts.find((p) => p.type === "month")?.value}-${parts.find((p) => p.type === "day")?.value}`;
+}
+
+function timeToMinutes(value: string) {
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+function toTime(value: number) {
+  return `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
+}
+
+export async function GET(request: NextRequest, { params }: { params: Promise<{ venueId: string }> }) {
+  if (!isPrismaPersistenceEnabled()) return NextResponse.json({ code: "PERSISTENCE_DISABLED", message: "Canlı masa mövcudluğu üçün PostgreSQL aktiv olmalıdır.", details: [] }, { status: 503 });
+  const { venueId } = await params;
+  const search = request.nextUrl.searchParams;
+  const date = search.get("date") ?? "";
+  const partySize = Number(search.get("partySize") ?? "2");
+  const duration = Number(search.get("durationMinutes") ?? "120");
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00.000Z`) : new Date(Number.NaN);
+  if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date ||
+      !Number.isInteger(partySize) || partySize < 1 || partySize > 30 ||
+      ![90, 120, 150, 180].includes(duration)) {
+    return NextResponse.json({ code: "VALIDATION_ERROR", message: "Tarix, qonaq sayı və müddət düzgün deyil.", details: [] }, { status: 422 });
+  }
+  const today = localDateInBaku(new Date());
+  if (date < today) return NextResponse.json({ code: "PAST_DATE", message: "Keçmiş tarix üçün mövcudluq yoxlanıla bilməz.", details: [] }, { status: 422 });
+  const venue = await prisma.venue.findFirst({ where: { id: venueId, status: "APPROVED", category: "RESTAURANT" }, select: { id: true } });
+  if (!venue) return NextResponse.json({ code: "VENUE_NOT_FOUND", message: "Restoran tapılmadı.", details: [] }, { status: 404 });
+
+  const dateValue = new Date(`${date}T00:00:00.000Z`);
+  const special = await prisma.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: dateValue } } });
+  const weekday = dateValue.getUTCDay();
+  const hours = special ?? await prisma.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday } } });
+  if (!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) {
+    return NextResponse.json({ date, closed: true, message: "Restoran bağlıdır və ya iş saatları təyin edilməyib.", slots: [] });
+  }
+
+  await prisma.tableReservation.updateMany({
+    where: { venueId, status: "HELD", expiresAt: { lte: new Date() } },
+    data: { status: "EXPIRED" },
+  });
+  const startMinutes = timeToMinutes(hours.opensAt);
+  const closeMinutes = timeToMinutes(hours.closesAt);
+  const slots: Array<{ time: string; availableTables: number; available: boolean }> = [];
+  for (let minute = startMinutes; minute + duration <= closeMinutes; minute += 30) {
+    const time = toTime(minute);
+    const startsAt = new Date(`${date}T${time}:00+04:00`);
+    const endsAt = new Date(startsAt.getTime() + duration * 60_000);
+    if (startsAt <= new Date()) continue;
+    const availableTables = await prisma.restaurantTable.count({
+      where: {
+        venueId, isActive: true, minCapacity: { lte: partySize }, capacity: { gte: partySize },
+        reservations: {
+          none: {
+            status: { in: ["HELD", "CONFIRMED", "SEATED"] },
+            startsAt: { lt: endsAt },
+            endsAt: { gt: startsAt },
+          },
+        },
+      },
+    });
+    slots.push({ time, availableTables, available: availableTables > 0 });
+  }
+  return NextResponse.json({ date, closed: false, durationMinutes: duration, partySize, slots });
+}

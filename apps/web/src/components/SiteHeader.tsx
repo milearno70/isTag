@@ -37,12 +37,14 @@ export function SiteHeader() {
 
   const isHome = pathname === "/";
   const isVenues = pathname.startsWith("/venues");
+  const isRestaurants = pathname.startsWith("/restaurants");
   const isMap = pathname.startsWith("/live-map");
   const isCompare = pathname.startsWith("/compare");
   const isReservations = pathname.startsWith("/reservations");
   const isPartner = pathname.startsWith("/partner");
   const isAdmin = pathname.startsWith("/admin");
   const isProfile = pathname.startsWith("/profile");
+  const isAssistant = pathname.startsWith("/assistant");
 
   const t = {
     announcement: pickLang(lang, {
@@ -57,8 +59,10 @@ export function SiteHeader() {
     }),
     home: pickLang(lang, { az: "Ana səhifə", en: "Home", ru: "Главная" }),
     venues: pickLang(lang, { az: "Məkanlar", en: "Venues", ru: "Площадки" }),
+    restaurants: pickLang(lang, { az: "Restoranlar", en: "Restaurants", ru: "Рестораны" }),
     liveMap: pickLang(lang, { az: "Canlı Xəritə", en: "Live Map", ru: "Карта" }),
     compare: pickLang(lang, { az: "Müqayisə", en: "Compare", ru: "Сравнить" }),
+    assistant: pickLang(lang, { az: "AI köməkçi", en: "AI assistant", ru: "AI-помощник" }),
     reservations: pickLang(lang, { az: "Bronlarım", en: "Bookings", ru: "Брони" }),
     partner: pickLang(lang, { az: "Partnyor Paneli", en: "Partner Panel", ru: "Партнёрам" }),
     admin: pickLang(lang, { az: "Super Admin", en: "Super Admin", ru: "Админ" }),
@@ -99,6 +103,16 @@ export function SiteHeader() {
             {t.venues}
           </Link>
           <Link
+            href="/restaurants"
+            className={`py-1.5 transition-colors ${
+              isRestaurants
+                ? "border-b-2 border-[#C98620] font-semibold text-slate-900 dark:text-white"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+            }`}
+          >
+            {t.restaurants}
+          </Link>
+          <Link
             href="/live-map"
             className={`rounded-lg px-3.5 py-1.5 transition-all ${
               isMap
@@ -121,7 +135,30 @@ export function SiteHeader() {
               {compareIds.length}
             </span>
           </Link>
+          <Link
+            href="/assistant"
+            className={`py-1.5 transition-colors ${
+              isAssistant
+                ? "border-b-2 border-[#C98620] font-semibold text-slate-900 dark:text-white"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+            }`}
+          >
+            {t.assistant}
+          </Link>
           {user && (
+            <>
+            <Link
+              href="/waitlist"
+              className={`py-1.5 transition-colors ${pathname.startsWith("/waitlist") ? "border-b-2 border-[#C98620] font-semibold text-slate-900 dark:text-white" : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"}`}
+            >
+              {pickLang(lang, { az: "Gözləmə", en: "Waitlist", ru: "Лист ожидания" })}
+            </Link>
+            <Link
+              href="/table-reservations"
+              className={`py-1.5 transition-colors ${pathname.startsWith("/table-reservations") ? "border-b-2 border-[#C98620] font-semibold text-slate-900 dark:text-white" : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"}`}
+            >
+              {pickLang(lang, { az: "Masa bronlarım", en: "Table bookings", ru: "Брони столов" })}
+            </Link>
             <Link
               href="/reservations"
               className={`py-1.5 transition-colors ${
@@ -132,6 +169,7 @@ export function SiteHeader() {
             >
               {t.reservations}
             </Link>
+            </>
           )}
           {user?.role === "PARTNER" && (
             <Link
@@ -274,6 +312,9 @@ export function SiteHeader() {
             <Link href="/venues" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-900">
               {t.venues}
             </Link>
+            <Link href="/restaurants" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-900">
+              {t.restaurants}
+            </Link>
             <Link href="/live-map" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-900">
               {t.liveMap}
             </Link>
@@ -281,10 +322,21 @@ export function SiteHeader() {
               <span>{t.compare}</span>
               <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold dark:bg-slate-800">{compareIds.length}</span>
             </Link>
+            <Link href="/assistant" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-900">
+              {t.assistant}
+            </Link>
             {user && (
+              <>
+              <Link href="/waitlist" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-900">
+                {pickLang(lang, { az: "Gözləmə", en: "Waitlist", ru: "Лист ожидания" })}
+              </Link>
+              <Link href="/table-reservations" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-900">
+                {pickLang(lang, { az: "Masa bronlarım", en: "Table bookings", ru: "Брони столов" })}
+              </Link>
               <Link href="/reservations" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-900">
                 {t.reservations}
               </Link>
+              </>
             )}
             {user?.role === "PARTNER" && (
               <Link href="/partner" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-900">

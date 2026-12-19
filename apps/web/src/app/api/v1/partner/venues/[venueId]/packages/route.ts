@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { createPrismaPartnerPackage } from "@/lib/prismaRepository";
 import { createPartnerPackage } from "@/lib/mockStore";
 import { apiError, requireRole } from "@/lib/partnerAuth";
 
@@ -22,7 +24,11 @@ export async function POST(
   }
 
   const { venueId } = await params;
-  const res = createPartnerPackage(auth.user.id, venueId, {
+  const res = isPrismaPersistenceEnabled()
+    ? await createPrismaPartnerPackage(auth.user, venueId, {
+        name: raw.name, type: raw.type, pricePerPerson: raw.pricePerPerson, dishIds: raw.dishIds,
+      })
+    : createPartnerPackage(auth.user.id, venueId, {
     name: raw.name,
     type: raw.type,
     pricePerPerson: raw.pricePerPerson,

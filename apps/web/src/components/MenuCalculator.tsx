@@ -3,12 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Venue } from "@/lib/api/server";
-import { auth } from "@/lib/firebase";
-import {
-  createFirestoreReservation,
-  getFirestoreVenueMenu,
-  listFirestoreHallBlocks,
-} from "@/lib/firestoreRepo";
 import { defaultFutureDate, formatMoney, todayInBaku } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 import { calculateLocalQuote, type Menu, type Quote, type Selection } from "@/lib/quote";
@@ -44,26 +38,12 @@ function readRawMenuState(key: string): string | null {
 
 export function MenuCalculator({ venue, menu: initialMenu, initialDate, initialGuests }: MenuCalculatorProps) {
   const router = useRouter();
-  const { lang, user, openOtpModal, favoriteIds, toggleFavorite, compareIds, toggleCompare } = useApp();
+  const { lang, user, firebaseUser, openOtpModal, favoriteIds, toggleFavorite, compareIds, toggleCompare } = useApp();
   const storageKey = `istag_menu_${venue.id}`;
   const minDate = todayInBaku();
   const fallbackDate = defaultFutureDate(7);
 
-  const [fsMenu, setFsMenu] = useState<Menu | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    getFirestoreVenueMenu(venue.id)
-      .then((loaded) => {
-        if (!cancelled && loaded) setFsMenu(loaded);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [venue.id]);
-
-  const menu = fsMenu ?? initialMenu;
+  const menu = initialMenu;
 
   const defaultHall = venue.halls[0];
   const defaultPkg = menu.packages[0];
@@ -143,23 +123,13 @@ export function MenuCalculator({ venue, menu: initialMenu, initialDate, initialG
   useEffect(() => {
     if (!selection.hallId || !eventDate) return;
     const controller = new AbortController();
-    Promise.all([
-      fetch(
-        `/api/v1/halls/${encodeURIComponent(selection.hallId)}/availability?from=${encodeURIComponent(eventDate)}&to=${encodeURIComponent(eventDate)}`,
-        { signal: controller.signal, cache: "no-store" },
-      )
-        .then((res) => (res.ok ? (res.json() as Promise<{ date: string; status: AvailabilityStatus }[]>) : []))
-        .catch(() => []),
-      listFirestoreHallBlocks(selection.hallId).catch(() => []),
-    ])
-      .then(([rows, fsBlocks]) => {
-        if (controller.signal.aborted) return;
-        const matchedBlock = fsBlocks.find((b) => b.date === eventDate);
-        if (matchedBlock) {
-          setDateStatus(matchedBlock.kind === "BOOKING" ? "BOOKED" : "BLOCKED");
-        } else {
-          setDateStatus(rows[0]?.status ?? null);
-        }
+    fetch(
+      `/api/v1/halls/${encodeURIComponent(selection.hallId)}/availability?from=${encodeURIComponent(eventDate)}&to=${encodeURIComponent(eventDate)}`,
+      { signal: controller.signal, cache: "no-store" },
+    )
+      .then((res) => (res.ok ? (res.json() as Promise<{ date: string; status: AvailabilityStatus }[]>) : []))
+      .then((rows) => {
+        if (!controller.signal.aborted) setDateStatus(rows[0]?.status ?? null);
       })
       .catch(() => {});
     return () => controller.abort();
@@ -184,7 +154,7 @@ export function MenuCalculator({ venue, menu: initialMenu, initialDate, initialG
   const localQuote = useMemo(() => calculateLocalQuote(menu, selection), [menu, selection]);
 
   useEffect(() => {
-    if (!selection.hallId || !selection.packageId || fsMenu) return;
+    if (!selection.hallId || !selection.packageId) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setQuoteStatus("loading");
@@ -216,11 +186,11 @@ export function MenuCalculator({ venue, menu: initialMenu, initialDate, initialG
       clearTimeout(timer);
       controller.abort();
     };
-  }, [selection, fsMenu]);
+  }, [selection]);
 
-  const effectiveServerQuote = fsMenu ? null : serverQuote;
-  const effectiveQuoteStatus = fsMenu ? "synced" : quoteStatus;
-  const effectiveQuoteError = fsMenu ? null : quoteError;
+  const effectiveServerQuote = serverQuote;
+  const effectiveQuoteStatus = quoteStatus;
+  const effectiveQuoteError = quoteError;
   const displayedQuote = effectiveServerQuote ?? localQuote;
   const serverDiffers =
     Boolean(effectiveServerQuote && localQuote) &&
@@ -243,46 +213,6 @@ export function MenuCalculator({ venue, menu: initialMenu, initialDate, initialG
 
     setBookingBusy(true);
     try {
-      const fbUser = auth.currentUser;
-      const activeQuote = effectiveServerQuote ?? localQuote;
-      if (fbUser && activeQuote) {
-        try {
-          const created = await createFirestoreReservation({
-            ownerId: fbUser.uid,
-            venueId: venue.id,
-            venueName: venue.name,
-            hallId: selection.hallId,
-            date: eventDate,
-            guests: selection.guests,
-            perPerson: activeQuote.perPerson,
-            total: activeQuote.total,
-            deposit: activeQuote.deposit,
-          });
-          router.push(`/reservations/${encodeURIComponent(created.id)}`);
-          return;
-        } catch (err) {
-          if (err instanceof Error && err.message === "HALL_DATE_TAKEN") {
-            setDateStatus("BOOKED");
-            setBookingError(
-              pickLang(lang, {
-                az: "Seçilən tarix artıq tutulub.",
-                en: "This date is already booked or blocked.",
-                ru: "Выбранная дата уже занята.",
-              }),
-            );
-            return;
-          }
-          setBookingError(
-            pickLang(lang, {
-              az: "Rezervasiya yadda saxlanmadı. Zəhmət olmasa yenidən cəhd edin.",
-              en: "Could not save reservation. Please try again.",
-              ru: "Не удалось сохранить бронирование.",
-            }),
-          );
-          return;
-        }
-      }
-
       const idemKey = idempotencyKeyRef.current || crypto.randomUUID();
       idempotencyKeyRef.current = idemKey;
 
@@ -291,6 +221,7 @@ export function MenuCalculator({ venue, menu: initialMenu, initialDate, initialG
         headers: {
           "Content-Type": "application/json",
           "Idempotency-Key": idemKey,
+          ...(firebaseUser ? { Authorization: "Bearer " + (await firebaseUser.getIdToken()) } : {}),
         },
         body: JSON.stringify({
           date: eventDate,
@@ -307,7 +238,7 @@ export function MenuCalculator({ venue, menu: initialMenu, initialDate, initialG
     } finally {
       setBookingBusy(false);
     }
-  }, [effectiveServerQuote, eventDate, lang, localQuote, minDate, router, selection, venue.id, venue.name]);
+  }, [eventDate, lang, minDate, router, selection, firebaseUser]);
 
   const handleContinueReservation = () => {
     if (!user) {

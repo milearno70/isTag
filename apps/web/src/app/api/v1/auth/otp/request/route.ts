@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isValidAzPhone } from "@/lib/reservation";
 import { dispatchOtpViaSmsGateway } from "@/lib/smsGateway";
-import { getOtpResendTtl, saveOtpState } from "@/lib/redisState";
+import { claimOtpResend, saveOtpState } from "@/lib/redisState";
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -22,7 +22,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const resendTtl = await getOtpResendTtl(phone);
+  let resendTtl: number;
+  try {
+    resendTtl = await claimOtpResend(phone, 60);
+  } catch {
+    return NextResponse.json(
+      { code: "AUTH_STORAGE_UNAVAILABLE", message: "Təsdiq xidməti hazırda əlçatan deyil.", details: [] },
+      { status: 503 },
+    );
+  }
   if (resendTtl > 0) {
     return NextResponse.json(
       { code: "TOO_MANY_REQUESTS", message: `Yeni kod üçün ${resendTtl} saniyə gözləyin.`, details: [] },
@@ -30,7 +38,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const dispatch = await dispatchOtpViaSmsGateway(phone);
+  let dispatch: Awaited<ReturnType<typeof dispatchOtpViaSmsGateway>>;
+  try {
+    dispatch = await dispatchOtpViaSmsGateway(phone);
+  } catch {
+    return NextResponse.json(
+      { code: "SMS_PROVIDER_NOT_CONFIGURED", message: "SMS təsdiq xidməti düzgün konfiqurasiya edilməyib.", details: [] },
+      { status: 503 },
+    );
+  }
   if (!dispatch.ok) {
     return NextResponse.json(
       { code: "SMS_DELIVERY_FAILED", message: dispatch.message, details: [] },
@@ -38,16 +54,23 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  await saveOtpState(
-    phone,
-    {
-      codeHash: dispatch.codeHash,
-      externalVerify: dispatch.externalVerify,
-      expiresAt: Date.now() + 120_000,
-      attempts: 0,
-    },
-    60,
-  );
+  try {
+    await saveOtpState(
+      phone,
+      {
+        codeHash: dispatch.codeHash,
+        externalVerify: dispatch.externalVerify,
+        expiresAt: Date.now() + 5 * 60_000,
+        attempts: 0,
+      },
+      60,
+    );
+  } catch {
+    return NextResponse.json(
+      { code: "AUTH_STORAGE_UNAVAILABLE", message: "Təsdiq kodu saxlanıla bilmədi. Yenidən cəhd edin.", details: [] },
+      { status: 503 },
+    );
+  }
 
   return NextResponse.json(
     {

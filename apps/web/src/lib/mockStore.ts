@@ -32,6 +32,7 @@ export interface VenueReview {
   eventType: string;
   comment: string;
   createdAt: string;
+  verified?: boolean;
 }
 
 interface OtpChallenge {
@@ -393,7 +394,10 @@ export const DEMO_OTP_CODE = "123456";
 export const WEBHOOK_SECRET = "istag-demo-webhook-secret";
 
 export function getWebhookSecret(): string {
-  return process.env.PAYMENT_WEBHOOK_SECRET?.trim() || WEBHOOK_SECRET;
+  const configured = process.env.PAYMENT_WEBHOOK_SECRET?.trim();
+  // The demo key is for local development only; never accept it in production.
+  if (configured) return configured;
+  return process.env.NODE_ENV === "production" ? "" : WEBHOOK_SECRET;
 }
 
 export function checkOtpRequestAllowed(

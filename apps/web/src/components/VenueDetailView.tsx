@@ -4,7 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { components } from "@/lib/api/schema";
-import { createFirestoreReview, listFirestoreReviews } from "@/lib/firestoreRepo";
 import { pickLang } from "@/lib/i18n";
 import type { VenueRichMeta } from "@/lib/mockData";
 import type { VenueReview } from "@/lib/mockStore";
@@ -32,27 +31,22 @@ export function VenueDetailView({ venue, menu, meta }: VenueDetailViewProps) {
   useEffect(() => {
     let cancelled = false;
     const loadReviews = async () => {
-      const [apiRes, fsList] = await Promise.all([
-        fetch(`/api/v1/venues/${encodeURIComponent(venue.id)}/reviews`, { cache: "no-store" })
-          .then((r) => (r.ok ? (r.json() as Promise<{ items?: VenueReview[] }>) : { items: [] }))
-          .then((d) => d.items ?? [])
-          .catch(() => [] as VenueReview[]),
-        listFirestoreReviews(venue.id).catch(() => [] as VenueReview[]),
-      ]);
-      if (cancelled) return;
-      const merged = new Map<string, VenueReview>();
-      for (const item of [...fsList, ...apiRes]) {
-        merged.set(item.id, item);
+      const headers: Record<string, string> = {};
+      if (firebaseUser) {
+        try {
+          headers.Authorization = "Bearer " + (await firebaseUser.getIdToken());
+        } catch {
+          // The public review list remains readable without a Firebase token.
+        }
       }
-      setReviews(
-        Array.from(merged.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-      );
+      const res = await fetch(`/api/v1/venues/${encodeURIComponent(venue.id)}/reviews`, { cache: "no-store", headers }).catch(() => null);
+      const data = res?.ok ? (await res.json().catch(() => null)) as { items?: VenueReview[] } | null : null;
+      if (cancelled) return;
+      setReviews(data?.items ?? []);
     };
     void loadReviews();
-    return () => {
-      cancelled = true;
-    };
-  }, [venue.id]);
+    return () => { cancelled = true; };
+  }, [venue.id, firebaseUser]);
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,40 +69,30 @@ export function VenueDetailView({ venue, menu, meta }: VenueDetailViewProps) {
 
     setReviewBusy(true);
     try {
-      let created: VenueReview | null = null;
-      if (firebaseUser) {
-        created = await createFirestoreReview({
-          venueId: venue.id,
-          ownerId: firebaseUser.uid,
-          authorName: user.name ?? firebaseUser.displayName ?? "Host",
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken());
+      const res = await fetch(`/api/v1/venues/${encodeURIComponent(venue.id)}/reviews`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
           rating,
-          eventType: eventType.trim() || pickLang(lang, { az: "Tədbir", en: "Event", ru: "Событие" }),
+          eventType: eventType.trim() || undefined,
           comment: cleanComment,
-        });
-      } else {
-        const res = await fetch(`/api/v1/venues/${encodeURIComponent(venue.id)}/reviews`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            rating,
-            eventType: eventType.trim() || undefined,
-            comment: cleanComment,
-          }),
-        });
-        const data = (await res.json().catch(() => null)) as (VenueReview & { message?: string }) | null;
-        if (!res.ok || !data) {
-          setReviewError(
-            data?.message ??
-              pickLang(lang, {
-                az: "Rəy əlavə olunmadı.",
-                en: "Failed to submit review.",
-                ru: "Не удалось отправить отзыв.",
-              }),
-          );
-          return;
-        }
-        created = data;
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as (VenueReview & { message?: string }) | null;
+      if (!res.ok || !data) {
+        setReviewError(
+          data?.message ??
+            pickLang(lang, {
+              az: "Rəy əlavə olunmadı.",
+              en: "Failed to submit review.",
+              ru: "Не удалось отправить отзыв.",
+            }),
+        );
+        return;
       }
+      const created: VenueReview = data;
 
       if (created) {
         setReviews((prev) => [created!, ...prev]);
@@ -375,6 +359,11 @@ export function VenueDetailView({ venue, menu, meta }: VenueDetailViewProps) {
                   <div>
                     <p className="text-xs font-bold text-slate-900 dark:text-white">{rev.authorName}</p>
                     <p className="text-[11px] text-slate-400">{rev.eventType}</p>
+                    {rev.verified && (
+                      <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        ✓ Təsdiqlənmiş ziyarət
+                      </span>
+                    )}
                   </div>
                   <span className="text-xs font-bold text-[#F59E0B]">
                     {"★".repeat(Math.max(1, Math.min(5, rev.rating)))}

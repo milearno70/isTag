@@ -33,3 +33,7 @@ Indexes cover venue discovery, ownership, hall capacity, menu availability, date
 ## Phase 1 boundary
 
 This phase establishes and validates the database contract only. The existing UI, translation keys, mock business logic, and API handlers are intentionally preserved. Repository/service extraction, endpoint cutover, RBAC enforcement, Redis locks, background jobs, and production provider wiring require the user's explicit confirmation to continue to Phase 2.
+
+## Current state (migration 20261216210000_integrity_hardening)
+
+Ten tables: the seven above plus `payments`, `refunds` and `partner_applications`. The API-facing rules, functions and seed contents are described in `DATABASE_FINAL_REPORT.md`; where it differs from the Phase 1 text above, the report is current.

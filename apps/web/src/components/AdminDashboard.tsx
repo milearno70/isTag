@@ -7,8 +7,12 @@ import { pickLang } from "@/lib/i18n";
 import { useApp } from "./AppProvider";
 
 type AdminVenue = components["schemas"]["AdminVenue"];
-type Payment = components["schemas"]["Payment"];
-type Refund = components["schemas"]["Refund"];
+type Payment = components["schemas"]["Payment"] & { refundableAmount?: number };
+type Refund = components["schemas"]["Refund"] & {
+  provider?: string;
+  providerRefundId?: string | null;
+  processing?: "MANUAL_REQUIRED" | "AUTOMATIC";
+};
 
 interface PartnerApplication {
   id: string;
@@ -80,6 +84,7 @@ export function AdminDashboard() {
   const [dangerModal, setDangerModal] = useState<DangerModal | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [refundAmountAzn, setRefundAmountAzn] = useState("");
+  const [refundIdempotencyKey, setRefundIdempotencyKey] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
 
@@ -333,11 +338,14 @@ export function AdminDashboard() {
             `/api/v1/admin/payments/${encodeURIComponent(dangerModal.payment.id)}/refund`,
             {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                "Idempotency-Key": refundIdempotencyKey,
+              },
               body: JSON.stringify({ amount: amountQepik }),
             },
           );
-          const data = (await res.json().catch(() => ({}))) as { message?: string };
+          const data = (await res.json().catch(() => ({}))) as { message?: string; status?: string; processing?: string; provider?: string };
           if (!res.ok) {
             notify(
               data.message ??
@@ -350,23 +358,36 @@ export function AdminDashboard() {
             return;
           }
           notify(
-            pickLang(lang, {
-              az: "Geri ödəniş (refund) tamamlandı",
-              en: "Refund processed",
-              ru: "Возврат выполнен",
-            }),
+            data.status === "PENDING"
+              ? pickLang(lang, {
+                  az: data.processing === "MANUAL_REQUIRED" || data.provider === "epoint"
+                    ? "Refund sorğusu yaradıldı; Epoint üzrə manual emal tələb olunur."
+                    : "Refund sorğusu qəbul edildi; provayder təsdiqi gözlənilir.",
+                  en: data.processing === "MANUAL_REQUIRED" || data.provider === "epoint"
+                    ? "Refund request created; manual Epoint processing is required."
+                    : "Refund request accepted; provider confirmation is pending.",
+                  ru: data.processing === "MANUAL_REQUIRED" || data.provider === "epoint"
+                    ? "Запрос создан; требуется ручная обработка Epoint."
+                    : "Запрос принят; ожидается подтверждение провайдера.",
+                })
+              : pickLang(lang, {
+                  az: data.status === "REJECTED" ? "Provayder refund əməliyyatını rədd etdi." : "Geri ödəniş tamamlandı.",
+                  en: data.status === "REJECTED" ? "The provider rejected the refund." : "Refund processed.",
+                  ru: data.status === "REJECTED" ? "Провайдер отклонил возврат." : "Возврат выполнен.",
+                }),
           );
         }
 
         setDangerModal(null);
         setRejectReason("");
         setRefundAmountAzn("");
+        setRefundIdempotencyKey("");
         setRefreshTick((t) => t + 1);
       } finally {
         setActionBusy(false);
       }
     },
-    [dangerModal, lang, notify, refundAmountAzn, rejectReason],
+    [dangerModal, lang, notify, refundAmountAzn, refundIdempotencyKey, rejectReason],
   );
 
   if (!authChecked) {
@@ -708,11 +729,12 @@ export function AdminDashboard() {
                     </td>
                     <td className="py-3 pr-4 text-slate-500">{p.createdAt.slice(0, 10)}</td>
                     <td className="py-3 text-right">
-                      {p.status === "PAID" ? (
+                      {p.status === "PAID" && (p.refundableAmount ?? p.amount) > 0 ? (
                         <button
                           type="button"
                           onClick={() => {
-                            setRefundAmountAzn(String(Math.round(p.amount / 100)));
+                            setRefundAmountAzn(((p.refundableAmount ?? p.amount) / 100).toFixed(2));
+                            setRefundIdempotencyKey(crypto.randomUUID());
                             setDangerModal({ type: "CREATE_REFUND", payment: p });
                           }}
                           className="rounded-lg border border-rose-200 px-3 py-1 font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900"
@@ -787,6 +809,7 @@ export function AdminDashboard() {
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Ödəniş ID", en: "Payment ID", ru: "ID платежа" })}</th>
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Məbləğ", en: "Amount", ru: "Сумма" })}</th>
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Status", en: "Status", ru: "Статус" })}</th>
+                  <th className="py-2.5 pr-4">{pickLang(lang, { az: "Provayder", en: "Provider", ru: "Провайдер" })}</th>
                   <th className="py-2.5">{pickLang(lang, { az: "Tarix", en: "Date", ru: "Дата" })}</th>
                 </tr>
               </thead>
@@ -808,6 +831,40 @@ export function AdminDashboard() {
                       >
                         {r.status}
                       </span>
+                    </td>
+                    <td className="py-3 pr-4 text-slate-500">
+                      {r.provider ?? "—"}
+                      {r.processing === "MANUAL_REQUIRED" && (
+                        <span className="ml-2 text-amber-600">{pickLang(lang, { az: "Manual", en: "Manual", ru: "Вручную" })}</span>
+                      )}
+                      {r.status === "PENDING" && r.provider === "stripe" && (
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={async () => {
+                            setActionBusy(true);
+                            try {
+                              const response = await fetch(`/api/v1/admin/refunds/${encodeURIComponent(r.id)}/process`, { method: "POST" });
+                              const result = (await response.json().catch(() => ({}))) as { status?: string; message?: string };
+                              if (!response.ok) {
+                                notify(result.message ?? pickLang(lang, { az: "Refund yoxlanıla bilmədi.", en: "Could not reconcile refund.", ru: "Не удалось сверить возврат." }));
+                              } else {
+                                notify(result.status === "PROCESSED"
+                                  ? pickLang(lang, { az: "Refund provayder tərəfindən təsdiqləndi.", en: "Refund confirmed by provider.", ru: "Возврат подтверждён провайдером." })
+                                  : pickLang(lang, { az: "Refund hələ gözləmədədir.", en: "Refund is still pending.", ru: "Возврат всё ещё ожидает." }));
+                                setRefreshTick((tick) => tick + 1);
+                              }
+                            } catch {
+                              notify(pickLang(lang, { az: "Refund statusu yoxlanılmadı.", en: "Refund status could not be checked.", ru: "Не удалось проверить статус возврата." }));
+                            } finally {
+                              setActionBusy(false);
+                            }
+                          }}
+                          className="mt-1 block text-[11px] font-semibold text-indigo-600 underline disabled:opacity-50"
+                        >
+                          {pickLang(lang, { az: "Yenidən yoxla", en: "Retry / check", ru: "Повторить / проверить" })}
+                        </button>
+                      )}
                     </td>
                     <td className="py-3 text-slate-500">{r.createdAt.slice(0, 10)}</td>
                   </tr>

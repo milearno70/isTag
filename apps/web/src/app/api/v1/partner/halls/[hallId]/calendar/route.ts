@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { getPrismaPartnerCalendar } from "@/lib/prismaRepository";
 import { getPartnerCalendar } from "@/lib/mockStore";
 import { apiError, requireRole } from "@/lib/partnerAuth";
 
@@ -16,7 +18,9 @@ export async function GET(
     return apiError(400, "BAD_REQUEST", "from və to parametrləri YYYY-MM-DD formatında olmalıdır.");
   }
 
-  const res = getPartnerCalendar(auth.user.id, hallId, from, to);
+  const res = isPrismaPersistenceEnabled()
+    ? await getPrismaPartnerCalendar(auth.user, hallId, from, to)
+    : getPartnerCalendar(auth.user.id, hallId, from, to);
   if (res.status !== 200) {
     return apiError(res.status, res.status === 403 ? "FORBIDDEN" : "NOT_FOUND", res.message);
   }

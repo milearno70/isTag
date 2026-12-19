@@ -6,6 +6,22 @@ import {
   verifyStripeWebhookSignature,
 } from "@/lib/paymentGateway";
 import { extendReservationLock } from "@/lib/redisState";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { confirmPrismaPayment } from "@/lib/prismaRepository";
+
+async function processVerifiedPayment(input: { reservationId: string; outcome: "PAID" | "FAILED"; provider: string; providerTransactionId: string; idempotencyKey: string; amountQepik: number; rawPayload: Record<string, unknown> }) {
+  if (isPrismaPersistenceEnabled()) {
+    if (input.outcome === "FAILED") return;
+    await confirmPrismaPayment({ ...input, rawPayload: input.rawPayload });
+    return;
+  }
+  const result = applyPaymentWebhook(getWebhookSecret(), input.reservationId, input.outcome);
+  if (result.status !== 204) {
+    const error = new Error(result.message);
+    Object.assign(error, { status: result.status });
+    throw error;
+  }
+}
 
 async function extendConfirmedReservationLock(reservationId: string, outcome: "PAID" | "FAILED") {
   if (outcome !== "PAID") return;
@@ -27,8 +43,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ code: "UNAUTHORIZED", message: "Yanlış Stripe webhook imzası.", details: [] }, { status: 401 });
     }
     let event: {
+      id?: string;
       type?: string;
-      data?: { object?: { metadata?: { reservationId?: string }; payment_status?: string } };
+      data?: { object?: { metadata?: { reservationId?: string }; payment_status?: string; amount_total?: number; currency?: string; payment_intent?: string | { id?: string } } };
     };
     try {
       event = JSON.parse(rawBody) as typeof event;
@@ -51,9 +68,21 @@ export async function POST(request: NextRequest) {
       return new NextResponse(null, { status: 204 });
     }
 
-    const result = applyPaymentWebhook(getWebhookSecret(), reservationId, outcome);
-    if (result.status !== 204 && result.status !== 404) {
-      return NextResponse.json({ code: "ERROR", message: result.message, details: [] }, { status: result.status });
+    if (outcome === "PAID") {
+      const amountQepik = event.data?.object?.amount_total;
+      const intent = event.data?.object?.payment_intent;
+      const providerTransactionId = typeof intent === "string" ? intent : intent?.id ?? event.id ?? "";
+      if (!Number.isSafeInteger(amountQepik) || !providerTransactionId || !event.id || event.data?.object?.currency?.toLowerCase() !== "azn") {
+        return NextResponse.json({ code: "BAD_REQUEST", message: "Stripe ödəniş məbləği və identifikatoru yoxdur.", details: [] }, { status: 400 });
+      }
+      try {
+        await processVerifiedPayment({ reservationId, outcome, provider: "stripe", providerTransactionId, idempotencyKey: `stripe:${event.id}`, amountQepik: amountQepik as number, rawPayload: event as Record<string, unknown> });
+      } catch (error) {
+        const status = Number((error as { status?: number })?.status) || 422;
+        return NextResponse.json({ code: "PAYMENT_PROCESSING_FAILED", message: error instanceof Error ? error.message : "Ödəniş təsdiqlənmədi.", details: [] }, { status });
+      }
+    } else if (!isPrismaPersistenceEnabled()) {
+      await processVerifiedPayment({ reservationId, outcome, provider: "stripe", providerTransactionId: event.id ?? reservationId, idempotencyKey: `stripe:${event.id ?? reservationId}`, amountQepik: 1, rawPayload: event as Record<string, unknown> });
     }
     await extendConfirmedReservationLock(reservationId, outcome);
     return new NextResponse(null, { status: 204 });
@@ -87,18 +116,24 @@ export async function POST(request: NextRequest) {
     if (!epointCheck.ok) {
       return NextResponse.json({ code: "UNAUTHORIZED", message: "Yanlış Epoint webhook imzası.", details: [] }, { status: 401 });
     }
-    const result = applyPaymentWebhook(getWebhookSecret(), epointCheck.reservationId, epointCheck.outcome);
-    if (result.status !== 204) {
-      return NextResponse.json(
-        { code: result.status === 401 ? "UNAUTHORIZED" : "NOT_FOUND", message: result.message, details: [] },
-        { status: result.status },
-      );
+    try {
+      await processVerifiedPayment({ reservationId: epointCheck.reservationId, outcome: epointCheck.outcome, provider: "epoint", providerTransactionId: epointCheck.providerTransactionId, idempotencyKey: `epoint:${epointCheck.providerTransactionId}`, amountQepik: epointCheck.amountQepik, rawPayload: epointCheck.payload });
+    } catch (error) {
+      const status = Number((error as { status?: number })?.status) || 422;
+      return NextResponse.json({ code: "PAYMENT_PROCESSING_FAILED", message: error instanceof Error ? error.message : "Ödəniş təsdiqlənmədi.", details: [] }, { status });
     }
     await extendConfirmedReservationLock(epointCheck.reservationId, epointCheck.outcome);
     return new NextResponse(null, { status: 204 });
   }
 
   // 3. Generic HMAC-SHA256 webhook (`X-Signature`)
+  // A committed demo key must never authenticate production callbacks.
+  if (process.env.NODE_ENV === "production" && !process.env.PAYMENT_WEBHOOK_SECRET?.trim()) {
+    return NextResponse.json(
+      { code: "WEBHOOK_NOT_CONFIGURED", message: "Webhook secret konfiqurasiya edilməyib.", details: [] },
+      { status: 503 },
+    );
+  }
   const expectedSecret = getWebhookSecret();
   if (!genericSig || !verifyGenericHmacWebhookSignature(rawBody, genericSig, expectedSecret)) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "Yanlış webhook imzası.", details: [] }, { status: 401 });
@@ -117,12 +152,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const result = applyPaymentWebhook(expectedSecret, reservationId, outcome);
-  if (result.status !== 204) {
-    return NextResponse.json(
-      { code: result.status === 401 ? "UNAUTHORIZED" : "NOT_FOUND", message: result.message, details: [] },
-      { status: result.status },
-    );
+  const amountQepik = Number(parsedJsonBody?.amountQepik);
+  const provider = typeof parsedJsonBody?.provider === "string" ? parsedJsonBody.provider : "generic";
+  const providerTransactionId = typeof parsedJsonBody?.providerTransactionId === "string" ? parsedJsonBody.providerTransactionId : "";
+  const idempotencyKey = typeof parsedJsonBody?.idempotencyKey === "string" ? parsedJsonBody.idempotencyKey : "";
+  if (isPrismaPersistenceEnabled() && outcome === "PAID" && (!Number.isSafeInteger(amountQepik) || amountQepik <= 0 || !providerTransactionId || !idempotencyKey)) {
+    return NextResponse.json({ code: "BAD_REQUEST", message: "Ödəniş məbləği və idempotency məlumatları tələb olunur.", details: [] }, { status: 400 });
+  }
+  try {
+    await processVerifiedPayment({ reservationId, outcome, provider, providerTransactionId: providerTransactionId || reservationId, idempotencyKey: idempotencyKey || `generic:${reservationId}`, amountQepik: Number.isSafeInteger(amountQepik) && amountQepik > 0 ? amountQepik : 1, rawPayload: parsedJsonBody ?? {} });
+  } catch (error) {
+    const status = Number((error as { status?: number })?.status) || 422;
+    return NextResponse.json({ code: "PAYMENT_PROCESSING_FAILED", message: error instanceof Error ? error.message : "Ödəniş təsdiqlənmədi.", details: [] }, { status });
   }
 
   await extendConfirmedReservationLock(reservationId, outcome);

@@ -8,12 +8,15 @@ const databaseAvailable = Boolean(process.env.DATABASE_URL?.trim());
 describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => {
   let venueId = "";
   let hallId = "";
+  let tableId = "";
   let firstUserId = "";
   let secondUserId = "";
   const eventDate = new Date(Date.now() + 370 * 24 * 60 * 60 * 1000);
+  const tableDate = new Date(Date.now() + 380 * 24 * 60 * 60 * 1000);
 
   beforeAll(async () => {
     const suffix = crypto.randomUUID().slice(0, 8);
+    const digits = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
     const venue = await prisma.venue.create({
       data: {
         name: `Concurrency Test Venue ${suffix}`,
@@ -37,15 +40,21 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
       },
     });
     hallId = hall.id;
+    const table = await prisma.restaurantTable.create({
+      data: { venueId, name: "Concurrency Table", minCapacity: 1, capacity: 4, isActive: true },
+    });
+    tableId = table.id;
     const users = await Promise.all([
-      prisma.user.create({ data: { phone: `+99450${suffix}01`, name: "Test One", isVerified: true } }),
-      prisma.user.create({ data: { phone: `+99450${suffix}02`, name: "Test Two", isVerified: true } }),
+      prisma.user.create({ data: { phone: `+99450${digits}1`, name: "Test One", isVerified: true } }),
+      prisma.user.create({ data: { phone: `+99450${digits}2`, name: "Test Two", isVerified: true } }),
     ]);
     firstUserId = users[0].id;
     secondUserId = users[1].id;
   });
 
   afterAll(async () => {
+    if (tableId) await prisma.tableReservation.deleteMany({ where: { tableId } });
+    if (tableId) await prisma.restaurantTable.delete({ where: { id: tableId } });
     if (hallId) await prisma.availabilityCalendar.deleteMany({ where: { hallId } });
     if (hallId) await prisma.booking.deleteMany({ where: { hallId } });
     if (hallId) await prisma.hall.delete({ where: { id: hallId } });
@@ -53,6 +62,31 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
     if (firstUserId) await prisma.user.delete({ where: { id: firstUserId } });
     if (secondUserId) await prisma.user.delete({ where: { id: secondUserId } });
     await prisma.$disconnect();
+  });
+
+  it("allows only one concurrent restaurant table reservation for an overlapping time range", async () => {
+    const startsAt = new Date(tableDate.getTime() + 18 * 60 * 60 * 1000);
+    const endsAt = new Date(startsAt.getTime() + 2 * 60 * 60 * 1000);
+    const create = (userId: string) => prisma.tableReservation.create({
+      data: {
+        bookingCode: "IST-TABLE-" + crypto.randomUUID().slice(0, 12),
+        userId,
+        venueId,
+        tableId,
+        reservationDate: tableDate,
+        startsAt,
+        endsAt,
+        partySize: 2,
+        status: "CONFIRMED",
+        idempotencyKey: "table-concurrency-" + crypto.randomUUID(),
+      },
+    });
+    const results = await Promise.allSettled([create(firstUserId), create(secondUserId)]);
+    const fulfilled = results.filter((result) => result.status === "fulfilled");
+    const rejected = results.filter((result) => result.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(String((rejected[0] as PromiseRejectedResult).reason)).toMatch(/P2004|23P01|exclusion|overlap/i);
   });
 
   it("allows one concurrent FULL_DAY booking and rejects the other", async () => {
@@ -63,7 +97,7 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
           ${hallId}::uuid,
           ${eventDate.toISOString().slice(0, 10)}::date,
           ${"FULL_DAY"}::"BookingSlot",
-          ${80},
+          ${80}::int,
           ARRAY[]::uuid[],
           ${key},
           ${30}::numeric

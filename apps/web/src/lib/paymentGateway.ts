@@ -18,37 +18,52 @@ function timingSafeHexOrStrEqual(a: string, b: string): boolean {
 export function getPaymentGatewayStatus(): PaymentGatewayConfig {
   const explicit = process.env.PAYMENT_PROVIDER?.trim().toLowerCase();
   const hasEpoint = Boolean(process.env.EPOINT_PUBLIC_KEY?.trim() && process.env.EPOINT_PRIVATE_KEY?.trim());
-  const hasStripe = Boolean(process.env.STRIPE_SECRET_KEY?.trim());
+  const hasStripe = Boolean(process.env.STRIPE_SECRET_KEY?.trim() && process.env.STRIPE_WEBHOOK_SECRET?.trim());
 
-  if (explicit === "sandbox") {
-    return { mode: "sandbox", provider: "sandbox" };
+  if (process.env.NODE_ENV === "production") {
+    if (explicit === "sandbox") {
+      throw new Error("Sandbox payment gateway is forbidden in production.");
+    }
+    if (explicit === "epoint" && hasEpoint) return { mode: "live", provider: "epoint" };
+    if (explicit === "stripe" && hasStripe) return { mode: "live", provider: "stripe" };
+    throw new Error("Production requires an explicitly configured live PAYMENT_PROVIDER and its credentials.");
   }
-  if ((explicit === "epoint" || !explicit) && hasEpoint) {
-    return { mode: "live", provider: "epoint" };
-  }
-  if ((explicit === "stripe" || !explicit) && hasStripe) {
-    return { mode: "live", provider: "stripe" };
-  }
+
+  if (explicit === "sandbox") return { mode: "sandbox", provider: "sandbox" };
+  if ((explicit === "epoint" || !explicit) && hasEpoint) return { mode: "live", provider: "epoint" };
+  if ((explicit === "stripe" || !explicit) && hasStripe) return { mode: "live", provider: "stripe" };
   return { mode: "sandbox", provider: "sandbox" };
 }
 
 export function resolveSafeAppOrigin(request: NextRequest): string {
   const configured = process.env.APP_URL?.trim();
   if (configured) {
+    let parsed: URL;
     try {
-      const parsed = new URL(configured);
-      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-        return parsed.origin;
-      }
+      parsed = new URL(configured);
     } catch {
-      // Fall back to request headers
+      throw new Error("APP_URL must be a valid absolute URL.");
     }
+    if (
+      (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname !== "/" ||
+      parsed.search ||
+      parsed.hash ||
+      (process.env.NODE_ENV === "production" && parsed.protocol !== "https:")
+    ) {
+      throw new Error("APP_URL must be a trusted origin; production requires HTTPS.");
+    }
+    return parsed.origin;
   }
-  const rawHost = request.headers.get("x-forwarded-host") || request.headers.get("host") || "localhost:3000";
-  const host = /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : "localhost:3000";
-  const rawProto = request.headers.get("x-forwarded-proto");
-  const proto = rawProto === "https" || request.url.startsWith("https://") ? "https" : "http";
-  return `${proto}://${host}`;
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("APP_URL must be configured in production; forwarded host headers are not trusted.");
+  }
+
+  // In development use the framework request URL, never user-controlled forwarded-host headers.
+  return new URL(request.url).origin;
 }
 
 function isAllowedGatewayRedirect(rawUrl: string, provider: "epoint" | "stripe"): boolean {
@@ -75,7 +90,7 @@ export function verifyEpointWebhook(
   dataB64: string,
   signatureB64: string,
   privateKey: string,
-): { ok: true; reservationId: string; outcome: "PAID" | "FAILED" } | { ok: false } {
+): { ok: true; reservationId: string; outcome: "PAID" | "FAILED"; amountQepik: number; providerTransactionId: string; payload: Record<string, unknown> } | { ok: false } {
   if (!dataB64 || !signatureB64 || !privateKey) return { ok: false };
   const expectedSig = signEpointPayload(dataB64, privateKey);
   if (!timingSafeHexOrStrEqual(signatureB64, expectedSig)) {
@@ -85,14 +100,25 @@ export function verifyEpointWebhook(
     const decoded = JSON.parse(Buffer.from(dataB64, "base64").toString("utf8")) as {
       order_id?: string;
       status?: string;
+      amount?: number | string;
+      transaction?: string | number;
+      transaction_id?: string | number;
+      currency?: string;
     };
-    if (!decoded.order_id || typeof decoded.order_id !== "string") {
+    const amountAzn = Number(decoded.amount);
+    if (!decoded.order_id || typeof decoded.order_id !== "string" || (decoded.status === "success" && (!Number.isFinite(amountAzn) || amountAzn <= 0 || (decoded.currency && decoded.currency.toUpperCase() !== "AZN")))) {
       return { ok: false };
     }
+    const rawTransactionId = decoded.transaction_id ?? decoded.transaction;
+    if (decoded.status === "success" && (rawTransactionId === undefined || rawTransactionId === null || String(rawTransactionId).trim() === "")) return { ok: false };
+    const transactionId = String(rawTransactionId ?? decoded.order_id);
     return {
       ok: true,
       reservationId: decoded.order_id,
       outcome: decoded.status === "success" ? "PAID" : "FAILED",
+      amountQepik: Number.isFinite(amountAzn) && amountAzn > 0 ? Math.round(amountAzn * 100) : 0,
+      providerTransactionId: transactionId,
+      payload: decoded as Record<string, unknown>,
     };
   } catch {
     return { ok: false };
@@ -138,7 +164,7 @@ export function verifyGenericHmacWebhookSignature(
   if (!sigHeader || !secret) return false;
   const cleaned = sigHeader.startsWith("sha256=") ? sigHeader.slice(7) : sigHeader;
   const expectedHmac = crypto.createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
-  return timingSafeHexOrStrEqual(cleaned, expectedHmac) || timingSafeHexOrStrEqual(sigHeader, secret);
+  return /^[a-f0-9]{64}$/i.test(cleaned) && timingSafeHexOrStrEqual(cleaned.toLowerCase(), expectedHmac);
 }
 
 export async function createHostedCheckoutSession(input: {
@@ -160,7 +186,7 @@ export async function createHostedCheckoutSession(input: {
   if (gateway.provider === "epoint") {
     const publicKey = process.env.EPOINT_PUBLIC_KEY!.trim();
     const privateKey = process.env.EPOINT_PRIVATE_KEY!.trim();
-    const amountAzn = Number((Math.max(100, input.amountQepik) / 100).toFixed(2));
+    const amountAzn = Number((Math.max(1, input.amountQepik) / 100).toFixed(2));
     const safeLang = input.lang === "en" || input.lang === "ru" ? input.lang : "az";
 
     const payload = {
@@ -210,7 +236,7 @@ export async function createHostedCheckoutSession(input: {
   );
   params.set("line_items[0][quantity]", "1");
   params.set("line_items[0][price_data][currency]", "azn");
-  params.set("line_items[0][price_data][unit_amount]", String(Math.max(100, Math.round(input.amountQepik))));
+  params.set("line_items[0][price_data][unit_amount]", String(Math.max(1, Math.round(input.amountQepik))));
   params.set(
     "line_items[0][price_data][product_data][name]",
     `${input.venueName} — Beh ödənişi (${input.date})`.slice(0, 120),
@@ -238,11 +264,81 @@ export async function createHostedCheckoutSession(input: {
   return { provider: "stripe", mode: "live", redirectUrl: json.url };
 }
 
+export async function createStripeRefund(input: {
+  paymentIntentId: string;
+  amountQepik: number;
+  idempotencyKey: string;
+  refundId: string;
+}): Promise<{ id: string; status: "succeeded" | "pending" | "failed" | "canceled" }> {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) throw new Error("STRIPE_SECRET_KEY is not configured.");
+  if (!input.paymentIntentId.trim() || !Number.isSafeInteger(input.amountQepik) || input.amountQepik <= 0) {
+    throw new Error("Invalid Stripe refund parameters.");
+  }
+
+  const params = new URLSearchParams({
+    payment_intent: input.paymentIntentId,
+    amount: String(input.amountQepik),
+    "metadata[istag_refund_id]": input.refundId,
+  });
+  const response = await fetch("https://api.stripe.com/v1/refunds", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${secretKey}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Idempotency-Key": input.idempotencyKey,
+    },
+    body: params.toString(),
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+  const payload = (await response.json().catch(() => null)) as {
+    id?: string;
+    status?: string;
+    error?: { message?: string };
+  } | null;
+  if (!response.ok || !payload?.id) {
+    throw new Error(payload?.error?.message ?? `Stripe refund request failed (HTTP ${response.status}).`);
+  }
+  if (payload.status !== "succeeded" && payload.status !== "pending" && payload.status !== "failed" && payload.status !== "canceled") {
+    throw new Error("Stripe returned an unsupported refund status.");
+  }
+  return { id: payload.id, status: payload.status };
+}
+
+export async function getStripeRefundStatus(refundId: string): Promise<{
+  id: string;
+  status: "succeeded" | "pending" | "failed" | "canceled";
+}> {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) throw new Error("STRIPE_SECRET_KEY is not configured.");
+  if (!/^re_[A-Za-z0-9]+$/.test(refundId)) throw new Error("Invalid Stripe refund identifier.");
+
+  const response = await fetch(`https://api.stripe.com/v1/refunds/${encodeURIComponent(refundId)}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${secretKey}` },
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+  const payload = (await response.json().catch(() => null)) as {
+    id?: string;
+    status?: string;
+    error?: { message?: string };
+  } | null;
+  if (!response.ok || !payload?.id) {
+    throw new Error(payload?.error?.message ?? `Stripe refund lookup failed (HTTP ${response.status}).`);
+  }
+  if (payload.status !== "succeeded" && payload.status !== "pending" && payload.status !== "failed" && payload.status !== "canceled") {
+    throw new Error("Stripe returned an unsupported refund status.");
+  }
+  return { id: payload.id, status: payload.status };
+}
+
 export async function verifyHostedPaymentStatus(input: {
   gateway: "epoint" | "stripe";
   reservationId: string;
   sessionId?: string;
-}): Promise<{ verified: boolean; outcome: "PAID" | "FAILED" }> {
+}): Promise<{ verified: boolean; outcome: "PAID" | "FAILED"; amountQepik?: number; providerTransactionId?: string; rawPayload?: Record<string, unknown> }> {
   if (input.gateway === "epoint") {
     const publicKey = process.env.EPOINT_PUBLIC_KEY?.trim();
     const privateKey = process.env.EPOINT_PRIVATE_KEY?.trim();
@@ -262,9 +358,11 @@ export async function verifyHostedPaymentStatus(input: {
     }).catch(() => null);
 
     if (!res || !res.ok) return { verified: false, outcome: "FAILED" };
-    const json = (await res.json().catch(() => null)) as { status?: string } | null;
-    const paid = json?.status === "success";
-    return { verified: paid, outcome: paid ? "PAID" : "FAILED" };
+    const json = (await res.json().catch(() => null)) as { status?: string; amount?: number | string; transaction?: string | number; transaction_id?: string | number; currency?: string } | null;
+    const paid = json?.status === "success" && (!json.currency || json.currency.toLowerCase() === "azn");
+    const amountAzn = Number(json?.amount);
+    if (paid && (!Number.isFinite(amountAzn) || amountAzn <= 0)) return { verified: false, outcome: "FAILED" };
+    return { verified: paid, outcome: paid ? "PAID" : "FAILED", ...(paid ? { amountQepik: Math.round(amountAzn * 100), providerTransactionId: String(json?.transaction_id ?? json?.transaction ?? input.reservationId), rawPayload: json as Record<string, unknown> } : {}) };
   }
 
   // Stripe session lookup
@@ -283,11 +381,18 @@ export async function verifyHostedPaymentStatus(input: {
   if (!res || !res.ok) return { verified: false, outcome: "FAILED" };
   const json = (await res.json().catch(() => null)) as {
     payment_status?: string;
+    amount_total?: number;
+    payment_intent?: string | { id?: string };
+    currency?: string;
     metadata?: { reservationId?: string };
   } | null;
 
   const paid =
     json?.payment_status === "paid" &&
-    json?.metadata?.reservationId === input.reservationId;
-  return { verified: paid, outcome: paid ? "PAID" : "FAILED" };
+    json?.currency?.toLowerCase() === "azn" &&
+    json?.metadata?.reservationId === input.reservationId &&
+    Number.isSafeInteger(json?.amount_total) && (json?.amount_total ?? 0) > 0;
+  const intent = json?.payment_intent;
+  const providerTransactionId = typeof intent === "string" ? intent : intent?.id;
+  return { verified: paid, outcome: paid ? "PAID" : "FAILED", ...(paid ? { amountQepik: json!.amount_total!, providerTransactionId: providerTransactionId ?? input.sessionId!, rawPayload: json as Record<string, unknown> } : {}) };
 }

@@ -31,7 +31,7 @@ function parseInitialTab(searchParams: URLSearchParams): FilterTab {
 }
 
 function ReservationsCabinetInner() {
-  const { lang, user, authChecked, openOtpModal, notify } = useApp();
+  const { lang, user, firebaseUser, authChecked, openOtpModal, notify } = useApp();
   const searchParams = useSearchParams();
   const [selectedTab, setSelectedTab] = useState<FilterTab | null>(null);
   const [items, setItems] = useState<Reservation[]>([]);
@@ -52,24 +52,26 @@ function ReservationsCabinetInner() {
     if (!authChecked || !user) return;
     let cancelled = false;
     const key = `${user.id}:${scope}:${refreshTick}`;
-    fetch(`/api/v1/reservations?scope=${scope}`, { cache: "no-store" })
-      .then((res) => (res.ok ? (res.json() as Promise<{ items: Reservation[] }>) : { items: [] }))
-      .then((data) => {
-        if (!cancelled) {
-          setItems(data.items ?? []);
-          setLoadedKey(key);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setItems([]);
-          setLoadedKey(key);
-        }
-      });
+    const load = async () => {
+      const headers: Record<string, string> = {};
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
+      const res = await fetch(`/api/v1/reservations?scope=${scope}`, { cache: "no-store", headers });
+      const data = res.ok ? (await res.json()) as { items: Reservation[] } : { items: [] };
+      if (!cancelled) {
+        setItems(data.items ?? []);
+        setLoadedKey(key);
+      }
+    };
+    void load().catch(() => {
+      if (!cancelled) {
+        setItems([]);
+        setLoadedKey(key);
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [authChecked, user, scope, refreshTick]);
+  }, [authChecked, user, firebaseUser, scope, refreshTick]);
 
   const visibleItems = useMemo(() => {
     if (activeTab === "upcoming") {
@@ -86,6 +88,7 @@ function ReservationsCabinetInner() {
     try {
       const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservationId)}/deposit`, {
         method: "POST",
+        headers: firebaseUser ? { Authorization: "Bearer " + (await firebaseUser.getIdToken()) } : {},
       });
       const data = (await res.json().catch(() => ({}))) as { paymentUrl?: string; message?: string };
       if (!res.ok || !data.paymentUrl) {
@@ -111,6 +114,7 @@ function ReservationsCabinetInner() {
     try {
       const res = await fetch(`/api/v1/reservations/${encodeURIComponent(reservationId)}/cancel`, {
         method: "POST",
+        headers: firebaseUser ? { Authorization: "Bearer " + (await firebaseUser.getIdToken()) } : {},
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { message?: string };

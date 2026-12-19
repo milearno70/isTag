@@ -1,0 +1,96 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { useApp } from "@/components/AppProvider";
+
+type Reservation = {
+  id: string; bookingCode: string; reservationDate: string; startsAt: string; endsAt: string;
+  partySize: number; status: string; customerNote: string | null;
+  venue: { id: string; name: string; slug: string; coverUrl: string | null };
+  table: { name: string; area: string | null };
+  qrCheckIn: { checkedInAt: string | null } | null;
+};
+
+export function MyTableReservations() {
+  const { user, firebaseUser, openOtpModal } = useApp();
+  const [items, setItems] = useState<Reservation[]>([]);
+  const [tokens, setTokens] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const headers = useCallback(async () => {
+    const result: Record<string, string> = { "Content-Type": "application/json" };
+    if (firebaseUser) {
+      const token = await firebaseUser.getIdToken().catch(() => "");
+      if (token) result.Authorization = "Bearer " + token;
+    }
+    return result;
+  }, [firebaseUser]);
+
+  const load = useCallback(async () => {
+    if (!user) return;
+    setBusy(true);
+    const response = await fetch("/api/v1/table-reservations", { cache: "no-store", headers: await headers() });
+    const data = await response.json().catch(() => null);
+    if (response.ok) setItems(data.items ?? []);
+    else setMessage(data?.message || "Rezervasiyalar yüklənmədi.");
+    setBusy(false);
+  }, [user, headers]);
+
+  useEffect(() => { if (user) void Promise.resolve().then(load); }, [user, load]);
+
+  async function cancel(id: string) {
+    const response = await fetch(`/api/v1/table-reservations/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: await headers() });
+    const data = await response.json().catch(() => null);
+    setMessage(response.ok ? "Rezervasiya ləğv edildi." : data?.message || "Ləğv etmək mümkün olmadı.");
+    await load();
+  }
+
+  async function revealToken(id: string) {
+    const response = await fetch(`/api/v1/table-reservations/${encodeURIComponent(id)}/qr-token`, { method: "POST", headers: await headers() });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) { setMessage(data?.message || "QR tokenini almaq mümkün olmadı."); return; }
+    setTokens((current) => ({ ...current, [id]: data.qrToken }));
+  }
+
+  if (!user) return <main className="mx-auto max-w-3xl px-4 py-16 text-center"><h1 className="text-2xl font-bold">Masa rezervasiyalarım</h1><p className="mt-2 text-sm text-slate-500">Rezervasiyalarınızı görmək üçün daxil olun.</p><button onClick={() => openOtpModal()} className="mt-5 rounded-xl bg-[#142D63] px-5 py-2.5 text-sm font-semibold text-white">Daxil ol</button></main>;
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-4xl px-4 py-10 sm:px-6">
+      <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#B58B4A]">MY TABLE BOOKINGS</p>
+      <h1 className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">Masa rezervasiyalarım</h1>
+      <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Bron kodları, masa məlumatları və check-in tokenləri.</p>
+      {message && <p role="status" className="mt-5 rounded-xl bg-slate-100 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">{message}</p>}
+      <div className="mt-6 space-y-4">
+        {items.map((item) => (
+          <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <Link href={`/venues/${item.venue.id}`} className="font-bold text-slate-900 hover:underline dark:text-white">{item.venue.name}</Link>
+                <p className="mt-1 text-xs text-slate-500">{item.table.name} · {item.table.area || "Ümumi zona"} · {item.partySize} nəfər</p>
+                <p className="mt-1 text-xs text-slate-500">{item.reservationDate.slice(0, 10)} · {new Date(item.startsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })}–{new Date(item.endsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })}</p>
+                <p className="mt-2 text-xs font-semibold">Bron kodu: {item.bookingCode}</p>
+              </div>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{item.status}</span>
+            </div>
+            {item.status === "CONFIRMED" && !item.qrCheckIn?.checkedInAt && (
+              <div className="mt-4 rounded-xl bg-[#F8F5EC] p-3 dark:bg-slate-800">
+                {tokens[item.id] ? (
+                  <>
+                    <p className="text-xs font-semibold">Birdəfəlik check-in tokeni</p>
+                    <code className="mt-2 block break-all text-xs">{tokens[item.id]}</code>
+                    <button type="button" onClick={() => void navigator.clipboard.writeText(tokens[item.id])} className="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold dark:border-slate-600">Tokeni kopyala</button>
+                  </>
+                ) : <button type="button" onClick={() => void revealToken(item.id)} className="text-xs font-semibold text-[#153375] dark:text-[#F2B84B]">Check-in tokenini göstər</button>}
+              </div>
+            )}
+            {item.qrCheckIn?.checkedInAt && <p className="mt-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Check-in tamamlanıb.</p>}
+            {item.status === "CONFIRMED" && new Date(item.startsAt) > new Date() && <button type="button" onClick={() => void cancel(item.id)} className="mt-4 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700">Rezervasiyanı ləğv et</button>}
+          </article>
+        ))}
+        {!items.length && <p className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500 dark:border-slate-700">{busy ? "Yüklənir..." : "Hələ masa rezervasiyanız yoxdur."}</p>}
+      </div>
+    </main>
+  );
+}

@@ -1,6 +1,7 @@
 import Redis from "ioredis";
 import crypto from "node:crypto";
 import type { User } from "./mockStore";
+import { isPrismaPersistenceEnabled, prisma } from "./prisma";
 
 type OtpState = {
   codeHash?: string;
@@ -35,7 +36,13 @@ function fallbackState() {
 }
 
 function getRedis(): RedisLike | null {
-  if (isTestRuntime() || !process.env.REDIS_URL) return null;
+  if (isTestRuntime()) return null;
+  if (!process.env.REDIS_URL?.trim()) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Production requires REDIS_URL; in-memory OTP and lock fallbacks are not safe across instances.");
+    }
+    return null;
+  }
   if (!g.__istagRedis) {
     g.__istagRedis = new Redis(process.env.REDIS_URL, {
       lazyConnect: true,
@@ -115,22 +122,43 @@ export async function getOtpResendTtl(phone: string) {
   return Math.max(0, await redis.ttl(`istag:otp-resend:${phone}`));
 }
 
+export async function claimOtpResend(phone: string, resendSeconds: number) {
+  const redis = getRedis();
+  if (!redis) {
+    const fallback = fallbackState();
+    const now = Date.now();
+    const expiresAt = fallback.resend.get(phone) ?? 0;
+    if (expiresAt > now) return Math.max(1, Math.ceil((expiresAt - now) / 1000));
+    fallback.resend.set(phone, now + resendSeconds * 1000);
+    return 0;
+  }
+  const key = `istag:otp-resend:${phone}`;
+  const claimed = await redis.set(key, "1", "EX", resendSeconds, "NX");
+  if (claimed === "OK") return 0;
+  return Math.max(1, await redis.ttl(key));
+}
+
 export async function incrementOtpAttempts(phone: string) {
   const redis = getRedis();
   if (!redis) {
     const fallback = fallbackState();
     const state = fallback.otp.get(phone);
-    if (state) {
-      state.attempts += 1;
-      fallback.otp.set(phone, state);
-    }
-    return state?.attempts ?? 0;
+    if (!state || state.attempts >= 5) return 0;
+    state.attempts += 1;
+    fallback.otp.set(phone, state);
+    return state.attempts;
   }
-  const state = await getOtpState(phone);
-  if (!state) return 0;
-  state.attempts += 1;
-  await redis.set(otpKey(phone), JSON.stringify(state), "KEEPTTL");
-  return state.attempts;
+  const script = `
+    local raw = redis.call('GET', KEYS[1])
+    if not raw then return 0 end
+    local state = cjson.decode(raw)
+    local attempts = tonumber(state.attempts or 0)
+    if attempts >= 5 then return 0 end
+    state.attempts = attempts + 1
+    redis.call('SET', KEYS[1], cjson.encode(state), 'KEEPTTL')
+    return state.attempts
+  `;
+  return Number(await redis.eval(script, 1, otpKey(phone)));
 }
 
 export async function deleteOtpState(phone: string) {
@@ -143,7 +171,44 @@ export async function deleteOtpState(phone: string) {
   await redis.del(otpKey(phone), `istag:otp-resend:${phone}`);
 }
 
+export async function consumeOtpState(phone: string): Promise<boolean> {
+  const redis = getRedis();
+  if (!redis) {
+    const existed = fallbackState().otp.has(phone);
+    fallbackState().otp.delete(phone);
+    return existed;
+  }
+  return (await redis.call("GETDEL", otpKey(phone))) !== null;
+}
+
+function hashSessionToken(token: string) {
+  return crypto.createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+function mapDatabaseRole(role: string): User["role"] {
+  if (role === "SUPER_ADMIN") return "ADMIN";
+  if (role === "VENUE_ADMIN" || role === "VENUE_STAFF") return "PARTNER";
+  return "CUSTOMER";
+}
+
 export async function saveSession(token: string, user: User, ttlSeconds = 60 * 60 * 24 * 7) {
+  if (isPrismaPersistenceEnabled()) {
+    // A session request must never grant or change privileged roles.
+    const databaseUser = await prisma.user.upsert({
+      where: { phone: user.phone },
+      update: { isVerified: true },
+      create: { phone: user.phone, name: user.name ?? ("Host " + user.phone.slice(-4)), isVerified: true, role: "CUSTOMER" },
+    });
+    const tokenHash = hashSessionToken(token);
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+    await prisma.session.upsert({
+      where: { tokenHash },
+      update: { userId: databaseUser.id, expiresAt },
+      create: { tokenHash, userId: databaseUser.id, expiresAt },
+    });
+    await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+    return;
+  }
   const redis = getRedis();
   if (!redis) {
     fallbackState().sessions.set(token, user);
@@ -154,6 +219,24 @@ export async function saveSession(token: string, user: User, ttlSeconds = 60 * 6
 
 export async function getSession(token: string | undefined) {
   if (!token) return null;
+  if (isPrismaPersistenceEnabled()) {
+    const tokenHash = hashSessionToken(token);
+    const session = await prisma.session.findUnique({
+      where: { tokenHash },
+      include: { user: { select: { id: true, phone: true, name: true, role: true } } },
+    });
+    if (!session) return null;
+    if (session.expiresAt <= new Date()) {
+      await prisma.session.delete({ where: { tokenHash } });
+      return null;
+    }
+    return {
+      id: session.user.id,
+      phone: session.user.phone,
+      name: session.user.name,
+      role: mapDatabaseRole(session.user.role),
+    } satisfies User;
+  }
   const redis = getRedis();
   if (!redis) return fallbackState().sessions.get(token) ?? null;
   const raw = await redis.get(sessionKey(token));
@@ -162,6 +245,10 @@ export async function getSession(token: string | undefined) {
 
 export async function deleteSession(token: string | undefined) {
   if (!token) return;
+  if (isPrismaPersistenceEnabled()) {
+    await prisma.session.deleteMany({ where: { tokenHash: hashSessionToken(token) } });
+    return;
+  }
   const redis = getRedis();
   if (!redis) {
     fallbackState().sessions.delete(token);
@@ -237,4 +324,26 @@ export async function pingRedis() {
   } catch {
     return { configured: true, ok: false };
   }
+}
+
+
+/** Fixed-window rate limiter. Production requires Redis; local development remains permissive. */
+export async function consumeRateLimit(key: string, limit: number, windowSeconds: number): Promise<boolean> {
+  if (!key || !Number.isInteger(limit) || limit < 1 || !Number.isInteger(windowSeconds) || windowSeconds < 1) {
+    throw new Error("Invalid rate limit configuration.");
+  }
+  const redis = getRedis();
+  if (!redis) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Production rate limiting requires REDIS_URL.");
+    }
+    return true;
+  }
+  const count = Number(await redis.eval(
+    "local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]); end; return count",
+    1,
+    `istag:ratelimit:${key}`,
+    String(windowSeconds),
+  ));
+  return count <= limit;
 }

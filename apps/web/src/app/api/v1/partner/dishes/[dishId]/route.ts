@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { updatePrismaPartnerDish } from "@/lib/prismaRepository";
 import { updatePartnerDish } from "@/lib/mockStore";
 import { apiError, requireRole } from "@/lib/partnerAuth";
 
@@ -21,7 +23,11 @@ export async function PUT(
   }
 
   const { dishId } = await params;
-  const res = updatePartnerDish(auth.user.id, dishId, {
+  const res = isPrismaPersistenceEnabled()
+    ? await updatePrismaPartnerDish(auth.user, dishId, {
+        name: raw.name, category: raw.category, pricePerPerson: raw.pricePerPerson, available: raw.available,
+      })
+    : updatePartnerDish(auth.user.id, dishId, {
     name: raw.name,
     category: raw.category,
     pricePerPerson: raw.pricePerPerson,

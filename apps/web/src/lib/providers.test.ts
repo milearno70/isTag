@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   applyPaymentWebhook,
   createUserReservation,
@@ -13,8 +13,151 @@ import {
   verifyEpointWebhook,
   verifyGenericHmacWebhookSignature,
   verifyStripeWebhookSignature,
+  getPaymentGatewayStatus,
+  resolveSafeAppOrigin,
+  createStripeRefund,
+  getStripeRefundStatus,
 } from "./paymentGateway";
-import { generateNumericOtp, hashOtpValue, verifyHashedOtp } from "./smsGateway";
+import { generateNumericOtp, hashOtpValue, verifyHashedOtp, getSmsGatewayStatus } from "./smsGateway";
+import type { NextRequest } from "next/server";
+
+const mutableEnv = process.env as unknown as Record<string, string | undefined>;
+
+describe("Production configuration must fail closed", () => {
+  it("does not permit sandbox payment or SMS providers in production", () => {
+    const previous = {
+      nodeEnv: process.env.NODE_ENV,
+      paymentProvider: process.env.PAYMENT_PROVIDER,
+      smsProvider: process.env.SMS_PROVIDER,
+    };
+    try {
+      mutableEnv.NODE_ENV = "production";
+      process.env.PAYMENT_PROVIDER = "sandbox";
+      process.env.SMS_PROVIDER = "sandbox";
+      expect(() => getPaymentGatewayStatus()).toThrow(/forbidden in production/i);
+      expect(() => getSmsGatewayStatus()).toThrow(/forbidden in production/i);
+    } finally {
+      if (previous.nodeEnv === undefined) delete mutableEnv.NODE_ENV; else mutableEnv.NODE_ENV = previous.nodeEnv;
+      if (previous.paymentProvider === undefined) delete process.env.PAYMENT_PROVIDER; else process.env.PAYMENT_PROVIDER = previous.paymentProvider;
+      if (previous.smsProvider === undefined) delete process.env.SMS_PROVIDER; else process.env.SMS_PROVIDER = previous.smsProvider;
+    }
+  });
+
+  it("requires webhook verification and a stable OTP secret before enabling production providers", () => {
+    const keys = [
+      "NODE_ENV", "PAYMENT_PROVIDER", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET",
+      "SMS_PROVIDER", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER", "OTP_HMAC_SECRET",
+    ] as const;
+    const previous = Object.fromEntries(keys.map((key) => [key, mutableEnv[key]]));
+    try {
+      mutableEnv.NODE_ENV = "production";
+      mutableEnv.PAYMENT_PROVIDER = "stripe";
+      mutableEnv.STRIPE_SECRET_KEY = "sk_test_config_only";
+      delete mutableEnv.STRIPE_WEBHOOK_SECRET;
+      expect(() => getPaymentGatewayStatus()).toThrow(/live PAYMENT_PROVIDER/i);
+      mutableEnv.STRIPE_WEBHOOK_SECRET = "whsec_test_config_only";
+      expect(getPaymentGatewayStatus()).toMatchObject({ mode: "live", provider: "stripe" });
+
+      mutableEnv.SMS_PROVIDER = "twilio";
+      mutableEnv.TWILIO_ACCOUNT_SID = "AC00000000000000000000000000000000";
+      mutableEnv.TWILIO_AUTH_TOKEN = "test-token";
+      mutableEnv.TWILIO_FROM_NUMBER = "+15005550006";
+      delete mutableEnv.OTP_HMAC_SECRET;
+      expect(() => getSmsGatewayStatus()).toThrow(/live SMS_PROVIDER/i);
+      mutableEnv.OTP_HMAC_SECRET = "x".repeat(32);
+      expect(getSmsGatewayStatus()).toMatchObject({ mode: "live", provider: "twilio" });
+    } finally {
+      for (const key of keys) {
+        const value = previous[key];
+        if (value === undefined) delete mutableEnv[key];
+        else mutableEnv[key] = value;
+      }
+    }
+  });
+
+  it("requires a configured trusted HTTPS application origin in production", () => {
+    const previous = { nodeEnv: process.env.NODE_ENV, appUrl: process.env.APP_URL };
+    const request = new Request("https://internal.example/api", {
+      headers: { "x-forwarded-host": "attacker.example", "x-forwarded-proto": "http" },
+    }) as NextRequest;
+    try {
+      mutableEnv.NODE_ENV = "production";
+      delete process.env.APP_URL;
+      expect(() => resolveSafeAppOrigin(request)).toThrow(/APP_URL must be configured/i);
+      process.env.APP_URL = "https://istag.example";
+      expect(resolveSafeAppOrigin(request)).toBe("https://istag.example");
+    } finally {
+      if (previous.nodeEnv === undefined) delete mutableEnv.NODE_ENV; else mutableEnv.NODE_ENV = previous.nodeEnv;
+      if (previous.appUrl === undefined) delete process.env.APP_URL; else process.env.APP_URL = previous.appUrl;
+    }
+  });
+
+  it("requires a stable OTP HMAC secret in production", () => {
+    const previous = { nodeEnv: process.env.NODE_ENV, otpSecret: process.env.OTP_HMAC_SECRET };
+    try {
+      mutableEnv.NODE_ENV = "production";
+      delete process.env.OTP_HMAC_SECRET;
+      expect(() => hashOtpValue("+994501234567", "123456")).toThrow(/OTP_HMAC_SECRET/i);
+    } finally {
+      if (previous.nodeEnv === undefined) delete mutableEnv.NODE_ENV; else mutableEnv.NODE_ENV = previous.nodeEnv;
+      if (previous.otpSecret === undefined) delete process.env.OTP_HMAC_SECRET; else process.env.OTP_HMAC_SECRET = previous.otpSecret;
+    }
+  });
+});
+
+describe("Stripe refund adapter", () => {
+  it("sends the exact amount with a stable idempotency key", async () => {
+    const previous = process.env.STRIPE_SECRET_KEY;
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ id: "re_test_123", status: "succeeded" }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
+    try {
+      process.env.STRIPE_SECRET_KEY = "sk_test_refund";
+      vi.stubGlobal("fetch", fetchMock);
+      const result = await createStripeRefund({
+        paymentIntentId: "pi_test_123",
+        amountQepik: 1250,
+        idempotencyKey: "istag-refund:refund-123",
+        refundId: "refund-123",
+      });
+      expect(result).toEqual({ id: "re_test_123", status: "succeeded" });
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe("https://api.stripe.com/v1/refunds");
+      expect(new Headers(init.headers).get("Idempotency-Key")).toBe("istag-refund:refund-123");
+      expect(new URLSearchParams(String(init.body)).get("amount")).toBe("1250");
+      expect(new URLSearchParams(String(init.body)).get("payment_intent")).toBe("pi_test_123");
+    } finally {
+      vi.unstubAllGlobals();
+      if (previous === undefined) delete process.env.STRIPE_SECRET_KEY;
+      else process.env.STRIPE_SECRET_KEY = previous;
+    }
+  });
+});
+
+describe("Stripe refund status reconciliation", () => {
+  it("retrieves the current provider status for an existing refund", async () => {
+    const previous = process.env.STRIPE_SECRET_KEY;
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ id: "re_1234567890", status: "succeeded" }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
+    try {
+      process.env.STRIPE_SECRET_KEY = "sk_test_refund";
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(getStripeRefundStatus("re_1234567890")).resolves.toEqual({
+        id: "re_1234567890",
+        status: "succeeded",
+      });
+      expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.stripe.com/v1/refunds/re_1234567890");
+      expect(new Headers((fetchMock.mock.calls[0]?.[1] as RequestInit).headers).get("Authorization")).toBe("Bearer sk_test_refund");
+    } finally {
+      vi.unstubAllGlobals();
+      if (previous === undefined) delete process.env.STRIPE_SECRET_KEY;
+      else process.env.STRIPE_SECRET_KEY = previous;
+    }
+  });
+});
 
 describe("SMS OTP gateway & hashed challenge security", () => {
   it("6 rəqəmli dinamik OTP yaradır, HMAC ilə hash-ləyir və təhlükəsiz yoxlayır", () => {
@@ -67,13 +210,13 @@ describe("SMS OTP gateway & hashed challenge security", () => {
 describe("Payment gateway signatures & webhook safeguards", () => {
   it("Epoint SHA-1 imzasını doğrulayır və saxta imzanı rədd edir", () => {
     const priv = "epoint-test-private-key";
-    const dataB64 = Buffer.from(JSON.stringify({ order_id: "res-123", status: "success" })).toString("base64");
+    const dataB64 = Buffer.from(JSON.stringify({ order_id: "res-123", status: "success", amount: "10.00", transaction: "tx-123" })).toString("base64");
     const sig = signEpointPayload(dataB64, priv);
 
     const ok = verifyEpointWebhook(dataB64, sig, priv);
-    expect(ok).toEqual({ ok: true, reservationId: "res-123", outcome: "PAID" });
+    expect(ok).toMatchObject({ ok: true, reservationId: "res-123", outcome: "PAID", amountQepik: 1000, providerTransactionId: "tx-123" });
 
-    const tamperedData = Buffer.from(JSON.stringify({ order_id: "res-999", status: "success" })).toString("base64");
+    const tamperedData = Buffer.from(JSON.stringify({ order_id: "res-999", status: "success", amount: "10.00", transaction: "tx-999" })).toString("base64");
     expect(verifyEpointWebhook(tamperedData, sig, priv)).toEqual({ ok: false });
     expect(verifyEpointWebhook(dataB64, "invalid-sig", priv)).toEqual({ ok: false });
   });
@@ -103,7 +246,10 @@ describe("Payment gateway signatures & webhook safeguards", () => {
     const sigHex = crypto.createHmac("sha256", secret).update(body, "utf8").digest("hex");
 
     expect(verifyGenericHmacWebhookSignature(body, `sha256=${sigHex}`, secret)).toBe(true);
+    expect(verifyGenericHmacWebhookSignature(body, sigHex, secret)).toBe(true);
     expect(verifyGenericHmacWebhookSignature(body, "wrong", secret)).toBe(false);
+    // A shared secret is not a signature; accepting it bypasses payload authentication.
+    expect(verifyGenericHmacWebhookSignature(body, secret, secret)).toBe(false);
   });
 
   it("Hold vaxtı bitdikdən sonra gələn PAID webhook ödənişini refund növbəsinə salır", () => {

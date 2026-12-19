@@ -5,14 +5,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import type { components } from "@/lib/api/schema";
-import { updateFirestoreUserProfile } from "@/lib/firestoreRepo";
 import { formatWholeAzn } from "@/lib/format";
 import { LANG_OPTIONS, pickLang } from "@/lib/i18n";
 import { venues } from "@/lib/mockData";
 
 type Reservation = components["schemas"]["Reservation"];
 
-type ActiveDrawer = null | "edit" | "favorites" | "notifications" | "settings" | "help" | "partnerAccess";
+type ActiveDrawer = null | "edit" | "favorites" | "notifications" | "rewards" | "settings" | "help" | "partnerAccess";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -47,24 +46,69 @@ export function ProfileView() {
   const [editEmail, setEditEmail] = useState(profileMeta.email);
   const [notifRead, setNotifRead] = useState(false);
   const [liveReservations, setLiveReservations] = useState<Reservation[]>([]);
+  const [liveNotifications, setLiveNotifications] = useState<Array<{ id: string; title: string; body: string; readAt: string | null; type: string; data?: { tableReservationId?: string } | null }>>([]);
+  const [notificationsOwnerId, setNotificationsOwnerId] = useState<string | null>(null);
+  const [loyalty, setLoyalty] = useState<{ account: { pointsBalance: number; lifetimePoints: number }; transactions: Array<{ id: string; type: string; points: number; description: string | null; createdAt: string }> } | null>(null);
+  const [loyaltyOwnerId, setLoyaltyOwnerId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
-    fetch("/api/v1/reservations?scope=active", { cache: "no-store" })
-      .then((res) => (res.ok ? (res.json() as Promise<{ items: Reservation[] }>) : { items: [] }))
-      .then((data) => {
-        if (!cancelled) {
-          setLiveReservations(data.items ?? []);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setLiveReservations([]);
-      });
+    const loadReservations = async () => {
+      const headers: Record<string, string> = {};
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
+      const res = await fetch("/api/v1/reservations?scope=active", { cache: "no-store", headers });
+      const data = res.ok ? (await res.json()) as { items: Reservation[] } : { items: [] };
+      if (!cancelled) setLiveReservations(data.items ?? []);
+    };
+    void loadReservations().catch(() => { if (!cancelled) setLiveReservations([]); });
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, firebaseUser]);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void (async () => {
+      const headers: Record<string, string> = {};
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
+      const response = await fetch("/api/v1/notifications", { cache: "no-store", headers }).catch(() => null);
+      if (!response?.ok) return;
+      const data = await response.json().catch(() => null) as { items?: Array<{ id: string; title: string; body: string; readAt: string | null; type: string; data?: { tableReservationId?: string } | null }> } | null;
+      if (!cancelled && Array.isArray(data?.items)) {
+        setLiveNotifications(data.items);
+        setNotificationsOwnerId(user.id);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user, firebaseUser]);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void (async () => {
+      const headers: Record<string, string> = {};
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
+      const response = await fetch("/api/v1/loyalty", { cache: "no-store", headers }).catch(() => null);
+      if (!response?.ok) return;
+      const data = await response.json().catch(() => null);
+      if (!cancelled && data?.account) {
+        setLoyalty(data);
+        setLoyaltyOwnerId(user.id);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user, firebaseUser]);
+
+  const markAllNotificationsRead = async () => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
+    await fetch("/api/v1/notifications", { method: "PATCH", headers, body: JSON.stringify({ markAllRead: true }) }).catch(() => null);
+    const readAt = new Date().toISOString();
+    setLiveNotifications((items) => items.map((item) => ({ ...item, readAt })));
+    setNotifRead(true);
+  };
 
   const displayName = user?.name || profileMeta.name;
   const displaySub = user
@@ -86,13 +130,12 @@ export function ProfileView() {
     const cleanedEmail = editEmail.trim() || "aysel@example.com";
     saveProfileMeta({ name: cleanedName, email: cleanedEmail });
 
-    if (firebaseUser) {
-      await updateFirestoreUserProfile(firebaseUser.uid, { name: cleanedName }).catch(() => null);
-      await refreshUser();
-    } else if (user) {
+    if (user) {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
       await fetch("/api/v1/auth/me", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ name: cleanedName }),
       }).catch(() => null);
       await refreshUser();
@@ -108,7 +151,7 @@ export function ProfileView() {
     );
   };
 
-  const notifications =
+  const fallbackNotifications =
     activeReservations.length > 0
       ? activeReservations.slice(0, 5).map((r) => ({
           id: r.id,
@@ -169,7 +212,15 @@ export function ProfileView() {
           },
         ];
 
-  const unreadCount = notifRead ? 0 : notifications.length;
+  const hasLoadedNotifications = Boolean(user && notificationsOwnerId === user.id);
+  const currentNotifications = hasLoadedNotifications ? liveNotifications : [];
+  const currentLoyalty = user && loyaltyOwnerId === user.id ? loyalty : null;
+  const notifications = hasLoadedNotifications
+    ? currentNotifications.map((item) => ({ ...item, href: item.type === "WAITLIST_OFFER" ? "/waitlist" : item.data?.tableReservationId ? "/table-reservations" : "/reservations" }))
+    : fallbackNotifications;
+  const unreadCount = hasLoadedNotifications
+    ? currentNotifications.filter((item) => !item.readAt).length
+    : (notifRead ? 0 : fallbackNotifications.length);
 
   const menuRows: {
     id: string;
@@ -235,11 +286,22 @@ export function ProfileView() {
       ),
     },
     {
+      id: "rewards",
+      label: pickLang(lang, { az: "Bonuslarım", en: "My Rewards", ru: "Мои бонусы" }),
+      action: () => setDrawer("rewards"),
+      badge: currentLoyalty?.account.pointsBalance ? currentLoyalty.account.pointsBalance : undefined,
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.9L12 3Z" />
+        </svg>
+      ),
+    },
+    {
       id: "notifications",
       label: pickLang(lang, { az: "Bildirişlər", en: "Notifications", ru: "Уведомления" }),
       action: () => {
         setDrawer("notifications");
-        setNotifRead(true);
+        void markAllNotificationsRead();
       },
       badge: unreadCount > 0 ? unreadCount : undefined,
       icon: (
@@ -664,6 +726,38 @@ export function ProfileView() {
                 ))}
               </ul>
             )}
+          </div>
+        </div>
+      )}
+
+      {drawer === "rewards" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">{pickLang(lang, { az: "IS-TAG Rewards", en: "IS-TAG Rewards", ru: "IS-TAG Rewards" })}</h2>
+              <button type="button" onClick={() => setDrawer(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-[#F8F5EC] p-4 dark:bg-slate-800">
+                <p className="text-xs text-slate-500">{pickLang(lang, { az: "Mövcud bal", en: "Available points", ru: "Доступные баллы" })}</p>
+                <p className="mt-1 text-2xl font-bold text-[#153375] dark:text-[#F2B84B]">{currentLoyalty?.account.pointsBalance ?? 0}</p>
+              </div>
+              <div className="rounded-xl bg-[#F8F5EC] p-4 dark:bg-slate-800">
+                <p className="text-xs text-slate-500">{pickLang(lang, { az: "Toplam qazanılan", en: "Lifetime earned", ru: "Всего заработано" })}</p>
+                <p className="mt-1 text-2xl font-bold text-[#153375] dark:text-[#F2B84B]">{currentLoyalty?.account.lifetimePoints ?? 0}</p>
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-slate-500">{pickLang(lang, { az: "Tamamlanmış restoran ziyarətinə görə bonus xalları texniki xidmət prosesi işlədikdən sonra hesablanır. Xalların istifadəsi hələ aktiv deyil.", en: "Visit points are credited after the maintenance job marks a restaurant visit complete. Redemption is not enabled yet.", ru: "Баллы начисляются после завершения визита. Использование баллов пока не включено." })}</p>
+            <h3 className="mt-6 text-sm font-bold text-slate-900 dark:text-white">{pickLang(lang, { az: "Əməliyyat tarixçəsi", en: "Points history", ru: "История баллов" })}</h3>
+            <ul className="mt-3 max-h-56 space-y-2 overflow-y-auto">
+              {(currentLoyalty?.transactions ?? []).map((transaction) => (
+                <li key={transaction.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-800">
+                  <span className="text-slate-600 dark:text-slate-300">{transaction.description || transaction.type}</span>
+                  <strong className={transaction.points > 0 ? "text-emerald-600" : "text-rose-600"}>{transaction.points > 0 ? "+" : ""}{transaction.points}</strong>
+                </li>
+              ))}
+              {!currentLoyalty?.transactions.length && <li className="text-xs text-slate-500">{pickLang(lang, { az: "Hələ bonus əməliyyatı yoxdur.", en: "No reward activity yet.", ru: "Пока нет операций с бонусами." })}</li>}
+            </ul>
           </div>
         </div>
       )}

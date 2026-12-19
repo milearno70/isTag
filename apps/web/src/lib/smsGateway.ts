@@ -10,7 +10,14 @@ export interface SmsGatewayConfig {
 const RUNTIME_OTP_SECRET = crypto.randomBytes(32).toString("hex");
 
 function getOtpSecret(): string {
-  return process.env.OTP_HMAC_SECRET?.trim() || RUNTIME_OTP_SECRET;
+  const configured = process.env.OTP_HMAC_SECRET?.trim();
+  if (process.env.NODE_ENV === "production") {
+    if (!configured || Buffer.byteLength(configured, "utf8") < 32) {
+      throw new Error("Production requires OTP_HMAC_SECRET with at least 32 bytes.");
+    }
+    return configured;
+  }
+  return configured || RUNTIME_OTP_SECRET;
 }
 
 export function hashOtpValue(phone: string, code: string): string {
@@ -61,19 +68,21 @@ export function getSmsGatewayStatus(): SmsGatewayConfig {
   const hasTwilioSms = hasTwilioCreds && Boolean(process.env.TWILIO_FROM_NUMBER?.trim());
   const webhookUrl = process.env.SMS_WEBHOOK_URL?.trim() ?? "";
   const hasWebhook = Boolean(webhookUrl && isSafeHttpsWebhookUrl(webhookUrl));
+  const otpSecret = process.env.OTP_HMAC_SECRET?.trim() ?? "";
+  const hasOtpSecret = Buffer.byteLength(otpSecret, "utf8") >= 32;
 
-  if (explicit === "sandbox") {
-    return { mode: "sandbox", provider: "sandbox" };
+  if (process.env.NODE_ENV === "production") {
+    if (explicit === "sandbox") throw new Error("Sandbox SMS verification is forbidden in production.");
+    if (explicit === "twilio_verify" && hasTwilioVerify) return { mode: "live", provider: "twilio_verify" };
+    if (explicit === "twilio" && hasTwilioSms && hasOtpSecret) return { mode: "live", provider: "twilio" };
+    if (explicit === "webhook" && hasWebhook && process.env.SMS_WEBHOOK_TOKEN?.trim() && hasOtpSecret) return { mode: "live", provider: "webhook" };
+    throw new Error("Production requires an explicitly configured live SMS_PROVIDER and valid credentials.");
   }
-  if ((explicit === "twilio_verify" || !explicit) && hasTwilioVerify) {
-    return { mode: "live", provider: "twilio_verify" };
-  }
-  if ((explicit === "twilio" || !explicit) && hasTwilioSms) {
-    return { mode: "live", provider: "twilio" };
-  }
-  if ((explicit === "webhook" || !explicit) && hasWebhook) {
-    return { mode: "live", provider: "webhook" };
-  }
+
+  if (explicit === "sandbox") return { mode: "sandbox", provider: "sandbox" };
+  if ((explicit === "twilio_verify" || !explicit) && hasTwilioVerify) return { mode: "live", provider: "twilio_verify" };
+  if ((explicit === "twilio" || !explicit) && hasTwilioSms) return { mode: "live", provider: "twilio" };
+  if ((explicit === "webhook" || !explicit) && hasWebhook) return { mode: "live", provider: "webhook" };
   return { mode: "sandbox", provider: "sandbox" };
 }
 

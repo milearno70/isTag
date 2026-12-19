@@ -1,4 +1,6 @@
-import { getUserBySessionAsync } from "@/lib/authSession";
+import { getRequestAppUser } from "@/lib/firebaseServerAuth";
+import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { confirmPrismaPayment, getPrismaReservation } from "@/lib/prismaRepository";
 import { NextRequest, NextResponse } from "next/server";
 import { applyPaymentWebhook, getReservationLockContext, getUserReservation, getWebhookSecret } from "@/lib/mockStore";
 import { getPaymentGatewayStatus } from "@/lib/paymentGateway";
@@ -16,7 +18,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const user = await getUserBySessionAsync(request.cookies.get("session")?.value);
+  const user = await getRequestAppUser(request);
   if (!user) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
   }
@@ -29,7 +31,9 @@ export async function POST(request: NextRequest) {
   const reservationId = body?.reservationId ?? "";
   const outcome = body?.outcome === "PAID" ? "PAID" : "FAILED";
 
-  const owned = getUserReservation(user.id, reservationId);
+  const owned = isPrismaPersistenceEnabled()
+    ? await getPrismaReservation(user, reservationId)
+    : getUserReservation(user.id, reservationId);
   if (owned.status !== 200) {
     return NextResponse.json(
       { code: owned.status === 403 ? "FORBIDDEN" : "NOT_FOUND", message: owned.message, details: [] },
@@ -37,9 +41,22 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const res = applyPaymentWebhook(getWebhookSecret(), reservationId, outcome);
-  if (res.status !== 204) {
-    return NextResponse.json({ code: "ERROR", message: res.message, details: [] }, { status: res.status });
+  if (isPrismaPersistenceEnabled()) {
+    if (outcome === "PAID" && owned.status === 200) {
+      await confirmPrismaPayment({
+        reservationId,
+        provider: "sandbox",
+        providerTransactionId: "sandbox:" + reservationId,
+        idempotencyKey: "sandbox:" + reservationId,
+        amountQepik: owned.reservation.quote.deposit,
+        rawPayload: { source: "local-sandbox", reservationId },
+      });
+    }
+  } else {
+    const res = applyPaymentWebhook(getWebhookSecret(), reservationId, outcome);
+    if (res.status !== 204) {
+      return NextResponse.json({ code: "ERROR", message: res.message, details: [] }, { status: res.status });
+    }
   }
 
   if (outcome === "PAID") {
@@ -49,7 +66,9 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const after = getUserReservation(user.id, reservationId);
+  const after = isPrismaPersistenceEnabled()
+    ? await getPrismaReservation(user, reservationId)
+    : getUserReservation(user.id, reservationId);
   const lateRefundQueued =
     outcome === "PAID" &&
     after.status === 200 &&
