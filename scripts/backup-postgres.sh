@@ -77,6 +77,7 @@ if [[ -n "$RCLONE_REMOTE" ]]; then
   remote_dir="${RCLONE_REMOTE%/}"
   rclone copyto "$backup_file" "$remote_dir/$(basename "$backup_file")" --immutable
   rclone copyto "$checksum_file" "$remote_dir/$(basename "$checksum_file")" --immutable
+  rclone check "$BACKUP_DIR" "$remote_dir" --one-way --include "$(basename "$backup_file")" --include "$(basename "$checksum_file")"
 fi
 
 find "$BACKUP_DIR" -type f \( -name 'istag-*.dump' -o -name 'istag-*.dump.age' \) -mtime +"$RETENTION_DAYS" -delete
