@@ -2,18 +2,20 @@
 
 **P0 platform merge:** PR #3, merge commit `225391573356b8bf385e5c8144eaf42f8b2e8ff8`  
 **Production baseline merge:** PR #5, merge commit `210963c68e151c5eb8bc11271661fafdc5fe29d4`  
-**Playwright E2E merge:** PR #4, merge commit `fffa3a647d879800d4a96d3926228611bf3db16b`  
+**Initial role-based E2E merge:** PR #4, merge commit `fffa3a647d879800d4a96d3926228611bf3db16b`  
+**Booking lifecycle E2E:** PR #7 in progress  
 **Audit update:** 2026-12-19  
-**Release state:** All three changesets are on `main`; not deployed.
+**Release state:** Platform, P0 hardening, initial E2E and production deployment baseline are on `main`; not deployed.
 
 ## Scope and evidence
 
 This is a source-level and CI-backed audit, not a claim of live production operation.
 
 - P0 GitHub Actions run #69 passed on head `4b866979b49d25d789cee80c9778871fe62554d0`: Prisma validation/client generation, PostgreSQL migrations, SQL integrity regression, seed, lint, TypeScript, unit tests, PostgreSQL integration/concurrency tests and production build.
-- Playwright run [#50475473415](https://github.com/milearno70/isTag/actions/runs/50475473415) passed on head `85f3b38927ce28735cde946bb614ab76bcf2656e`, including browser tests for customer, partner and admin, lint, application typecheck, unit tests and PostgreSQL integration/concurrency tests.
-- Production configuration run [#50475259216](https://github.com/milearno70/isTag/actions/runs/50475259216) passed on head `e07d44ae32e72c9b655e0b21c7ca7262d794c207`: shell syntax, ShellCheck, Docker Compose configuration validation and builds for the production app and migration images.
-- Database integration run [#50475259196](https://github.com/milearno70/isTag/actions/runs/50475259196) passed on the same production-preparation head.
+- Initial Playwright run [#50475473415](https://github.com/milearno70/isTag/actions/runs/50475473415) passed at head `85f3b38927ce28735cde946bb614ab76bcf2656e`, including customer, partner and admin browser projects, lint, application typecheck, unit tests and PostgreSQL integration/concurrency tests.
+- Booking lifecycle Playwright run [#50476027425](https://github.com/milearno70/isTag/actions/runs/50476027425) passed at head `57241e201afd5755007ed7d216b174ed52974cfd`. It creates a real table reservation in a disposable PostgreSQL database, verifies QR token issuance, idempotency replay, idempotency-key conflict, overlapping-table conflict, cancellation and persisted cancelled status.
+- Production configuration run [#50475259216](https://github.com/milearno70/isTag/actions/runs/50475259216) passed at head `e07d44ae32e72c9b655e0b21c7ca7262d794c207`: shell syntax, ShellCheck, Docker Compose configuration validation and builds for the production app and migration images.
+- Database integration run [#50476039487](https://github.com/milearno70/isTag/actions/runs/50476039487) and production configuration run [#50476039492](https://github.com/milearno70/isTag/actions/runs/50476039492) passed for the booking-E2E branch head.
 
 These results validate CI/test environments. They do not prove live SMS/payment delivery, a production deployment, a successful restore drill or operational monitoring.
 
@@ -23,7 +25,7 @@ These results validate CI/test environments. They do not prove live SMS/payment 
 
 - `apps/web/src/lib/prisma.ts` refuses to return demo persistence in production when `DATABASE_URL` or `PRISMA_PERSISTENCE=true` is missing.
 - A source scan covered all 65 `route.ts` files under `apps/web/src/app/api`. 61 explicitly call the persistence gate. The four without a direct gate are the liveness endpoint, logout, OTP request and provider-status endpoint; these do not directly create or mutate business records. Logout delegates to the session store, OTP request uses Redis/SMS, and provider status reads configuration only.
-- Partner/admin business routes contain role/authentication checks; public catalogue, availability, quote and partner-application endpoints are intentionally unauthenticated. This source scan and the limited E2E suite do not replace negative authorization tests on every route.
+- Partner/admin business routes contain role/authentication checks; public catalogue, availability, quote and partner-application endpoints are intentionally unauthenticated. This source scan and the current E2E suite do not replace negative authorization tests on every route.
 - Legacy route handlers retain mock branches for local demo mode. This is acceptable only while production is forced to use PostgreSQL.
 - OTP challenge and session state are Redis-backed; user/profile persistence and session revocation still need explicit verification.
 - Remaining: complete a route/method authorization and persistence matrix for every handler, including nested partner/admin routes. Verify that no production path writes to mock storage.
@@ -48,15 +50,16 @@ The final conditional update rechecks both the previously-read status and `start
 - `getRequestAppUser` resolves OTP session users and maps Firebase-authenticated phone numbers to database-owned roles when PostgreSQL persistence is enabled.
 - Partner table/opening-hour routes check partner role and ownership/staff membership.
 - Partner/admin legacy routes use `requireRole`.
-- The Playwright suite verifies basic customer, partner and admin access plus selected cross-role denials.
+- Playwright verifies basic customer, partner and admin access plus selected cross-role denials.
 - Required: automated negative authorization coverage for every partner/admin mutation; cross-tenant IDOR attempts must return 403/404 and must not mutate data.
 - OTP request/verify still needs parallel verification, resend throttling, lockout, expired-code and session-revocation tests.
 
 ### 5. Automated browser testing
 
 - Vitest unit and PostgreSQL integration/concurrency suites pass.
-- Playwright is configured for customer, partner and admin browser projects. The initial catalogue/dashboard and role-access scenarios pass in CI.
-- Remaining: real customer booking/cancellation/waitlist flows, partner table/opening-hours management and check-in, admin venue verification/refund flows, and mobile viewport coverage.
+- Playwright is configured for customer, partner and admin browser projects.
+- Customer E2E now creates a real table reservation, checks QR token issuance, idempotent replay and conflicting-key rejection, verifies an overlapping reservation is blocked, cancels the reservation and confirms the database-backed cancelled state.
+- Remaining: waitlist offer/acceptance/expiry, partner table/opening-hours management and check-in, admin venue verification/refund flows, mobile viewport and accessibility coverage.
 
 ### 6. Production infrastructure
 
@@ -70,18 +73,19 @@ The final conditional update rechecks both the previously-read status and `start
 ## P0 completion checklist
 
 - [x] Merge the platform upgrade and P0 cancellation-race fix into `main`.
-- [x] Add initial Playwright customer/partner/admin access tests and pass them in CI.
+- [x] Add customer/partner/admin Playwright access tests and pass them in CI.
+- [x] Add customer table booking, idempotency replay/conflict, overlap protection and cancellation E2E.
 - [x] Add and CI-validate the production Compose topology, migration image and app image.
 - [x] Add backup/restore scripts and production deployment runbook.
 - [ ] Finish exhaustive API route/method persistence and authorization audit.
 - [ ] Confirm OTP user/session persistence and revocation behaviour.
-- [ ] Expand E2E to actual booking, cancellation, partner operations and admin verification/refund.
+- [ ] Add waitlist lifecycle, partner table management/check-in and admin verification/refund E2E.
 - [ ] Run payment provider sandbox and webhook replay/refund tests.
 - [ ] Perform backup/restore and Redis recovery drills.
 - [ ] Complete production smoke tests after real infrastructure and credentials exist.
 
 ## Release decision
 
-**Not production-ready yet.** The platform, P0 hardening, initial E2E suite and production deployment baseline are on `main`, with their CI checks passing. Live provider verification, exhaustive authorization tests, full booking/payment browser workflows, off-host backup/recovery evidence and real infrastructure smoke tests remain release gates.
+**Not production-ready yet.** The platform, P0 hardening, initial role-based and customer booking E2E, and production deployment baseline are on `main`, with CI passing. Live provider verification, exhaustive authorization tests, waitlist/partner/admin E2E, off-host backup/recovery evidence and real infrastructure smoke tests remain release gates.
 
 No live provider transaction, production deployment, destructive database operation or production-secret change has been performed.

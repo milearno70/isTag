@@ -12,6 +12,9 @@ const accounts = [
   { name: "admin", phone: "+994509990000" },
 ] as const;
 
+const e2eRestaurantId = "00000000-0000-4000-8000-000000000005";
+const e2eTableId = "00000000-0000-4000-8300-000000000005";
+
 export default async function globalSetup() {
   if (process.env.NODE_ENV === "production") {
     throw new Error("Playwright E2E session seeding is forbidden in production.");
@@ -22,11 +25,13 @@ export default async function globalSetup() {
 
   await mkdir(authDirectory, { recursive: true });
   try {
+    const users = new Map<string, { id: string }>();
     for (const account of accounts) {
-      const user = await prisma.user.findUnique({ where: { phone: account.phone } });
+      const user = await prisma.user.findUnique({ where: { phone: account.phone }, select: { id: true } });
       if (!user) {
         throw new Error(`Missing seeded ${account.name} account. Run prisma db seed before Playwright.`);
       }
+      users.set(account.name, user);
       const token = crypto.randomUUID();
       const tokenHash = crypto.createHash("sha256").update(token, "utf8").digest("hex");
       await prisma.session.create({
@@ -54,6 +59,49 @@ export default async function globalSetup() {
         }, null, 2),
         { mode: 0o600 },
       );
+    }
+
+    const partner = users.get("partner");
+    if (!partner) throw new Error("Missing E2E partner user.");
+
+    // Use a seeded restaurant as the deterministic fixture for real booking API tests.
+    await prisma.venue.update({
+      where: { id: e2eRestaurantId },
+      data: { ownerId: partner.id, status: "APPROVED" },
+    });
+    await prisma.restaurantTable.upsert({
+      where: { id: e2eTableId },
+      update: {
+        venueId: e2eRestaurantId,
+        name: "Playwright Test Table",
+        capacity: 8,
+        minCapacity: 1,
+        isActive: true,
+        area: "E2E",
+      },
+      create: {
+        id: e2eTableId,
+        venueId: e2eRestaurantId,
+        name: "Playwright Test Table",
+        capacity: 8,
+        minCapacity: 1,
+        isActive: true,
+        area: "E2E",
+      },
+    });
+
+    for (let weekday = 0; weekday < 7; weekday += 1) {
+      await prisma.openingHour.upsert({
+        where: { venueId_weekday: { venueId: e2eRestaurantId, weekday } },
+        update: { opensAt: "08:00", closesAt: "23:30", isClosed: false },
+        create: {
+          venueId: e2eRestaurantId,
+          weekday,
+          opensAt: "08:00",
+          closesAt: "23:30",
+          isClosed: false,
+        },
+      });
     }
   } finally {
     await prisma.$disconnect();
