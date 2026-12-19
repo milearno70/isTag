@@ -114,6 +114,34 @@ export default async function globalSetup() {
         },
       });
     }
+
+    const e2ePendingVenueId = "00000000-0000-4000-8000-000000000006";
+    await prisma.venue.upsert({
+      where: { id: e2ePendingVenueId },
+      update: {
+        ownerId: partner.id,
+        name: "Playwright Pending Venue",
+        slug: "playwright-pending-venue",
+        category: "RESTAURANT",
+        status: "PENDING",
+        district: "Xətai",
+        address: "Playwright E2E fixture",
+        description: "Disposable venue used by the admin verification browser test.",
+        isVerified: false,
+        verifiedAt: null,
+      },
+      create: {
+        id: e2ePendingVenueId,
+        ownerId: partner.id,
+        name: "Playwright Pending Venue",
+        slug: "playwright-pending-venue",
+        category: "RESTAURANT",
+        status: "PENDING",
+        district: "Xətai",
+        address: "Playwright E2E fixture",
+        description: "Disposable venue used by the admin verification browser test.",
+      },
+    });
   } finally {
     await prisma.$disconnect();
   }
