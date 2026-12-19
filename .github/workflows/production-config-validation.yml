@@ -3,6 +3,7 @@ name: Production configuration validation
 on:
   push:
     branches:
+      - main
       - chore/production-readiness
   pull_request:
     branches:
