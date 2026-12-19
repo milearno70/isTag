@@ -8,3 +8,10 @@ node_modules
 *.log
 coverage
 .DS_Store
+backups
+infra/certs
+*.dump
+*.dump.sha256
+playwright-report
+test-results
+**/e2e/.auth
