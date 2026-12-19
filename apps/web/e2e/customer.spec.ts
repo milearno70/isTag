@@ -181,15 +181,24 @@ test("customer waitlist offer is created after partner cancellation and can be a
   }
 });
 
-test("logout revokes the persisted session", async ({ page }) => {
-  await page.goto("/");
-  const result = await page.evaluate(async () => {
-    const logout = await fetch("/api/v1/auth/logout", { method: "POST" });
-    const me = await fetch("/api/v1/auth/me");
-    return { logout: logout.status, me: me.status };
+test("logout revokes the persisted session", async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000",
+    storageState: "e2e/.auth/logout-customer.json",
   });
-  expect(result.logout).toBe(204);
-  expect(result.me).toBe(401);
+  try {
+    const page = await context.newPage();
+    await page.goto("/");
+    const result = await page.evaluate(async () => {
+      const logout = await fetch("/api/v1/auth/logout", { method: "POST" });
+      const me = await fetch("/api/v1/auth/me");
+      return { logout: logout.status, me: me.status };
+    });
+    expect(result.logout).toBe(204);
+    expect(result.me).toBe(401);
+  } finally {
+    await context.close();
+  }
 });
 
 
