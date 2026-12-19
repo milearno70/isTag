@@ -11,13 +11,22 @@ concurrency:
   cancel-in-progress: true
 jobs:
   monitor:
-    if: ${{ secrets.ISTAG_PRODUCTION_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      BASE_URL: ${{ secrets.ISTAG_PRODUCTION_URL }}
     steps:
+      - name: Check monitoring configuration
+        id: config
+        run: |
+          if [ -z "$BASE_URL" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "ISTAG_PRODUCTION_URL is not set; uptime probe skipped."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Probe health and readiness
-        env:
-          BASE_URL: ${{ secrets.ISTAG_PRODUCTION_URL }}
+        if: steps.config.outputs.configured == 'true'
         run: |
           set -euo pipefail
           node - "$BASE_URL" <<'NODE'
@@ -29,7 +38,7 @@ jobs:
             if [ "$status" != "200" ]; then echo "$endpoint returned HTTP $status"; cat /tmp/response.json || true; exit 1; fi
           done
       - name: Create or update monitoring incident
-        if: failure()
+        if: failure() && steps.config.outputs.configured == 'true'
         uses: actions/github-script@v7
         with:
           script: |
@@ -41,7 +50,7 @@ jobs:
             if (existing) await github.rest.issues.createComment({ owner, repo, issue_number: existing.number, body });
             else await github.rest.issues.create({ owner, repo, title, body });
       - name: Close monitoring incident after recovery
-        if: success()
+        if: success() && steps.config.outputs.configured == 'true'
         uses: actions/github-script@v7
         with:
           script: |
@@ -51,5 +60,5 @@ jobs:
             const existing = issues.find(i => !i.pull_request && i.title === title);
             if (existing) {
               await github.rest.issues.createComment({ owner, repo, issue_number: existing.number, body: "Production health and readiness probes recovered. Verify logs, then close the incident." });
-              await github.rest.issues.update({ owner, repo, issue_number: existing.number, state: "closed", state_reason: "completed" });
+              await github.rest.issues.update({ owner, repo, issue_number: existing.number, state: "closed" });
             }
