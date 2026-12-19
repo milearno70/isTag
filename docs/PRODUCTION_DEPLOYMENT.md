@@ -45,7 +45,8 @@ Do not deploy with sandbox payment/SMS providers, demo accounts, mock persistenc
 4. Set `APP_URL` to the final HTTPS origin.
 5. Configure live payment and SMS provider credentials. Never put credentials in Git or in frontend `NEXT_PUBLIC_*` variables.
 6. Set `PRISMA_PERSISTENCE=true`, `PAYMENT_PROVIDER` and `SMS_PROVIDER` to the selected live providers.
-7. Lock down the file:
+7. Quote shell-sensitive values in `.env.production` so the backup scripts can safely source the file.
+8. Lock down the file:
 
    ```bash
    chmod 600 .env.production
@@ -102,7 +103,7 @@ The booking-maintenance GitHub Actions workflow calls `/api/v1/internal/maintena
 Create a backup:
 
 ```bash
-./scripts/backup-postgres.sh
+bash scripts/backup-postgres.sh
 ```
 
 The script creates a PostgreSQL custom-format dump, validates that it can be listed by `pg_restore`, writes a SHA-256 checksum and applies local retention. It does not encrypt or upload the file. Copy backups to encrypted off-host storage and define access controls and retention there.
@@ -111,7 +112,7 @@ Restore is destructive and requires an explicit confirmation token:
 
 ```bash
 CONFIRM_RESTORE=I_UNDERSTAND_THIS_OVERWRITES_DATABASE \
-  ./scripts/restore-postgres.sh ./backups/istag-YYYYMMDDTHHMMSSZ.dump
+  bash scripts/restore-postgres.sh ./backups/istag-YYYYMMDDTHHMMSSZ.dump
 ```
 
 Perform restore drills against an isolated recovery database or staging environment before relying on this runbook. Confirm schema compatibility and application smoke tests after every restore. Redis contains transient OTP/session/rate-limit state; users may need to re-authenticate after Redis recovery.
