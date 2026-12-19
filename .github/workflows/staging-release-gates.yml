@@ -1,0 +1,46 @@
+name: Staging release gates
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: HTTPS origin of the dedicated staging environment (never production)
+        required: true
+        type: string
+      run_load_test:
+        description: Run the conservative 10-VU read-only k6 test
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: staging-release-gates
+  cancel-in-progress: false
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate staging target
+        env:
+          TARGET_URL: ${{ inputs.base_url }}
+        run: |
+          node - "$TARGET_URL" <<'NODE'
+          const url = new URL(process.argv[2]);
+          if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("Provide a clean HTTPS origin.");
+          const host = url.hostname.toLowerCase();
+          if (host === "localhost" || host === "127.0.0.1" || host.endsWith(".local")) throw new Error("A publicly reachable staging hostname is required.");
+          NODE
+      - name: Verify health and readiness
+        env:
+          ISTAG_BASE_URL: ${{ inputs.base_url }}
+        run: bash scripts/smoke-production.sh "$ISTAG_BASE_URL"
+      - name: Install k6
+        if: ${{ inputs.run_load_test }}
+        uses: grafana/setup-k6-action@v1
+      - name: Run read-only staging load test
+        if: ${{ inputs.run_load_test }}
+        env:
+          ISTAG_BASE_URL: ${{ inputs.base_url }}
+        run: k6 run scripts/load-test.js
