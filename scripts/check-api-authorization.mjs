@@ -2,18 +2,18 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 const apiRoot = path.resolve("apps/web/src/app/api");
-const methodPattern = /export\\s+(?:async\\s+)?function\\s+(GET|POST|PUT|PATCH|DELETE)\\s*\\(|export\\s+const\\s+(GET|POST|PUT|PATCH|DELETE)\\s*=/g;
+const methodPattern = /export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\s*\(|export\s+const\s+(GET|POST|PUT|PATCH|DELETE)\s*=/g;
 const guardPatterns = [
-  /\\bgetRequestAppUser\\s*\\(/,
-  /\\brequireRole\\s*\\(/,
-  /\\bauthorize\\s*\\(/,
-  /\\bgetUserBySessionAsync\\s*\\(/,
-  /\\bdestroySessionAsync\\s*\\(/,
-  /\\bverify(?:Stripe|Epoint|GenericHmac)WebhookSignature\\s*\\(/,
-  /\\bCRON_SECRET\\b/,
-  /\\bclaimOtpResend\\s*\\(/,
-  /\\bincrementOtpAttempts\\s*\\(/,
-  /\\bconsumeOtpState\\s*\\(/,
+  /\bgetRequestAppUser\s*\(/,
+  /\brequireRole\s*\(/,
+  /\bauthorize\s*\(/,
+  /\bgetUserBySessionAsync\s*\(/,
+  /\bdestroySessionAsync\s*\(/,
+  /\bverify(?:Stripe|Epoint|GenericHmac)WebhookSignature\s*\(/,
+  /\bCRON_SECRET\b/,
+  /\bclaimOtpResend\s*\(/,
+  /\bincrementOtpAttempts\s*\(/,
+  /\bconsumeOtpState\s*\(/,
 ];
 
 const explicitlyPublic = new Map([
@@ -63,17 +63,17 @@ for (const file of await collect(apiRoot)) {
     const key = `${route}#${method}`;
     if (explicitlyPublic.has(key)) {
       publicCount += 1;
-      if (key === "/api/v1/payments/webhook#POST" && !/verify(?:Stripe|Epoint|GenericHmac)WebhookSignature\\s*\\(/.test(handler)) {
+      if (key === "/api/v1/payments/webhook#POST" && !/verify(?:Stripe|Epoint|GenericHmac)WebhookSignature\s*\(/.test(handler)) {
         failures.push(`${key}: provider signature verification is missing.`);
       }
-      if (key === "/api/v1/auth/otp/request#POST" && !/claimOtpResend\\s*\\(/.test(handler)) {
+      if (key === "/api/v1/auth/otp/request#POST" && !/claimOtpResend\s*\(/.test(handler)) {
         failures.push(`${key}: resend throttling is missing.`);
       }
       if (key === "/api/v1/auth/otp/verify#POST" &&
-          (!/incrementOtpAttempts\\s*\\(/.test(handler) || !/consumeOtpState\\s*\\(/.test(handler))) {
+          (!/incrementOtpAttempts\s*\(/.test(handler) || !/consumeOtpState\s*\(/.test(handler))) {
         failures.push(`${key}: bounded attempts or atomic one-time consumption is missing.`);
       }
-      if (key === "/api/v1/auth/logout#POST" && !/destroySessionAsync\\s*\\(/.test(handler)) {
+      if (key === "/api/v1/auth/logout#POST" && !/destroySessionAsync\s*\(/.test(handler)) {
         failures.push(`${key}: session revocation is missing.`);
       }
       continue;
@@ -87,9 +87,9 @@ for (const file of await collect(apiRoot)) {
 }
 
 if (failures.length) {
-  process.stderr.write(`API authorization static audit failed (protected handlers: ${protectedCount}, explicit public handlers: ${publicCount}):\\n`);
-  for (const failure of failures) process.stderr.write(` - ${failure}\\n`);
+  process.stderr.write(`API authorization static audit failed (protected handlers: ${protectedCount}, explicit public handlers: ${publicCount}):\n`);
+  for (const failure of failures) process.stderr.write(` - ${failure}\n`);
   process.exitCode = 1;
 } else {
-  process.stdout.write(`API authorization static audit passed: ${protectedCount} guarded handlers and ${publicCount} documented public handlers.\\n`);
+  process.stdout.write(`API authorization static audit passed: ${protectedCount} guarded handlers and ${publicCount} documented public handlers.\n`);
 }
