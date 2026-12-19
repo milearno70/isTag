@@ -3,9 +3,9 @@
 **P0 platform merge:** PR #3, merge commit `225391573356b8bf385e5c8144eaf42f8b2e8ff8`  
 **Production baseline merge:** PR #5, merge commit `210963c68e151c5eb8bc11271661fafdc5fe29d4`  
 **Initial role-based E2E merge:** PR #4, merge commit `fffa3a647d879800d4a96d3926228611bf3db16b`  
-**Booking lifecycle E2E:** PR #7 in progress  
+**Booking lifecycle E2E merge:** PR #7, merge commit `c0538a9cc18e03d6b985aeec22b95fd57923e225`  
 **Audit update:** 2026-12-19  
-**Release state:** Platform, P0 hardening, initial E2E and production deployment baseline are on `main`; not deployed.
+**Release state:** Platform, P0 hardening, initial role-based E2E, customer booking lifecycle E2E and production deployment baseline are on `main`; not deployed.
 
 ## Scope and evidence
 
@@ -13,9 +13,9 @@ This is a source-level and CI-backed audit, not a claim of live production opera
 
 - P0 GitHub Actions run #69 passed on head `4b866979b49d25d789cee80c9778871fe62554d0`: Prisma validation/client generation, PostgreSQL migrations, SQL integrity regression, seed, lint, TypeScript, unit tests, PostgreSQL integration/concurrency tests and production build.
 - Initial Playwright run [#50475473415](https://github.com/milearno70/isTag/actions/runs/50475473415) passed at head `85f3b38927ce28735cde946bb614ab76bcf2656e`, including customer, partner and admin browser projects, lint, application typecheck, unit tests and PostgreSQL integration/concurrency tests.
-- Booking lifecycle Playwright run [#50476027425](https://github.com/milearno70/isTag/actions/runs/50476027425) passed at head `57241e201afd5755007ed7d216b174ed52974cfd`. It creates a real table reservation in a disposable PostgreSQL database, verifies QR token issuance, idempotency replay, idempotency-key conflict, overlapping-table conflict, cancellation and persisted cancelled status.
+- Booking lifecycle Playwright run [#50476611476](https://github.com/milearno70/isTag/actions/runs/50476611476) passed at head `d1e91a071a679ba899da0ad0044002f499851770`. It creates a real table reservation in a disposable PostgreSQL database, verifies QR token issuance, idempotency replay, idempotency-key conflict, overlapping-table conflict, cancellation and persisted cancelled status.
 - Production configuration run [#50475259216](https://github.com/milearno70/isTag/actions/runs/50475259216) passed at head `e07d44ae32e72c9b655e0b21c7ca7262d794c207`: shell syntax, ShellCheck, Docker Compose configuration validation and builds for the production app and migration images.
-- Database integration run [#50476039487](https://github.com/milearno70/isTag/actions/runs/50476039487) and production configuration run [#50476039492](https://github.com/milearno70/isTag/actions/runs/50476039492) passed for the booking-E2E branch head.
+- Database integration run [#50476615460](https://github.com/milearno70/isTag/actions/runs/50476615460) and production configuration run [#50476615439](https://github.com/milearno70/isTag/actions/runs/50476615439) passed on the same booking-E2E head.
 
 These results validate CI/test environments. They do not prove live SMS/payment delivery, a production deployment, a successful restore drill or operational monitoring.
 
