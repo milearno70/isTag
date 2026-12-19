@@ -93,8 +93,8 @@ test("partner check-in is single-use and another tenant cannot access the reserv
   ].join("-");
   const startsAt = new Date(`${date}T18:00:00+04:00`).toISOString();
   const endsAt = new Date(`${date}T19:00:00+04:00`).toISOString();
-  const customerContext = await browser.newContext({ storageState: "e2e/.auth/customer.json" });
-  const outsiderContext = await browser.newContext({ storageState: "e2e/.auth/outsider-partner.json" });
+  const customerContext = await browser.newContext({ baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000", storageState: "e2e/.auth/customer.json" });
+  const outsiderContext = await browser.newContext({ baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000", storageState: "e2e/.auth/outsider-partner.json" });
   try {
     const customerPage = await customerContext.newPage();
     await customerPage.goto("/");
