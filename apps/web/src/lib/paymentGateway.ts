@@ -106,7 +106,7 @@ export function verifyEpointWebhook(
       currency?: string;
     };
     const amountAzn = Number(decoded.amount);
-    if (!decoded.order_id || typeof decoded.order_id !== "string" || (decoded.status === "success" && (!Number.isFinite(amountAzn) || amountAzn <= 0 || (decoded.currency && decoded.currency.toUpperCase() !== "AZN")))) {
+    if (!decoded.order_id || typeof decoded.order_id !== "string" || (decoded.status === "success" && (!Number.isFinite(amountAzn) || amountAzn <= 0 || decoded.currency?.toUpperCase() !== "AZN"))) {
       return { ok: false };
     }
     const rawTransactionId = decoded.transaction_id ?? decoded.transaction;

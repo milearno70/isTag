@@ -51,5 +51,10 @@ describe("payment webhook signature verification", () => {
       providerTransactionId: "epoint-tx-1",
     });
     expect(verifyEpointWebhook(dataB64, signature, "wrong-key")).toEqual({ ok: false });
+
+    const missingCurrency = { ...data, currency: undefined };
+    const missingCurrencyB64 = Buffer.from(JSON.stringify(missingCurrency), "utf8").toString("base64");
+    const missingCurrencySignature = signEpointPayload(missingCurrencyB64, privateKey);
+    expect(verifyEpointWebhook(missingCurrencyB64, missingCurrencySignature, privateKey)).toEqual({ ok: false });
   });
 });

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   verifyStripeWebhookSignature: vi.fn(() => false),
   verifyEpointWebhook: vi.fn(() => ({ ok: false as const })),
   extendReservationLock: vi.fn(),
+  getReservationLockContext: vi.fn(() => ({ hallId: "hall-1", date: "2026-12-22", token: "lock-token" })),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -21,7 +22,7 @@ vi.mock("@/lib/prismaRepository", () => ({
 
 vi.mock("@/lib/mockStore", () => ({
   applyPaymentWebhook: mocks.applyPaymentWebhook,
-  getReservationLockContext: vi.fn(() => null),
+  getReservationLockContext: mocks.getReservationLockContext,
   getWebhookSecret: vi.fn(() => "test-secret"),
 }));
 
@@ -53,7 +54,7 @@ describe("POST /api/v1/payments/webhook", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.isPrismaPersistenceEnabled.mockReturnValue(true);
-    mocks.confirmPrismaPayment.mockResolvedValue({ status: 204 });
+    mocks.confirmPrismaPayment.mockResolvedValue({ booking_status: "CONFIRMED" });
     mocks.applyPaymentWebhook.mockReturnValue({ status: 204 });
   });
 
@@ -82,6 +83,7 @@ describe("POST /api/v1/payments/webhook", () => {
     }));
 
     expect(response.status).toBe(204);
+    expect(mocks.extendReservationLock).toHaveBeenCalledTimes(1);
     expect(mocks.confirmPrismaPayment).toHaveBeenCalledWith(expect.objectContaining({
       reservationId: "reservation-1",
       outcome: "PAID",
@@ -111,6 +113,21 @@ describe("POST /api/v1/payments/webhook", () => {
     const firstKey = mocks.confirmPrismaPayment.mock.calls[0][0].idempotencyKey;
     const retryKey = mocks.confirmPrismaPayment.mock.calls[1][0].idempotencyKey;
     expect(retryKey).toBe(firstKey);
+  });
+
+  it("does not extend the Redis reservation lock when a late payment is refunded", async () => {
+    mocks.confirmPrismaPayment.mockResolvedValue({ booking_status: "EXPIRED" });
+    const response = await POST(webhookRequest({
+      reservationId: "reservation-late",
+      outcome: "PAID",
+      amountQepik: 2500,
+      provider: "sandbox",
+      providerTransactionId: "tx-late",
+      idempotencyKey: "provider-event-late",
+    }));
+
+    expect(response.status).toBe(204);
+    expect(mocks.extendReservationLock).not.toHaveBeenCalled();
   });
 
   it("rejects a paid event without an integer amount or provider transaction id", async () => {
