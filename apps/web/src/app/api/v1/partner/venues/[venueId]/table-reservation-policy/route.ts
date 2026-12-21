@@ -88,6 +88,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       maximumDurationMinutes,
       noShowGraceMinutes,
       customerCancellationCutoffMinutes,
+      turnoverBufferMinutes,
     },
   });
   return NextResponse.json({ policy });
