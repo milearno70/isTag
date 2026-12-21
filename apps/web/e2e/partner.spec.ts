@@ -152,3 +152,54 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     await outsiderContext.close();
   }
 });
+
+
+test("partner can configure a separate restaurant table reservation policy", async ({ page }) => {
+  const venueId = "00000000-0000-4000-8000-000000000005";
+  await page.goto("/partner/policies");
+  await expect(page.getByRole("heading", { name: "Masa rezervasiyası qaydaları" })).toBeVisible();
+
+  const current = await page.evaluate(async (venueId) => {
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/table-reservation-policy`);
+    return { status: response.status, body: await response.json() };
+  }, venueId);
+  expect(current.status).toBe(200);
+  expect(current.body.policy.defaultDurationMinutes).toBe(120);
+  expect(current.body.policy.minimumDurationMinutes).toBe(60);
+  expect(current.body.policy.maximumDurationMinutes).toBe(240);
+
+  const invalid = await page.evaluate(async (venueId) => {
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/table-reservation-policy`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        defaultDurationMinutes: 45,
+        minimumDurationMinutes: 30,
+        maximumDurationMinutes: 240,
+        noShowGraceMinutes: 15,
+        customerCancellationCutoffMinutes: 60,
+      }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, venueId);
+  expect(invalid.status).toBe(422);
+  expect(invalid.body.code).toBe("VALIDATION_ERROR");
+
+  const saved = await page.evaluate(async (venueId) => {
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/table-reservation-policy`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        defaultDurationMinutes: 120,
+        minimumDurationMinutes: 60,
+        maximumDurationMinutes: 240,
+        noShowGraceMinutes: 20,
+        customerCancellationCutoffMinutes: 90,
+      }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, venueId);
+  expect(saved.status).toBe(200);
+  expect(saved.body.policy.noShowGraceMinutes).toBe(20);
+  expect(saved.body.policy.customerCancellationCutoffMinutes).toBe(90);
+});
