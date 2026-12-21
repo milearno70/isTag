@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "./prisma";
 import { processNotificationDeliveries } from "./notificationDelivery";
 
@@ -8,8 +8,6 @@ const enabled = process.env.ISTAG_DB_INTEGRATION === "true";
 describe.skipIf(!enabled)("PostgreSQL SMS worker concurrency", () => {
   const createdUserIds: string[] = [];
   const originalEnv = { ...process.env };
-  const userId = () => createdUserIds[createdUserIds.length - 1];
-
   async function createPendingDelivery() {
     const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
     const user = await prisma.user.create({
