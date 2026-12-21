@@ -205,3 +205,34 @@ test("partner can configure a separate restaurant table reservation policy", asy
   expect(saved.body.policy.customerCancellationCutoffMinutes).toBe(90);
   expect(saved.body.policy.turnoverBufferMinutes).toBe(15);
 });
+
+
+test("partner can register a walk-in and see the guest in the reservation list", async ({ page }) => {
+  const venueId = "00000000-0000-4000-8000-000000000005";
+  await page.goto("/partner/table-reservations");
+  await expect(page.getByText("Walk-in qeydiyyatı")).toBeVisible();
+
+  const key = `walk-in-e2e-${Date.now()}`;
+  const result = await page.evaluate(async ({ venueId, key }) => {
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/walk-ins`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+      body: JSON.stringify({ customerName: "E2E Walk-in Guest", partySize: 2, durationMinutes: 60 }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, { venueId, key });
+
+  expect(result.status).toBe(201);
+  expect(result.body.reservation.source).toBe("WALK_IN");
+  expect(result.body.reservation.userId).toBeNull();
+  expect(result.body.reservation.status).toBe("SEATED");
+  expect(result.body.reservation.createdByUserId).toBeTruthy();
+
+  const list = await page.evaluate(async () => {
+    const response = await fetch("/api/v1/partner/table-reservations");
+    return { status: response.status, body: await response.json() };
+  });
+  expect(list.status).toBe(200);
+  expect(list.body.items.some((item: { id: string; customerName: string | null }) =>
+    item.id === result.body.reservation.id && item.customerName === "E2E Walk-in Guest")).toBe(true);
+});
