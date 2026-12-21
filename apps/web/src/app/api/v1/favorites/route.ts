@@ -18,10 +18,13 @@ export async function GET(request: NextRequest) {
   if (!dbUser) return NextResponse.json({ items: [] });
   const items = await prisma.favorite.findMany({
     where: { userId: dbUser.id },
-    include: { venue: { select: { id: true, slug: true, name: true, category: true, district: true, address: true, coverUrl: true, ratingAverage: true, reviewCount: true } } },
+    include: { venue: { select: { id: true, slug: true, name: true, category: true, district: true, address: true, coverUrl: true, coverImageStatus: true, ratingAverage: true, reviewCount: true } } },
     orderBy: { createdAt: "desc" },
   });
-  return NextResponse.json({ items });
+  return NextResponse.json({ items: items.map(({ venue, ...favorite }) => ({
+    ...favorite,
+    venue: { ...venue, coverUrl: venue.coverImageStatus === "APPROVED" ? venue.coverUrl : null, coverImageStatus: undefined },
+  })) });
 }
 
 export async function POST(request: NextRequest) {
