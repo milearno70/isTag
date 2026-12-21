@@ -106,6 +106,55 @@ test("customer can create, replay, conflict and cancel a real table reservation"
   expect(cancelled.status).toBe(200);
   expect(cancelled.body.cancelled).toBe(true);
 
+  const secondDateValue = new Date(future.getTime() + 3 * 24 * 60 * 60 * 1000);
+  const secondDateParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(secondDateValue);
+  const secondDate = [secondDateParts.find((part) => part.type === "year")?.value, secondDateParts.find((part) => part.type === "month")?.value, secondDateParts.find((part) => part.type === "day")?.value].join("-");
+  const secondBooking = await createReservation(`${idempotencyKey}-second`, {
+    ...payload,
+    date: secondDate,
+    startsAt: new Date(`${secondDate}T19:00:00+04:00`).toISOString(),
+    endsAt: new Date(`${secondDate}T20:00:00+04:00`).toISOString(),
+    partySize: 2,
+  });
+  expect(secondBooking.status).toBe(201);
+
+  const firstPage = await page.evaluate(async ({ from, to }) => {
+    const params = new URLSearchParams({ from, to, pageSize: "1" });
+    const response = await fetch(`/api/v1/table-reservations?${params}`);
+    return { status: response.status, body: await response.json() };
+  }, { from: modifiedDate, to: secondDate });
+  expect(firstPage.status).toBe(200);
+  expect(firstPage.body.items).toHaveLength(1);
+  expect(firstPage.body.items[0].id).toBe(secondBooking.body.id);
+  expect(firstPage.body.hasMore).toBe(true);
+  expect(firstPage.body.nextCursor).toBeTruthy();
+
+  const secondPage = await page.evaluate(async ({ from, to, cursor }) => {
+    const params = new URLSearchParams({ from, to, pageSize: "1", cursor });
+    const response = await fetch(`/api/v1/table-reservations?${params}`);
+    return { status: response.status, body: await response.json() };
+  }, { from: modifiedDate, to: secondDate, cursor: firstPage.body.nextCursor });
+  expect(secondPage.status).toBe(200);
+  expect(secondPage.body.items).toHaveLength(1);
+  expect(secondPage.body.items[0].id).toBe(created.body.id);
+  expect(new Set([firstPage.body.items[0].id, secondPage.body.items[0].id]).size).toBe(2);
+  expect(secondPage.body.hasMore).toBe(false);
+
+  const filtered = await page.evaluate(async ({ date, startsAfter, startsBefore }) => {
+    const params = new URLSearchParams({ from: date, to: date, status: "CANCELLED", partySize: "3", startsAfter, startsBefore });
+    const response = await fetch(`/api/v1/table-reservations?${params}`);
+    return { status: response.status, body: await response.json() };
+  }, {
+    date: modifiedDate,
+    startsAfter: new Date(`${modifiedDate}T18:00:00+04:00`).toISOString(),
+    startsBefore: new Date(`${modifiedDate}T20:00:00+04:00`).toISOString(),
+  });
+  expect(filtered.status).toBe(200);
+  expect(filtered.body.items.map((item: { id: string }) => item.id)).toContain(created.body.id);
+
+  const invalidFilter = await page.evaluate(async () => (await fetch("/api/v1/table-reservations?partySize=99")).status);
+  expect(invalidFilter).toBe(400);
+
   const reservations = await page.evaluate(async () => {
     const result = await fetch("/api/v1/table-reservations");
     return { status: result.status, body: await result.json() };
