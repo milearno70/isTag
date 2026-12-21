@@ -61,6 +61,8 @@ export async function POST(request: NextRequest) {
   }
 
   let shouldExtendLock = false;
+  let bookingStatus: string | undefined;
+  let refundQueued = false;
   if (!isFirestoreOwned) {
     if (isPrismaPersistenceEnabled()) {
       if (!check.amountQepik || !check.providerTransactionId) {
@@ -74,6 +76,8 @@ export async function POST(request: NextRequest) {
         amountQepik: check.amountQepik,
         rawPayload: check.rawPayload ?? {},
       });
+      bookingStatus = payment.booking_status;
+      refundQueued = payment.refund_requested || payment.booking_status !== "CONFIRMED";
       shouldExtendLock = payment.booking_status === "CONFIRMED";
     } else {
       const applied = applyPaymentWebhook(getWebhookSecret(), reservationId, "PAID");
@@ -91,5 +95,5 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ verified: true, outcome: "PAID", isFirestore: isFirestoreOwned }, { status: 200 });
+  return NextResponse.json({ verified: true, outcome: "PAID", isFirestore: isFirestoreOwned, bookingStatus, refundQueued }, { status: 200 });
 }

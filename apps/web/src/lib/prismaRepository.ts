@@ -298,7 +298,12 @@ export async function confirmPrismaPayment(input: {
       ${JSON.stringify(input.rawPayload)}::jsonb
     )
   `);
-  return rows[0];
+  const payment = rows[0];
+  const pendingRefund = await prisma.refund.findFirst({
+    where: { paymentId: payment.payment_id, status: "REQUESTED" },
+    select: { id: true },
+  });
+  return { ...payment, refund_requested: Boolean(pendingRefund) };
 }
 
 
