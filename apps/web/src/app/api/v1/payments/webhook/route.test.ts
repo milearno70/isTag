@@ -63,6 +63,7 @@ describe("POST /api/v1/payments/webhook", () => {
       reservationId: "reservation-1",
       outcome: "PAID",
       amountQepik: 2500,
+      currency: "AZN",
       provider: "sandbox",
       providerTransactionId: "tx-1",
       idempotencyKey: "evt-1",
@@ -162,6 +163,21 @@ describe("POST /api/v1/payments/webhook", () => {
       method: "POST",
       headers: { "content-type": "application/json", "stripe-signature": "test-stripe-signature" },
       body: JSON.stringify(payload),
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.confirmPrismaPayment).not.toHaveBeenCalled();
+  });
+
+  it("rejects a generic HMAC payment callback with a non-AZN currency", async () => {
+    const response = await POST(webhookRequest({
+      reservationId: "reservation-1",
+      outcome: "PAID",
+      amountQepik: 2500,
+      currency: "USD",
+      provider: "generic",
+      providerTransactionId: "tx-usd",
+      idempotencyKey: "provider-event-usd",
     }));
 
     expect(response.status).toBe(400);

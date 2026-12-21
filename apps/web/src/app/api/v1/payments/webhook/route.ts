@@ -157,8 +157,12 @@ export async function POST(request: NextRequest) {
   const provider = typeof parsedJsonBody?.provider === "string" ? parsedJsonBody.provider : "generic";
   const providerTransactionId = typeof parsedJsonBody?.providerTransactionId === "string" ? parsedJsonBody.providerTransactionId : "";
   const idempotencyKey = typeof parsedJsonBody?.idempotencyKey === "string" ? parsedJsonBody.idempotencyKey : "";
-  if (isPrismaPersistenceEnabled() && outcome === "PAID" && (!Number.isSafeInteger(amountQepik) || amountQepik <= 0 || !providerTransactionId || !idempotencyKey)) {
-    return NextResponse.json({ code: "BAD_REQUEST", message: "Ödəniş məbləği və idempotency məlumatları tələb olunur.", details: [] }, { status: 400 });
+  const currency = typeof parsedJsonBody?.currency === "string" ? parsedJsonBody.currency.toUpperCase() : "";
+  if (isPrismaPersistenceEnabled() && outcome === "PAID" && (
+    !Number.isSafeInteger(amountQepik) || amountQepik <= 0 ||
+    !providerTransactionId || !idempotencyKey || currency !== "AZN"
+  )) {
+    return NextResponse.json({ code: "BAD_REQUEST", message: "AZN ödəniş məbləği, valyuta və idempotency məlumatları tələb olunur.", details: [] }, { status: 400 });
   }
   try {
     const shouldExtendLock = await processVerifiedPayment({ reservationId, outcome, provider, providerTransactionId: providerTransactionId || reservationId, idempotencyKey: idempotencyKey || `generic:${reservationId}`, amountQepik: Number.isSafeInteger(amountQepik) && amountQepik > 0 ? amountQepik : 1, rawPayload: parsedJsonBody ?? {} });
