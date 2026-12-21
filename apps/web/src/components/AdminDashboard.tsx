@@ -7,6 +7,8 @@ import { pickLang } from "@/lib/i18n";
 import { useApp } from "./AppProvider";
 
 type AdminVenue = components["schemas"]["AdminVenue"];
+type AdminVenueView = AdminVenue & { profileCompleteness?: { percent: number; completeFields: number; totalFields: number; missingFields: string[] } };
+type VenueVerificationAudit = { id: string; previousStatus: string; newStatus: string; reason: string | null; createdAt: string; actor: { id: string; name: string } };
 type Payment = components["schemas"]["Payment"] & { refundableAmount?: number };
 type Refund = components["schemas"]["Refund"] & {
   provider?: string;
@@ -79,7 +81,11 @@ export function AdminDashboard() {
   // Venues state
   const [venueStatus, setVenueStatus] = useState<"" | AdminVenue["status"]>("");
   const [venuePage, setVenuePage] = useState(1);
-  const [venues, setVenues] = useState<AdminVenue[]>([]);
+  const [venues, setVenues] = useState<AdminVenueView[]>([]);
+  const [verificationAuditVenue, setVerificationAuditVenue] = useState<AdminVenueView | null>(null);
+  const [verificationAuditItems, setVerificationAuditItems] = useState<VenueVerificationAudit[]>([]);
+  const [verificationAuditBusy, setVerificationAuditBusy] = useState(false);
+  const [verificationAuditError, setVerificationAuditError] = useState("");
   const [venuesTotal, setVenuesTotal] = useState(0);
   const [commissionDrafts, setCommissionDrafts] = useState<Record<string, string>>({});
 
@@ -118,6 +124,23 @@ export function AdminDashboard() {
   const pageSize = 8;
   const isAdmin = user?.role === "ADMIN";
 
+  const openVerificationAudit = useCallback(async (venue: AdminVenueView) => {
+    setVerificationAuditVenue(venue);
+    setVerificationAuditItems([]);
+    setVerificationAuditError("");
+    setVerificationAuditBusy(true);
+    try {
+      const response = await fetch(`/api/v1/admin/venues/${encodeURIComponent(venue.id)}/verification`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({})) as { items?: VenueVerificationAudit[]; message?: string };
+      if (!response.ok) throw new Error(data.message || "Verifikasiya tarixçəsi yüklənmədi.");
+      setVerificationAuditItems(data.items ?? []);
+    } catch (error) {
+      setVerificationAuditError(error instanceof Error ? error.message : "Verifikasiya tarixçəsi yüklənmədi.");
+    } finally {
+      setVerificationAuditBusy(false);
+    }
+  }, []);
+
   // Fetch admin venues
   useEffect(() => {
     if (!authChecked || !isAdmin) return;
@@ -131,7 +154,7 @@ export function AdminDashboard() {
     fetch(`/api/v1/admin/venues?${params.toString()}`, { cache: "no-store" })
       .then((res) =>
         res.ok
-          ? (res.json() as Promise<{ items: AdminVenue[]; total: number }>)
+          ? (res.json() as Promise<{ items: AdminVenueView[]; total: number }>)
           : { items: [], total: 0 },
       )
       .then((data) => {
@@ -647,6 +670,7 @@ export function AdminDashboard() {
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Məkan", en: "Venue", ru: "Площадка" })}</th>
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Kateqoriya", en: "Category", ru: "Категория" })}</th>
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Status", en: "Status", ru: "Статус" })}</th>
+                  <th className="py-2.5 pr-4">{pickLang(lang, { az: "Profil tamlığı", en: "Profile completeness", ru: "Полнота профиля" })}</th>
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Komissiya (%)", en: "Commission (%)", ru: "Комиссия (%)" })}</th>
                   <th className="py-2.5 text-right">{pickLang(lang, { az: "Əməliyyatlar", en: "Actions", ru: "Действия" })}</th>
                 </tr>
@@ -665,6 +689,24 @@ export function AdminDashboard() {
                         >
                           {v.status}
                         </span>
+                      </td>
+                      <td className="py-3 pr-4">
+                        {v.profileCompleteness ? (
+                          <div className="min-w-[130px]">
+                            <div className="flex items-center justify-between gap-2 font-semibold tabular-nums">
+                              <span>{v.profileCompleteness.percent}%</span>
+                              <span className="text-[10px] text-slate-400">{v.profileCompleteness.completeFields}/{v.profileCompleteness.totalFields}</span>
+                            </div>
+                            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                              <div className="h-full rounded-full bg-[#1C8A64]" style={{ width: `${v.profileCompleteness.percent}%` }} />
+                            </div>
+                            {v.profileCompleteness.missingFields.length > 0 && (
+                              <p className="mt-1 max-w-[180px] text-[10px] leading-4 text-amber-700 dark:text-amber-300" title={v.profileCompleteness.missingFields.join(", ")}>
+                                {pickLang(lang, { az: "Çatışmır: ", en: "Missing: ", ru: "Не заполнено: " })}{v.profileCompleteness.missingFields.join(", ")}
+                              </p>
+                            )}
+                          </div>
+                        ) : <span className="text-slate-400">—</span>}
                       </td>
                       <td className="py-3 pr-4">
                         <div className="inline-flex items-center gap-1.5">
@@ -705,6 +747,13 @@ export function AdminDashboard() {
                       </td>
                       <td className="py-3 text-right">
                         <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void openVerificationAudit(v)}
+                            className="rounded-lg border border-slate-200 px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                          >
+                            {pickLang(lang, { az: "Audit", en: "Audit", ru: "Аудит" })}
+                          </button>
                           {v.status !== "APPROVED" && (
                             <button
                               type="button"
@@ -1254,6 +1303,42 @@ export function AdminDashboard() {
           </form>
         </div>
       )}
+      {verificationAuditVenue && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <section role="dialog" aria-modal="true" aria-label="Venue verification audit history" className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">{pickLang(lang, { az: "Verifikasiya tarixçəsi", en: "Verification history", ru: "История верификации" })}</h2>
+                <p className="mt-1 text-sm text-slate-500">{verificationAuditVenue.name}</p>
+              </div>
+              <button type="button" onClick={() => setVerificationAuditVenue(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold dark:border-slate-700">
+                {pickLang(lang, { az: "Bağla", en: "Close", ru: "Закрыть" })}
+              </button>
+            </div>
+            {verificationAuditBusy ? (
+              <p className="py-8 text-center text-sm text-slate-500">{pickLang(lang, { az: "Yüklənir...", en: "Loading...", ru: "Загрузка..." })}</p>
+            ) : verificationAuditError ? (
+              <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/40 dark:text-rose-200">{verificationAuditError}</p>
+            ) : verificationAuditItems.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">{pickLang(lang, { az: "Hələ verifikasiya qərarı qeydə alınmayıb.", en: "No verification decisions have been recorded.", ru: "Решения по верификации ещё не зарегистрированы." })}</p>
+            ) : (
+              <ol className="mt-5 space-y-3">
+                {verificationAuditItems.map((event) => (
+                  <li key={event.id} className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-slate-900 dark:text-white">{event.previousStatus} → {event.newStatus}</p>
+                      <time className="text-xs text-slate-500">{new Date(event.createdAt).toLocaleString()}</time>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">{pickLang(lang, { az: "Qərarı verən: ", en: "Reviewed by: ", ru: "Решение принял: " })}{event.actor.name} · {event.actor.id.slice(0, 8)}</p>
+                    {event.reason && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">{event.reason}</p>}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
+      )}
+
     </div>
   );
 }
