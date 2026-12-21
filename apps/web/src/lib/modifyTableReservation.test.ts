@@ -17,10 +17,10 @@ describe("modifyTableReservation", () => {
   }));
  });
  it("reallocates a table and records actor-attributed before/after audit data", async () => {
-  const result = await modifyTableReservation(id, { id: actorId, role: "CUSTOMER" }, { date: "2027-01-15", startsAt, endsAt, partySize: 3 });
+  const result = await modifyTableReservation(id, { id: actorId, role: "CUSTOMER" }, { date: "2027-01-15", startTime: "19:00", endTime: "21:00", partySize: 3 });
   expect(result.ok).toBe(true); expect(mocks.lock).toHaveBeenCalledOnce();
   expect(mocks.table).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ reservations: { none: expect.objectContaining({ id: { not: id } }) } }) }));
-  expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ tableId: "new-table", partySize: 3, blockedUntil: endsAt }) }));
+  expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ tableId: "new-table", partySize: 3, blockedUntil: new Date("2027-01-15T17:00:00.000Z") }) }));
   expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ actorUserId: actorId, action: "RESERVATION_MODIFIED" }) }));
  });
  it("denies a customer who does not own the reservation", async () => {

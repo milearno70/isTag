@@ -13,9 +13,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   let body: unknown; try { body = await request.json(); } catch { return error("BAD_REQUEST", "Yanlış JSON.", 400); }
   if (!body || typeof body !== "object") return error("VALIDATION_ERROR", "Rezervasiya məlumatları tələb olunur.", 422);
   const value = body as Record<string, unknown>;
-  if (typeof value.date !== "string" || typeof value.startsAt !== "string" || typeof value.endsAt !== "string" || typeof value.partySize !== "number") return error("VALIDATION_ERROR", "Tarix, başlanğıc/bitmə vaxtı və qonaq sayı tələb olunur.", 422);
+  if (typeof value.date !== "string" || typeof value.startTime !== "string" || typeof value.endTime !== "string" || typeof value.partySize !== "number") return error("VALIDATION_ERROR", "Tarix, başlanğıc/bitmə vaxtı və qonaq sayı tələb olunur.", 422);
   const { reservationId } = await params;
-  const result = await modifyTableReservation(reservationId, { id: dbUser.id, role: "CUSTOMER" }, { date: value.date, startsAt: new Date(value.startsAt), endsAt: new Date(value.endsAt), partySize: value.partySize });
+  const result = await modifyTableReservation(reservationId, { id: dbUser.id, role: "CUSTOMER" }, { date: value.date, startTime: value.startTime, endTime: value.endTime, partySize: value.partySize });
   if (!result.ok) return error(result.code, result.message, result.status);
   return NextResponse.json(result.reservation);
 }
