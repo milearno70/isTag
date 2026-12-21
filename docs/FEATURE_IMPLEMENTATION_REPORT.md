@@ -17,7 +17,7 @@
 | Customer cancellation cutoff | COMPLETED | Customer cancellation is rejected inside the configured cutoff; authorized partner cancellation remains available before the reservation start. |
 | Event/hall pricing and deposit | COMPLETED | Event quote calculates hall rent/menu price and deposit; payment lifecycle remains attached to event `Booking`. |
 | Restaurant table deposits and payment lifecycle | NOT IMPLEMENTED | Table reservations currently confirm immediately and do not create a payment or deposit obligation. Do not enable deposits until a table-specific payment/attempt/refund lifecycle is built and sandbox-tested. |
-| Overnight restaurant opening hours | NOT IMPLEMENTED | Weekly and special hours currently model same-day intervals only. |
+| Overnight restaurant opening hours and timezone | COMPLETED | Added venue IANA timezone with an additive migration; weekly and special hours accept overnight close times; availability includes prior-day after-midnight slots; booking and waitlist validation use venue-local time and current-day special-hour overrides. Unit tests cover midnight, timezone conversion and DST gaps/folds. All four CI workflows passed on commit `46f04eb50b0a574541490e159828f447f6d0a99f`. |
 | Restaurant turnover/cleaning buffer | COMPLETED | Added venue-specific buffer policy, a trigger-maintained `blocked_until` boundary and a PostgreSQL exclusion constraint over the extended interval. Availability and creation use the same interval semantics; SQL integrity and concurrency regression tests passed. |
 | Walk-in management | NOT IMPLEMENTED | No dedicated staff-created walk-in workflow and audit model is present. |
 | Event and table policy UI separation | COMPLETED | Partner settings show event cancellation/refund policy separately from restaurant table policy; the customer table-booking form displays the restaurant cancellation cutoff and no-show grace. |
@@ -41,10 +41,9 @@
 
 - Prisma validation/generation, migration deployment against clean PostgreSQL, lint, typecheck, unit tests, database integration/concurrency tests, production build and all four CI workflows passed on Phase 3 head `9630ebfdcfc0aaf92934670a06a00c856dae51e3`.
 - Add partner UI for table-specific policy and customer-facing disclosure of cancellation/no-show terms.
-- Complete overnight opening-hour semantics and timezone boundary tests.
+- Obtain supervised pilot validation of venue timezone and overnight-hour configuration; no production migration or live pilot is claimed.
 - Build a separate table-reservation payment/deposit/refund lifecycle before enabling table deposits.
 - Add walk-in management and operator audit workflow.
-- Define overnight-hour semantics and timezone boundary tests before enabling overnight bookings.
 - Build table-specific payment attempts, captured-payment reconciliation and refund linkage before enabling deposits.
 - Validate all policy defaults with pilot restaurant operators; defaults are technical fallbacks, not legal terms.
 - Live Stripe/Epoint/Twilio sandbox, staging, off-host restore, physical accessibility QA and supervised pilot remain external release gates.
@@ -61,3 +60,13 @@ All four workflows passed on the same Phase 3 head:
 The database workflow applied both new migrations, passed SQL integrity and concurrency tests, lint, typecheck, unit tests, production build and PostgreSQL integration. Playwright passed customer, partner and admin browser tests, including the new partner table-policy management test.
 
 **Release status:** Not production-ready; Phase 3 remains in progress because overnight hours, a separate table-reservation payment/deposit/refund lifecycle and walk-in management are still unimplemented, and external provider/staging/pilot gates remain open.
+
+
+## Overnight hours and timezone — completed (2026-12-21)
+
+- Added Prisma `Venue.timeZone` and migration `20261221220000_venue_time_zone` with a backward-compatible `Asia/Baku` default.
+- Added IANA timezone conversion, DST gap rejection and deterministic earlier-instant handling for ambiguous fall-back times.
+- Weekly and special opening-hours APIs accept overnight intervals (close earlier than open means next local day; equal times are rejected) and the partner weekly-hours API accepts a validated timezone.
+- Availability offers the after-midnight tail from the previous day's overnight schedule. A current-day special-hours override takes precedence. Reservation and waitlist creation use the same venue-local boundaries.
+- Unit tests cover overnight boundaries, Baku conversion, DST spring/fall behavior and calendar arithmetic. Final CI: database integration 50860359520, platform validation 50860360397, Playwright E2E 50860359695, production configuration 50860359553 — all passed.
+- Rollback leaves the additive timezone column in place; dropping it after partners configure zones would lose configuration and is not an automatic rollback step.

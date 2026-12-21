@@ -205,3 +205,11 @@ Implemented on the Draft PR branch:
 - Payment return UI reports a captured-but-not-applied charge and does not extend Redis reservation locks unless PostgreSQL confirms the booking.
 
 Phase 2 verification is based on the final GitHub Actions run set recorded in the implementation progress document. Live merchant payments/refunds, staging rollout, production migration, external restore drill, penetration testing and legal review are operational release gates, not claimed as completed by this repository change.
+
+## Phase 3 addendum — overnight opening hours (2026-12-21)
+
+**P1 overnight opening hours: COMPLETED on the Draft PR branch.** The venue model now stores a validated IANA timezone (existing rows default to `Asia/Baku`). Weekly and special opening-hours APIs accept overnight intervals. Availability includes after-midnight slots belonging to the previous day's overnight schedule; a selected date's special-hours override takes precedence. Reservation and waitlist creation validate the same venue-local date/time boundaries. DST nonexistent times are rejected; ambiguous fall-back times resolve to the earlier instant.
+
+Evidence: migration `20261221220000_venue_time_zone`; helper and tests in `apps/web/src/lib/openingHours.ts` and `openingHours.test.ts`; availability, reservation, waitlist and partner opening-hours API changes. Tests cover midnight crossing, close boundary, Baku conversion, DST spring-forward/fall-back and calendar arithmetic. All four workflows passed on code commit `46f04eb50b0a574541490e159828f447f6d0a99f`: Database integration 50860359520, Restaurant Platform Validation 50860360397, Playwright E2E 50860359695, Production configuration validation 50860359553.
+
+The migration is additive and preserves existing rows. Rollback should retain the unused `time_zone` column; dropping it after partner configuration would destroy configured data. No production migration, live provider transaction, staging deployment or restaurant pilot was performed. The platform is not production-ready while the other P1/P2 items and external release gates remain open.

@@ -185,9 +185,21 @@ No production migration, live provider payment/refund, staging deployment or pro
 - [x] Add dedicated partner UI and customer-facing policy disclosure.
 - [ ] Align scheduled no-show maintenance with the per-venue grace setting.
 - [x] Implement a database-enforced table turnover/cleaning buffer with trigger-maintained `blocked_until`, exclusion constraint, availability projection and regression tests.
-- [ ] Define and implement overnight restaurant hours with timezone boundary tests.
+- [x] **Overnight opening hours and venue timezone:** added `Venue.timeZone` (IANA identifier, existing venues default to `Asia/Baku`) via additive migration `20261221220000_venue_time_zone`; partner weekly and special-hours APIs validate IANA zones and accept overnight close times; availability includes the after-midnight tail of the previous service day; reservation and waitlist creation validate venue-local date/time and respect current-day special closures. DST gaps are rejected and ambiguous fall-back times choose the earlier instant.
+
 - [ ] Implement a separate table-reservation payment/deposit/refund lifecycle before enabling table deposits.
 - [x] Run all four CI workflows on the Phase 3 head; database integration, platform validation, production configuration and Playwright E2E all passed.
 - [ ] Obtain restaurant-operator approval for policy defaults and complete external staging/pilot gates.
 
 See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and limitations.
+
+
+## Phase 3 — overnight opening hours verification (2026-12-21)
+
+- **Status: COMPLETED.** Final application-code commit: `46f04eb50b0a574541490e159828f447f6d0a99f`.
+- **Schema:** additive `venues.time_zone` column, `VARCHAR(64) NOT NULL DEFAULT 'Asia/Baku'`; no existing venue rows or reservations were deleted or rewritten.
+- **Behavior:** weekly and special opening intervals support close-after-midnight; venue-local time is converted with IANA rules; availability includes the previous day's overnight tail; reservation and waitlist validation use the same venue-local boundaries; a special-hours override on the selected date suppresses the prior-day tail.
+- **Tests:** unit tests cover 18:00–02:00 intervals, reservation crossing midnight, closing boundary rejection, Baku UTC conversion, spring-forward nonexistent time, fall-back ambiguous time and calendar-day arithmetic. PostgreSQL migrations, SQL integrity, concurrency, lint, TypeScript, unit/route tests, production builds and Playwright customer/partner/admin tests passed.
+- **CI on final application commit:** Database integration checks [50860359520](https://github.com/milearno70/isTag/actions/runs/50860359520), Restaurant Platform Validation [50860360397](https://github.com/milearno70/isTag/actions/runs/50860360397), Playwright E2E [50860359695](https://github.com/milearno70/isTag/actions/runs/50860359695), Production configuration validation [50860359553](https://github.com/milearno70/isTag/actions/runs/50860359553) — all **success**.
+- **Rollback:** application rollback may leave the additive timezone column unused. Do not drop the column automatically after partners configure time zones; preserve configured values. A schema rollback requires an explicit export and data-retention decision.
+- **Boundary:** repository/CI verification only. No production migration or live venue pilot was performed.

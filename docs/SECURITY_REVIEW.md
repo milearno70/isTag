@@ -140,3 +140,12 @@ The following source-level controls are implemented on the Draft PR branch. Data
 | OTP abuse resistance | Redis-backed per-IP and per-phone limits apply to OTP send and verify in addition to per-challenge controls. | Source implementation; final platform validation. |
 
 **Important boundary:** These are repository-level remediations. No live Epoint/Stripe merchant transaction, provider refund, production migration, off-site restore drill or production deployment is evidenced here. SEC-004 external-provider and staging validation remains a pre-pilot operational requirement. The static authorization scanner remains a regression tripwire, not proof of complete resource-level authorization.
+
+
+## Phase 3 security addendum — venue timezone handling (2026-12-21)
+
+The overnight-hours change adds a non-secret IANA timezone identifier to each venue. Partner weekly-hours updates validate the identifier using the runtime timezone database and remain scoped to a venue owned by or staffed by the authenticated partner. Reservation availability, reservation creation and waitlist creation use the same server-side venue timezone and opening-hours validation; the client consumes the server-provided reservation instant rather than constructing a fixed UTC+4 timestamp. DST gaps are rejected and ambiguous fall-back wall times resolve deterministically to the earlier instant. The selected date's special-hours override suppresses the previous day's overnight tail.
+
+The migration `20261221220000_venue_time_zone` adds a non-null column with an `Asia/Baku` default and does not alter existing reservation or customer data. Unit tests cover midnight and DST boundaries. All four CI workflows passed on code commit `46f04eb50b0a574541490e159828f447f6d0a99f` (runs 50860359520, 50860360397, 50860359695, 50860359553).
+
+This change does not constitute a full authorization audit, penetration test or security clearance. Existing role/resource-ownership findings and external staging/provider checks remain open. No production migration or deployment was performed.
