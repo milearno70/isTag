@@ -511,8 +511,8 @@ test("expired waitlist offer is promoted once to the oldest compatible waiter un
         startsAt,
         endsAt,
         partySize: 2,
-        status: "HELD",
-        expiresAt: expiredAt,
+        status: "EXPIRED",
+        expiresAt: null,
         idempotencyKey: `waitlist:${expiredEntry.id}`,
       },
     });
