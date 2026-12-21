@@ -42,7 +42,9 @@ export async function POST(request: NextRequest) {
   let promotedWaitlistOffers = 0;
 
   for (const expiredOffer of expiredOfferIds) {
-    const promoted = await prisma.$transaction(async (tx) => {
+    let promoted: { expired: boolean; promoted: boolean };
+    try {
+      promoted = await prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT id
         FROM waitlist_entries
@@ -181,7 +183,20 @@ export async function POST(request: NextRequest) {
         },
       });
       return { expired: true, promoted: true };
-    });
+      });
+    } catch (error) {
+      const value = error as { code?: string; meta?: { code?: string; message?: string }; message?: string };
+      const databaseCode = value?.meta?.code ?? value?.code ?? "";
+      const message = `${value?.message ?? ""} ${value?.meta?.message ?? ""}`;
+      const isReservationRace =
+        ["P2002", "P2004", "P2010"].includes(databaseCode) ||
+        message.includes("23P01") ||
+        message.toLowerCase().includes("exclusion constraint");
+      if (!isReservationRace) throw error;
+      // The transaction rolled back, preserving the expired offer as a retry marker.
+      // A later maintenance pass can safely retry after the competing write settles.
+      continue;
+    }
 
     if (promoted.expired) expiredWaitlistOffers += 1;
     if (promoted.promoted) promotedWaitlistOffers += 1;
