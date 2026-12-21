@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { countAvailableTables } from "@/lib/tableAvailability";
-import { isTableReservationDurationAllowed } from "@/lib/tableReservationPolicy";
+import { isTableReservationDurationAllowed } from "../../../../../../lib/tableReservationPolicy";
 
 function localDateInBaku(value: Date) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
