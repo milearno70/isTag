@@ -82,7 +82,7 @@ export function PartnerTableReservations() {
     setBusy(false);
   }, [from, to, statusFilter, partySizeFilter, venueFilter, startsAfter, startsBefore, headers]);
 
-  useEffect(() => { if (user?.role === "PARTNER") void Promise.resolve().then(load); }, [user, load]);
+  useEffect(() => { if (user?.role === "PARTNER") void Promise.resolve().then(() => load()); }, [user, load]);
 
   async function registerWalkIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
