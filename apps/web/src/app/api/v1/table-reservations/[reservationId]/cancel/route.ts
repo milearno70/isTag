@@ -25,7 +25,18 @@ export async function POST(
   const isPartner = user.role === "PARTNER" &&
     (reservation.venue.ownerId === dbUser.id || reservation.venue.staff.some((staff) => staff.id === dbUser.id));
   if (!isCustomer && !isPartner) return error("FORBIDDEN", "Bu rezervasiyanı ləğv etmək icazəniz yoxdur.", 403);
-  if (!["HELD", "CONFIRMED"].includes(reservation.status) || reservation.startsAt <= new Date()) return error("INVALID_STATE", "Rezervasiya yalnız başlanğıc vaxtından əvvəl ləğv edilə bilər.", 409);
+  const now = new Date();
+  if (!["HELD", "CONFIRMED"].includes(reservation.status) || reservation.startsAt <= now) {
+    return error("INVALID_STATE", "Rezervasiya yalnız başlanğıc vaxtından əvvəl ləğv edilə bilər.", 409);
+  }
+  if (isCustomer) {
+    const policy = await prisma.tableReservationPolicy.findUnique({ where: { venueId: reservation.venueId } });
+    const cutoffMinutes = policy?.customerCancellationCutoffMinutes ?? 60;
+    const cancellationDeadline = new Date(reservation.startsAt.getTime() - cutoffMinutes * 60_000);
+    if (now >= cancellationDeadline) {
+      return error("CANCELLATION_WINDOW_CLOSED", `Müştəri ləğvi rezervasiya başlamazdan ən azı ${cutoffMinutes} dəqiqə əvvəl edilməlidir. Restoran əməkdaşı rezervasiyanı idarə edə bilər.`, 409);
+    }
+  }
 
   const cancelled = await prisma.$transaction(async (tx) => {
     const updated = await tx.tableReservation.updateMany({
