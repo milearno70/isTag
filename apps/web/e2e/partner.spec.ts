@@ -125,16 +125,17 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     expect(denied).toEqual([403, 403, 403]);
 
     await page.goto("/partner");
-    const checkedIn = await page.evaluate(async (qrToken) => {
+    const concurrentScans = await page.evaluate(async (qrToken) => Promise.all([1, 2].map(async () => {
       const response = await fetch("/api/v1/qr/check-in", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: qrToken }),
       });
       return { status: response.status, body: await response.json() };
-    }, booking.body.qrToken);
-    expect(checkedIn.status).toBe(200);
-    expect(checkedIn.body.checkedIn).toBe(true);
+    })), booking.body.qrToken);
+    expect(concurrentScans.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(concurrentScans.find((result) => result.status === 200)?.body.checkedIn).toBe(true);
+    expect(concurrentScans.find((result) => result.status === 409)?.body.code).toBe("ALREADY_CHECKED_IN");
 
     const replay = await page.evaluate(async (qrToken) => {
       const response = await fetch("/api/v1/qr/check-in", {
