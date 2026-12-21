@@ -17,7 +17,7 @@ RETURNS TABLE (
   net_venue_amount NUMERIC(12,2),
   already_processed BOOLEAN
 )
-LANGUAGE plpgsql SET timezone = 'UTC' AS $
+LANGUAGE plpgsql SET timezone = 'UTC' AS $istag_payment$
 DECLARE
   v_existing_pay RECORD;
   v_booking RECORD;
@@ -159,4 +159,4 @@ BEGIN
   RETURN QUERY SELECT v_pay_id, v_booking.status,
     v_comm_amt, v_net_amt, FALSE;
 END;
-$$;
+$istag_payment$;
