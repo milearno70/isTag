@@ -351,10 +351,20 @@ test("partner can register a walk-in and see the guest in the reservation list",
   expect(list.body.items.some((item: { id: string; customerName: string | null }) =>
     item.id === result.body.reservation.id && item.customerName === "E2E Walk-in Guest")).toBe(true);
 
-  const filteredHistory = await page.evaluate(async ({ venueId }) => {
-    const response = await fetch(`/api/v1/partner/table-reservations?venueId=${venueId}&partySize=2&status=SEATED&pageSize=1`);
+  const walkInStart = new Date(result.body.reservation.startsAt).getTime();
+  const walkInDate = String(result.body.reservation.reservationDate).slice(0, 10);
+  const filteredHistory = await page.evaluate(async ({ venueId, date, startsAfter, startsBefore }) => {
+    const params = new URLSearchParams({
+      venueId, from: date, to: date, partySize: "2", status: "SEATED", pageSize: "1", startsAfter, startsBefore,
+    });
+    const response = await fetch(`/api/v1/partner/table-reservations?${params}`);
     return { status: response.status, body: await response.json() };
-  }, { venueId });
+  }, {
+    venueId,
+    date: walkInDate,
+    startsAfter: new Date(walkInStart - 60_000).toISOString(),
+    startsBefore: new Date(walkInStart + 60_000).toISOString(),
+  });
   expect(filteredHistory.status).toBe(200);
   expect(filteredHistory.body.items.some((item: { id: string }) => item.id === result.body.reservation.id)).toBe(true);
   expect(filteredHistory.body.items.length).toBeLessThanOrEqual(1);
