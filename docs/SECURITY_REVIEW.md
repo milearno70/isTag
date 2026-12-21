@@ -99,3 +99,17 @@ These changes are in draft PR #13 and are not yet merged to main or deployed.
 ## Residual risk statement
 
 No known source evidence in this review proves an exploitable SQL injection, SSRF, plaintext password storage or public PostgreSQL/Redis port in the production Compose file. This must not be interpreted as proof that such vulnerabilities are absent. A dedicated penetration test and staging configuration review remain necessary. Do not claim OWASP compliance or legal compliance from this document.
+
+## Status addendum — 2026-12-21
+
+This addendum updates the historical findings above for the current Draft PR branch `audit/product-transformation-2026-12`:
+
+| Finding | Current branch status | Evidence / remaining limit |
+|---|---|---|
+| SEC-001 — table reservation idempotency race | Remediated in code | PostgreSQL advisory-lock serialization, payload-aware replay and concurrency regression coverage. Latest CI must pass before verification is closed. |
+| SEC-002 — duplicate active waitlist entries | Remediated in code | Partial unique index, race-safe replay, owner-scoped cancellation and expiry promotion. Latest CI must pass before verification is closed. |
+| SEC-005 — notification persistence vs delivery | Partially remediated | Transactional SMS outbox, consent gate, bounded worker, retry/DEAD handling, lease fencing, admin audit and PostgreSQL tests are implemented. Provider sandbox and real-world delivery remain unverified. |
+
+Additional notification controls now include append-only application-level consent and replay event records. The worker revalidates verified-phone state and consent at claim time. An already active provider request cannot be reliably recalled after opt-out. SMS delivery remains at-least-once; Twilio's basic Messages API does not provide an end-to-end idempotency guarantee in this implementation.
+
+The static authorization scanner remains a regression tripwire, not proof of complete resource-level authorization. The platform is **not security-cleared for production** until latest CI passes, live provider/staging testing and independent security review are completed.
