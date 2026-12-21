@@ -6,12 +6,12 @@ import { useApp } from "@/components/AppProvider";
 type Reservation = {
   id: string; bookingCode: string; reservationDate: string; startsAt: string; endsAt: string;
   partySize: number; status: string; source?: string; customerName?: string | null; customerPhone?: string | null;
-  venue: { name: string }; table: { name: string; area: string | null };
+  venue: { name: string; timeZone: string }; table: { name: string; area: string | null };
   user: { name: string; phone: string } | null;
 };
 
 function bakuToday() {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   return `${parts.find((p) => p.type === "year")?.value}-${parts.find((p) => p.type === "month")?.value}-${parts.find((p) => p.type === "day")?.value}`;
 }
 
@@ -89,16 +89,16 @@ export function PartnerTableReservations() {
     }
   }
 
-  function toBakuInput(value: string) {
+  function toVenueInput(value: string, timeZone: string) {
     const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(value));
     const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
     return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
   }
-  function openEdit(item: Reservation) { setEditingId(item.id); setEditStart(toBakuInput(item.startsAt)); setEditEnd(toBakuInput(item.endsAt)); setEditPartySize(String(item.partySize)); }
+  function openEdit(item: Reservation) { setEditingId(item.id); setEditStart(toVenueInput(item.startsAt, item.venue.timeZone)); setEditEnd(toVenueInput(item.endsAt, item.venue.timeZone)); setEditPartySize(String(item.partySize)); }
   async function saveEdit(item: Reservation) {
     setEditBusy(true); setMessage("");
     try {
-      const response = await fetch(`/api/v1/partner/table-reservations/${encodeURIComponent(item.id)}`, { method: "PATCH", headers: await headers(), body: JSON.stringify({ date: editStart.slice(0, 10), startsAt: new Date(editStart + ":00+04:00").toISOString(), endsAt: new Date(editEnd + ":00+04:00").toISOString(), partySize: Number(editPartySize) }) });
+      const response = await fetch(`/api/v1/partner/table-reservations/${encodeURIComponent(item.id)}`, { method: "PATCH", headers: await headers(), body: JSON.stringify({ date: editStart.slice(0, 10), startTime: editStart.slice(11, 16), endTime: editEnd.slice(11, 16), partySize: Number(editPartySize) }) });
       const data = await response.json().catch(() => null);
       if (!response.ok) setMessage(data?.message || "Rezervasiyanı dəyişmək mümkün olmadı.");
       else { setEditingId(""); setMessage("Rezervasiya yeniləndi və dəyişiklik audit jurnalına yazıldı."); await load(); }
@@ -176,7 +176,7 @@ export function PartnerTableReservations() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="font-bold text-slate-900 dark:text-white">{item.venue.name} · {item.table.name}</p>
-                <p className="mt-1 text-xs text-slate-500">{item.reservationDate} · {new Date(item.startsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })}–{new Date(item.endsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })} · {item.partySize} nəfər</p>
+                <p className="mt-1 text-xs text-slate-500">{item.reservationDate} · {new Date(item.startsAt).toLocaleTimeString("az-AZ", { timeZone: item.venue.timeZone, hour: "2-digit", minute: "2-digit" })}–{new Date(item.endsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })} · {item.partySize} nəfər</p>
                 <p className="mt-1 text-xs text-slate-500">{item.user?.name ?? item.customerName ?? "Walk-in"} · {item.user?.phone ?? item.customerPhone ?? "Telefon yoxdur"} · {item.bookingCode}</p>
               </div>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{item.status}</span>

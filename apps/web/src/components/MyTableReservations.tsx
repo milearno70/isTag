@@ -7,7 +7,7 @@ import { useApp } from "@/components/AppProvider";
 type Reservation = {
   id: string; bookingCode: string; reservationDate: string; startsAt: string; endsAt: string;
   partySize: number; status: string; customerNote: string | null;
-  venue: { id: string; name: string; slug: string; coverUrl: string | null };
+  venue: { id: string; name: string; slug: string; coverUrl: string | null; timeZone: string };
   table: { name: string; area: string | null };
   qrCheckIn: { checkedInAt: string | null } | null;
 };
@@ -52,16 +52,16 @@ export function MyTableReservations() {
     await load();
   }
 
-  function toBakuInput(value: string) {
-    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(value));
+  function toVenueInput(value: string, timeZone: string) {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(value));
     const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
     return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
   }
-  function openEdit(item: Reservation) { setEditingId(item.id); setEditStart(toBakuInput(item.startsAt)); setEditEnd(toBakuInput(item.endsAt)); setEditPartySize(String(item.partySize)); }
+  function openEdit(item: Reservation) { setEditingId(item.id); setEditStart(toVenueInput(item.startsAt, item.venue.timeZone)); setEditEnd(toVenueInput(item.endsAt, item.venue.timeZone)); setEditPartySize(String(item.partySize)); }
   async function saveEdit(item: Reservation) {
     setEditBusy(true); setMessage("");
     try {
-      const response = await fetch(`/api/v1/table-reservations/${encodeURIComponent(item.id)}`, { method: "PATCH", headers: await headers(), body: JSON.stringify({ date: editStart.slice(0, 10), startsAt: new Date(editStart + ":00+04:00").toISOString(), endsAt: new Date(editEnd + ":00+04:00").toISOString(), partySize: Number(editPartySize) }) });
+      const response = await fetch(`/api/v1/table-reservations/${encodeURIComponent(item.id)}`, { method: "PATCH", headers: await headers(), body: JSON.stringify({ date: editStart.slice(0, 10), startTime: editStart.slice(11, 16), endTime: editEnd.slice(11, 16), partySize: Number(editPartySize) }) });
       const data = await response.json().catch(() => null);
       if (!response.ok) setMessage(data?.message || "Rezervasiyanı dəyişmək mümkün olmadı.");
       else { setEditingId(""); setMessage("Rezervasiya yeniləndi."); await load(); }
@@ -91,7 +91,7 @@ export function MyTableReservations() {
               <div>
                 <Link href={`/venues/${item.venue.id}`} className="font-bold text-slate-900 hover:underline dark:text-white">{item.venue.name}</Link>
                 <p className="mt-1 text-xs text-slate-500">{item.table.name} · {item.table.area || "Ümumi zona"} · {item.partySize} nəfər</p>
-                <p className="mt-1 text-xs text-slate-500">{item.reservationDate.slice(0, 10)} · {new Date(item.startsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })}–{new Date(item.endsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })}</p>
+                <p className="mt-1 text-xs text-slate-500">{item.reservationDate.slice(0, 10)} · {new Date(item.startsAt).toLocaleTimeString("az-AZ", { timeZone: item.venue.timeZone, hour: "2-digit", minute: "2-digit" })}–{new Date(item.endsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })}</p>
                 <p className="mt-2 text-xs font-semibold">Bron kodu: {item.bookingCode}</p>
               </div>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{item.status}</span>

@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   if (!dbUser) return error("USER_NOT_FOUND", "Partnyor hesabı tapılmadı.", 404);
   const venues = await prisma.venue.findMany({
     where: { category: "RESTAURANT", OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] },
-    select: { id: true, name: true },
+    select: { id: true, name: true, timeZone: true },
   });
   if (!venues.length) return NextResponse.json({ items: [], venues: [] });
   const from = parseDate(request.nextUrl.searchParams.get("from"));
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
       ...(status ? { status: status as "HELD" | "CONFIRMED" | "SEATED" | "COMPLETED" | "CANCELLED" | "EXPIRED" | "NO_SHOW" } : {}),
     },
     include: {
-      venue: { select: { id: true, name: true } },
+      venue: { select: { id: true, name: true, timeZone: true } },
       table: { select: { name: true, area: true } },
       user: { select: { name: true, phone: true } },
     },
