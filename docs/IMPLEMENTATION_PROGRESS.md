@@ -23,7 +23,7 @@
 
 ## Verified priority defect
 
-- [~] **IS-P0-001 — Same-key concurrent table reservation replay.** PostgreSQL advisory-lock serialization, canonical payload replay checks and the concurrent Playwright regression test are implemented on this branch. Not complete until PR CI passes and the test is observed against PostgreSQL/Redis in the disposable E2E environment.
+- [x] **IS-P0-001 — Same-key concurrent table reservation replay.** PostgreSQL transaction-scoped advisory-lock serialization and canonical payload replay checks are implemented. The new concurrent Playwright regression test passed against disposable PostgreSQL/Redis in CI (two concurrent identical POSTs: one 201 creation, one 200 replay, same reservation ID).
 
 ## Additional implementation work still open
 
@@ -43,14 +43,15 @@
 
 ## Tests and evidence
 
-- GitHub Actions on base commit `8d94f54530a145018ff575b127f82964ba0129c4`:
-  - Database integration checks: run `50483737433`, success.
-  - Production configuration validation: run `50483737450`, success.
-  - Restaurant Platform Validation: run `50483737437`, success.
-  - Playwright E2E: run `50483737409`, success.
-- Code changes are present on this branch; local runtime tests have not been executed in this chat environment. The successful results above are evidence for the base commit only. The new regression test awaits PR CI.
+- GitHub Actions on this branch head `113aba76bc0d38a5c04a0b458df96c5af982ec41`:
+  - Database integration checks: run `50768911893`, success.
+  - Production configuration validation: run `50768912039`, success.
+  - Restaurant Platform Validation: run `50768912021`, success.
+  - Playwright E2E: run `50768911966`, success; 15 tests passed, including `concurrent identical table reservation requests replay the winning reservation`.
+- The database/platform workflows completed lint, TypeScript, unit/route and PostgreSQL integration/concurrency checks plus production build as configured. Production configuration workflow completed route authorization audit, backup encryption round-trip, Redis AOF recovery, Compose validation and container image builds.
+- Local runtime tests were not executed in this chat environment; validation evidence is from GitHub Actions disposable environments. No live provider or production environment was used.
 - No live payment, SMS, production deployment, off-host backup restore or restaurant pilot has been verified.
 
 ## Exact next action
 
-Run the draft PR's Database integration, Restaurant Platform Validation, Production configuration validation and Playwright E2E workflows. If the new concurrency test fails, inspect the exact Prisma/PostgreSQL error and refine conflict classification. After CI passes, continue with waitlist uniqueness and leave/expiry-promotion workflows.
+Continue with waitlist integrity: add a migration-backed uniqueness strategy for active duplicate requests, implement customer-owned leave/cancel, and promote the next eligible waiter after an offer expires. Preserve historical waitlist rows and test duplicate joins/offer expiry under concurrent PostgreSQL transactions.
