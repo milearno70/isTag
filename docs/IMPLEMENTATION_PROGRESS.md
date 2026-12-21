@@ -165,6 +165,6 @@ Current-head CI at this update: Database integration checks success (50815902820
 - [x] **Late/refund UI and lock lifecycle:** payment-return endpoints report pending refunds and booking status; the payment page distinguishes a captured-but-not-applied charge and retries transient Epoint status responses. Redis reservation locks are extended only when the database confirms the booking.
 - [x] **OTP abuse controls:** OTP send and verify endpoints now have Redis-backed IP and phone rate limits in addition to per-challenge attempt and resend limits.
 - [x] **Authorization source review:** PostgreSQL-backed sessions already resolve roles from the database in `redisState.getSession`; partner data operations are scoped to venue owners/staff.
-- [ ] **Final-head CI:** database integration, Playwright, platform validation and production-configuration workflows must all pass on the same final branch head.
+- [ ] **Final-head CI:** database integration, Playwright, platform validation and production-configuration workflows must all pass on the same final branch head. The latest database run applied all migrations and passed SQL integrity plus PostgreSQL concurrency regressions; its TypeScript step exposed a return-page response inference error, which has been corrected in commit `6fc08ee`. All workflows are being rerun against that fix.
 
 No production migration, live provider payment/refund, staging deployment or production deployment was performed. Draft PR #13 remains unmerged.
