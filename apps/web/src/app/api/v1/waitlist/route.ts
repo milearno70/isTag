@@ -76,8 +76,28 @@ export async function POST(request: NextRequest) {
     where: { userId: dbUser.id, venueId, reservationDate: dateValue, requestedStart: startsAt, requestedEnd: endsAt, partySize, status: { in: ["WAITING", "OFFERED"] } },
   });
   if (existing) return NextResponse.json(existing, { status: 200 });
-  const entry = await prisma.waitlistEntry.create({
-    data: { userId: dbUser.id, venueId, reservationDate: dateValue, requestedStart: startsAt, requestedEnd: endsAt, partySize },
-  });
-  return NextResponse.json(entry, { status: 201 });
+  try {
+    const entry = await prisma.waitlistEntry.create({
+      data: { userId: dbUser.id, venueId, reservationDate: dateValue, requestedStart: startsAt, requestedEnd: endsAt, partySize },
+    });
+    return NextResponse.json(entry, { status: 201 });
+  } catch (cause) {
+    const code = cause && typeof cause === "object" && "code" in cause ? String(cause.code) : "";
+    if (code !== "P2002") throw cause;
+
+    // The partial unique index resolves two simultaneous joins for the same active request.
+    const racedEntry = await prisma.waitlistEntry.findFirst({
+      where: {
+        userId: dbUser.id,
+        venueId,
+        reservationDate: dateValue,
+        requestedStart: startsAt,
+        requestedEnd: endsAt,
+        partySize,
+        status: { in: ["WAITING", "OFFERED"] },
+      },
+    });
+    if (!racedEntry) throw cause;
+    return NextResponse.json(racedEntry, { status: 200 });
+  }
 }
