@@ -5,8 +5,8 @@
 - In-app notifications remain the source of truth and are committed with the business transaction.
 - A PostgreSQL trigger inserts an SMS outbox row in the same transaction only when the recipient has a verified phone number and an explicit SMS opt-in.
 - SMS delivery is asynchronous. The secured internal maintenance endpoint claims a bounded batch using `FOR UPDATE SKIP LOCKED`, marks each row PROCESSING and uses a five-minute lease.
-- Failed sends are retried with exponential backoff (30 seconds, 1, 2, 4 and 8 minutes; capped at one hour) and become DEAD after five failed attempts.
-- Stale PROCESSING rows are reclaimed after the lease expires. Rows that exhaust all attempts are moved to DEAD for operator inspection.
+- Transient failures (network errors/timeouts, HTTP 408/409/425/429 and 5xx) are retried with exponential backoff (30 seconds, 1, 2, 4 and 8 minutes; capped at one hour). Permanent provider 4xx responses are moved directly to DEAD for operator inspection; 429 and other explicitly transient statuses remain retryable. Jobs become DEAD after five failed transient attempts.
+- Stale PROCESSING rows are reclaimed after the five-minute lease expires. Every completion/failure update is fenced by the exact lease timestamp returned at claim time, so an older worker cannot overwrite a newer worker's state after reclamation. Rows that exhaust all attempts are moved to DEAD for operator inspection.
 - The webhook adapter sends the delivery ID as `Idempotency-Key`; webhook receivers should deduplicate on that value.
 
 ## Customer consent
@@ -58,3 +58,8 @@ Manual replay is an at-least-once operation. A provider may have accepted an SMS
 ## Customer consent controls
 
 Customers can review and change SMS consent from Profile → Account Settings. The switch is disabled until the account phone number is verified. The UI describes the service-message categories, excludes marketing messages, explains potential carrier charges and clarifies that opt-out cancels queued messages but cannot recall messages already handed to a provider. The preferences endpoint returns phone-verification state so the UI does not rely on client-side assumptions.
+
+
+## Automated worker regression coverage
+
+The worker unit suite covers provider misconfiguration, successful delivery, transient provider failure, timeout retry, permanent 4xx dead-lettering, 429 retry, fifth-attempt dead-lettering, expired PROCESSING lease reclamation and stale-worker fencing. These are unit-level mocked-provider tests; they do not replace a live provider sandbox test. CI must pass on the latest PR head before these cases are considered verified.
