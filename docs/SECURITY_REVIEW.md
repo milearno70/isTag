@@ -124,3 +124,19 @@ The current Draft PR head `ba60f6aa60bf6391696746dcfa5b7f45f158bb77` had Databas
 ## Phase 2 finding — payment callback amount and identity validation
 
 **Status: remediation implemented, verification pending.** The previous `istag_confirm_payment` function accepted a validly signed callback amount and used it to calculate commission/net payout without comparing it to the booking's persisted `deposit_amount`. Its duplicate-event lookup also returned an existing payment without asserting that booking, provider, transaction ID, idempotency key and amount all matched. The new migration `20261221130000_payment_callback_amount_integrity` adds those checks and rejects callbacks for non-HELD or expired bookings. CI PostgreSQL migration and negative-case regression tests are required before marking this finding verified. No production database migration has been run.
+
+## Phase 2 current-head remediation — 2026-12-21
+
+The following source-level controls are implemented on the Draft PR branch. CI status is recorded separately and must pass on the final code head before these items are marked verified.
+
+| Area | Implemented control | Verification evidence |
+|---|---|---|
+| Payment callback integrity | Booking row lock precedes replay lookup; replay identity binds booking/provider/transaction/idempotency key/amount. UTC expiry handling avoids timezone-naive hold errors. | PostgreSQL SQL integrity and parallel same-callback regression tests. |
+| Captured amount mismatch | A signed captured amount that does not match the booking payable amount is persisted with a refund request; it does not confirm the booking or discard the charge. Expired/cancelled/completed charges are also reconciled to refunds. | PostgreSQL negative and late-payment cases. |
+| Refund integrity | Payment-scoped advisory lock serializes refund reservations; aggregate refunds cannot exceed captured amount. Refund status is recalculated on both PROCESSED and REJECTED transitions. | PostgreSQL refund integrity and concurrent-refund regression tests. |
+| Cancellation race | Cancellation acquires the booking lock before reading captured payments and creating refund requests. Partially refunded payments are included. | Source-level transaction ordering; final integration suite. |
+| Provider identity | Stripe webhook and return paths use the same PaymentIntent identity. Epoint webhook and return paths use the same Epoint transaction identity. | Unit tests for Stripe identity and Epoint transaction-based Get Status. |
+| Epoint return verification | A PostgreSQL payment-attempt record persists the Epoint transaction ID and binds the redirect to a booking-owned attempt UUID. Get Status queries by the Epoint transaction field. Epoint callbacks may omit currency; checkout is fixed to AZN and explicit non-AZN responses are rejected. | Payment gateway unit tests and PostgreSQL migration/integration suite. |
+| OTP abuse resistance | Redis-backed per-IP and per-phone limits apply to OTP send and verify in addition to per-challenge controls. | Source implementation; final platform validation. |
+
+**Important boundary:** These are repository-level remediations. No live Epoint/Stripe merchant transaction, provider refund, production migration, off-site restore drill or production deployment is evidenced here. SEC-004 external-provider and staging validation remains a pre-pilot operational requirement. The static authorization scanner remains a regression tripwire, not proof of complete resource-level authorization.
