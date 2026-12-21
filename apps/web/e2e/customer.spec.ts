@@ -649,6 +649,10 @@ test("customer SMS opt-in creates transactional outbox jobs and opt-out suppress
     expect(disable.status).toBe(200);
     expect(disable.body.smsEnabled).toBe(false);
     expect(disable.body.smsConsentAt).toBeNull();
+    const cancelledQueuedDelivery = await db.notificationDelivery.findUnique({
+      where: { notificationId_channel: { notificationId: optedInNotification.id, channel: "SMS" } },
+    });
+    expect(cancelledQueuedDelivery?.status).toBe("CANCELLED");
 
     const optedOutNotification = await db.notification.create({
       data: {
