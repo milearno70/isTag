@@ -32,7 +32,7 @@ describe("notification SMS delivery worker", () => {
     process.env.SMS_WEBHOOK_URL = "https://sms-gateway.example.test/send";
     process.env.SMS_WEBHOOK_TOKEN = "test-webhook-token";
     prismaMock.$queryRaw.mockResolvedValue([]);
-    prismaMock.notificationDelivery.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.notificationDelivery.updateMany.mockResolvedValue({ count: 0 });
   });
 
   afterEach(() => {
@@ -60,6 +60,7 @@ describe("notification SMS delivery worker", () => {
       { status: 200, headers: { "Content-Type": "application/json" } },
     ));
     vi.stubGlobal("fetch", fetchMock);
+    prismaMock.notificationDelivery.updateMany.mockResolvedValueOnce({ count: 1 });
 
     const result = await processNotificationDeliveries(10);
 
@@ -84,6 +85,7 @@ describe("notification SMS delivery worker", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(
       new DOMException("The operation timed out", "TimeoutError"),
     ));
+    prismaMock.notificationDelivery.updateMany.mockResolvedValueOnce({ count: 1 });
 
     const result = await processNotificationDeliveries();
 
@@ -105,6 +107,7 @@ describe("notification SMS delivery worker", () => {
       JSON.stringify({ error: "invalid recipient" }),
       { status: 400, headers: { "Content-Type": "application/json" } },
     )));
+    prismaMock.notificationDelivery.updateMany.mockResolvedValueOnce({ count: 1 });
 
     const result = await processNotificationDeliveries();
 
@@ -125,6 +128,7 @@ describe("notification SMS delivery worker", () => {
       JSON.stringify({ error: "rate limited" }),
       { status: 429, headers: { "Content-Type": "application/json" } },
     )));
+    prismaMock.notificationDelivery.updateMany.mockResolvedValueOnce({ count: 1 });
 
     const result = await processNotificationDeliveries();
 
@@ -148,11 +152,12 @@ describe("notification SMS delivery worker", () => {
       JSON.stringify({ messageId: "reclaimed-message" }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     )));
+    prismaMock.notificationDelivery.updateMany.mockResolvedValueOnce({ count: 1 });
 
     const result = await processNotificationDeliveries();
 
     expect(result).toMatchObject({ attempted: 1, delivered: 1, retried: 0, dead: 0 });
-    expect(prismaMock.$queryRaw.mock.calls[0][0].strings.join(" ")).toContain(
+    expect(prismaMock.$queryRaw.mock.calls[0][0].join(" ")).toContain(
       "d.locked_at <= CURRENT_TIMESTAMP - INTERVAL '5 minutes'",
     );
     expect(prismaMock.notificationDelivery.updateMany).toHaveBeenNthCalledWith(1, {
@@ -185,6 +190,7 @@ describe("notification SMS delivery worker", () => {
   it("moves the fifth failed attempt to DEAD", async () => {
     prismaMock.$queryRaw.mockResolvedValue([claimed({ attempts: 5 })]);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("provider error", { status: 500 })));
+    prismaMock.notificationDelivery.updateMany.mockResolvedValueOnce({ count: 1 });
 
     const result = await processNotificationDeliveries();
 
