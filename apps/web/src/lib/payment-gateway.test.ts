@@ -146,6 +146,11 @@ describe("hosted payment status verification", () => {
       status: "success", amount: "25.50",
     }), { status: 200 })));
     await expect(verifyHostedPaymentStatus(input)).resolves.toMatchObject({ verified: false, outcome: "FAILED" });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "server_error", transaction: "epoint-tx-verified",
+    }), { status: 200 })));
+    await expect(verifyHostedPaymentStatus(input)).resolves.toMatchObject({ verified: false, outcome: "PENDING" });
   });
 
   it("requires Stripe PaymentIntent identity for return verification", async () => {
