@@ -4,9 +4,7 @@ import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { addPartnerReservationNote, listPartnerReservationNotes } from "@/lib/partnerReservationNotes";
 
 function error(code: string, message: string, status: number) { return NextResponse.json({ code, message, details: [] }, { status }); }
-async function getAuthorizedPartnerActor(request: NextRequest) {
-  const user = await getRequestAppUser(request);
-  if (!user) return { response: error("UNAUTHORIZED", "Daxili qeydlər üçün partnyor hesabına daxil olun.", 401) };
+async function getAuthorizedPartnerActor(user: NonNullable<Awaited<ReturnType<typeof getRequestAppUser>>>) {
   if (user.role !== "PARTNER") return { response: error("FORBIDDEN", "Daxili qeydlər yalnız restoran əməkdaşları üçündür.", 403) };
   if (!isPrismaPersistenceEnabled()) return { response: error("PERSISTENCE_DISABLED", "Daxili qeydlər üçün PostgreSQL aktiv olmalıdır.", 503) };
   const dbUser = await prisma.user.findUnique({ where: { phone: user.phone }, select: { id: true, role: true } });
@@ -14,7 +12,9 @@ async function getAuthorizedPartnerActor(request: NextRequest) {
   return { actorId: dbUser.id };
 }
 export async function GET(request: NextRequest, { params }: { params: Promise<{ reservationId: string }> }) {
-  const actor = await getAuthorizedPartnerActor(request);
+  const user = await getRequestAppUser(request);
+  if (!user) return error("UNAUTHORIZED", "Daxili qeydlər üçün partnyor hesabına daxil olun.", 401);
+  const actor = await getAuthorizedPartnerActor(user);
   if ("response" in actor) return actor.response;
   const { reservationId } = await params;
   const result = await listPartnerReservationNotes(reservationId, actor.actorId);
