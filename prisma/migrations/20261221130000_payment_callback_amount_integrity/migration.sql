@@ -96,7 +96,12 @@ BEGIN
     v_refund_reason := 'Payment received for booking in state ' || v_booking.status::text;
   ELSIF v_booking.status = 'CONFIRMED' THEN
     IF p_gross_amount <> (
-      SELECT b.total_amount - COALESCE(SUM(p.gross_amount), 0)
+      SELECT b.total_amount - COALESCE(SUM(
+        p.gross_amount - COALESCE((
+          SELECT SUM(r.amount) FROM refunds r
+           WHERE r.payment_id = p.id AND r.status = 'PROCESSED'
+        ), 0)
+      ), 0)
         FROM bookings b LEFT JOIN payments p
           ON p.booking_id = b.id AND p.status IN ('SUCCEEDED', 'PARTIALLY_REFUNDED', 'REFUNDED')
        WHERE b.id = v_booking.id
