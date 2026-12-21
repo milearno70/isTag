@@ -22,7 +22,7 @@ export async function modifyTableReservation(reservationId: string, actor: Modif
       if (!locked.length) return { ok: false, code: "NOT_FOUND", message: "Rezervasiya tapılmadı.", status: 404 };
       const reservation = await tx.tableReservation.findUnique({
         where: { id: reservationId },
-        include: { venue: { select: { id: true, ownerId: true, timeZone: true, staff: { select: { id: true } } } } },
+        include: { venue: { select: { id: true, name: true, ownerId: true, timeZone: true, staff: { select: { id: true } } } } },
       });
       if (!reservation) return { ok: false, code: "NOT_FOUND", message: "Rezervasiya tapılmadı.", status: 404 };
       const isCustomer = actor.role === "CUSTOMER" && reservation.userId === actor.id;
