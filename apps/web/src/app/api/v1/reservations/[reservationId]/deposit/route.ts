@@ -79,6 +79,10 @@ export async function POST(
     }
   }
 
+  if (getPaymentGatewayStatus().mode === "live") {
+    return NextResponse.json({ code: "PERSISTENCE_REQUIRED", message: "Canlı ödəniş üçün PostgreSQL persistence aktiv olmalıdır.", details: [] }, { status: 503 });
+  }
+
   const result = startReservationDeposit(user.id, reservationId);
   if (result.status !== 200) {
     return NextResponse.json(
