@@ -63,6 +63,9 @@ BEGIN
   PERFORM pg_temp.rejects('same provider transaction with changed key rejected','IST01',
     format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800)',b.booking_id,'x','tx1','different-key'));
   PERFORM pg_temp.check_('calendar BOOKED', (SELECT status='BOOKED' FROM availability_calendar WHERE hall_id=h AND date=d AND slot='DAY'));
+  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx-balance','p-balance',4200);
+  PERFORM pg_temp.check_('balance uses net paid amount after pending refunds', p2.booking_status='CONFIRMED'
+    AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id));
   PERFORM pg_temp.rejects('refunds cannot exceed payment','23514', format('INSERT INTO refunds(id,payment_id,booking_id,amount,reason,updated_at) VALUES (gen_random_uuid(),%L,%L,1800.01,%L,now())',p.payment_id,b.booking_id,'r'));
   rid := gen_random_uuid();
   INSERT INTO refunds(id,payment_id,booking_id,amount,reason,updated_at) VALUES (rid,p.payment_id,b.booking_id,800,'r',now());
@@ -70,9 +73,6 @@ BEGIN
   PERFORM pg_temp.check_('partial refund status', (SELECT status='PARTIALLY_REFUNDED' FROM payments WHERE id=p.payment_id));
   INSERT INTO refunds(id,payment_id,booking_id,amount,reason,status,updated_at) VALUES (gen_random_uuid(),p.payment_id,b.booking_id,1000,'r','PROCESSED',now());
   PERFORM pg_temp.check_('full refund status', (SELECT status='REFUNDED' FROM payments WHERE id=p.payment_id));
-  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx-balance','p-balance',4200);
-  PERFORM pg_temp.check_('balance uses net paid amount after pending refunds', p2.booking_status='CONFIRMED'
-    AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id));
   SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx2','p2',100);
   PERFORM pg_temp.check_('duplicate charge uses a distinct payment record', p2.payment_id <> p.payment_id);
   PERFORM pg_temp.check_('duplicate charge recorded with refund request',
