@@ -24,6 +24,7 @@ function bakuToday() {
 export function TableBookingForm({ venueId, venueName }: { venueId: string; venueName: string }) {
   const { user, firebaseUser, openOtpModal } = useApp();
   const [date, setDate] = useState(bakuToday());
+  const [venueTimeZone, setVenueTimeZone] = useState("Asia/Baku");
   const [time, setTime] = useState("");
   const [waitlistTime, setWaitlistTime] = useState("19:00");
   const [waitlistMessage, setWaitlistMessage] = useState("");
@@ -69,6 +70,7 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
         }
         const nextSlots = Array.isArray(data?.slots) ? data.slots : [];
         if (data?.policy && typeof data.policy === "object") setReservationPolicy(data.policy);
+        if (typeof data?.timeZone === "string") setVenueTimeZone(data.timeZone);
         if (!duration && Number.isInteger(data?.durationMinutes)) setDuration(String(data.durationMinutes));
         setSlots(nextSlots);
         setTime((current) => nextSlots.some((slot: { time: string; available: boolean }) => slot.time === current && slot.available)
@@ -144,7 +146,7 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
     if (!user) { openOtpModal(); return; }
     setWaitlistMessage("");
     try {
-      const start = localDateTimeToUtc(date, waitlistTime, "Asia/Baku");
+      const start = localDateTimeToUtc(date, waitlistTime, venueTimeZone);
       if (!start) throw new Error("Gözləmə vaxtı bu saat qurşağında mövcud deyil.");
       const end = new Date(start.getTime() + Number(duration) * 60_000);
       const headers: Record<string, string> = { "Content-Type": "application/json" };
