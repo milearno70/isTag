@@ -122,7 +122,7 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
   }
 
   const safeBatchSize = Math.max(1, Math.min(100, Math.trunc(batchSize)));
-  const deliveries = await prisma.$queryRaw<ClaimedDelivery[]>\` 
+  const deliveries = await prisma.$queryRaw<ClaimedDelivery[]>` 
     WITH ineligible AS (
       UPDATE notification_deliveries d
       SET status = 'CANCELLED',
@@ -175,7 +175,7 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
     WHERE d.id = c.id
       AND n.id = d.notification_id
     RETURNING d.id, d.notification_id, d.recipient, n.title, n.body, d.attempts, d.locked_at
-  \`
+  `
 
   const result: DeliveryResult = {
     attempted: deliveries.length,
