@@ -27,9 +27,16 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
   const [waitlistTime, setWaitlistTime] = useState("19:00");
   const [waitlistMessage, setWaitlistMessage] = useState("");
   const [slots, setSlots] = useState<Array<{ time: string; availableTables: number; available: boolean }>>([]);
+  const [reservationPolicy, setReservationPolicy] = useState({
+    minimumDurationMinutes: 60,
+    maximumDurationMinutes: 240,
+    defaultDurationMinutes: 120,
+    noShowGraceMinutes: 15,
+    customerCancellationCutoffMinutes: 60,
+  });
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [availabilityError, setAvailabilityError] = useState("");
-  const [duration, setDuration] = useState("120");
+  const [duration, setDuration] = useState("");
   const [partySize, setPartySize] = useState("2");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,13 +49,16 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
       if (cancelled) return;
       setAvailabilityBusy(true);
       setAvailabilityError("");
-      const params = new URLSearchParams({ date, partySize, durationMinutes: duration });
+      const params = new URLSearchParams({ date, partySize });
+      if (duration) params.set("durationMinutes", duration);
       try {
         const response = await fetch(`/api/v1/venues/${encodeURIComponent(venueId)}/table-availability?${params.toString()}`, { cache: "no-store" });
         const data = await response.json().catch(() => null);
         if (!response.ok) throw new Error(data?.message || "Masa mövcudluğunu yoxlamaq mümkün olmadı.");
         if (cancelled) return;
         const nextSlots = Array.isArray(data?.slots) ? data.slots : [];
+        if (data?.policy && typeof data.policy === "object") setReservationPolicy(data.policy);
+        if (!duration && Number.isInteger(data?.durationMinutes)) setDuration(String(data.durationMinutes));
         setSlots(nextSlots);
         setTime((current) => nextSlots.some((slot: { time: string; available: boolean }) => slot.time === current && slot.available)
           ? current
@@ -148,6 +158,9 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#B58B4A]">IS-TAG TABLE BOOKING</p>
         <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">Masa rezervasiyası</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{venueName} restoranında tarix və vaxt seçin. Sistem uyğun boş masanı təyin edəcək.</p>
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          Müştəri ləğvi rezervasiyaya ən azı {reservationPolicy.customerCancellationCutoffMinutes} dəqiqə qalmış mümkündür. Gəlmədikdə no-show statusu başlanğıcdan {reservationPolicy.noShowGraceMinutes} dəqiqə sonra tətbiq oluna bilər.
+        </p>
       </div>
 
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
@@ -165,10 +178,14 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
         <label className="grid gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
           Müddət
           <select value={duration} onChange={(e) => setDuration(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-950">
-            <option value="90">1 saat 30 dəqiqə</option>
-            <option value="120">2 saat</option>
-            <option value="150">2 saat 30 dəqiqə</option>
-            <option value="180">3 saat</option>
+            {Array.from(
+              { length: Math.floor((reservationPolicy.maximumDurationMinutes - reservationPolicy.minimumDurationMinutes) / 30) + 1 },
+              (_, index) => reservationPolicy.minimumDurationMinutes + index * 30,
+            ).map((minutes) => (
+              <option key={minutes} value={String(minutes)}>
+                {Math.floor(minutes / 60)} saat{minutes % 60 ? ` ${minutes % 60} dəqiqə` : ""}
+              </option>
+            ))}
           </select>
         </label>
         <label className="grid gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
