@@ -73,6 +73,8 @@ BEGIN
   PERFORM pg_temp.check_('partial refund status', (SELECT status='PARTIALLY_REFUNDED' FROM payments WHERE id=p.payment_id));
   INSERT INTO refunds(id,payment_id,booking_id,amount,reason,status,updated_at) VALUES (gen_random_uuid(),p.payment_id,b.booking_id,1000,'r','PROCESSED',now());
   PERFORM pg_temp.check_('full refund status', (SELECT status='REFUNDED' FROM payments WHERE id=p.payment_id));
+  UPDATE refunds SET status='REJECTED' WHERE payment_id=p.payment_id AND amount=1000;
+  PERFORM pg_temp.check_('rejected refund restores remaining payment status', (SELECT status='PARTIALLY_REFUNDED' FROM payments WHERE id=p.payment_id));
   SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx2','p2',100);
   PERFORM pg_temp.check_('duplicate charge uses a distinct payment record', p2.payment_id <> p.payment_id);
   PERFORM pg_temp.check_('duplicate charge recorded with refund request',
