@@ -17,7 +17,7 @@ Authenticated customer endpoint:
 - `PATCH /api/v1/notifications/preferences` with `{ "smsEnabled": true }` to opt in.
 - `PATCH /api/v1/notifications/preferences` with `{ "smsEnabled": false }` to opt out.
 
-Opt-in requires a verified phone number. The preference stores consent time and source. Opting out suppresses future SMS outbox rows and atomically cancels that user's PENDING SMS deliveries. A delivery already in PROCESSING may have reached the provider and cannot be reliably recalled. In-app notifications are unaffected. A production UX should clearly explain message purpose, frequency, carrier charges and how to opt out.
+Opt-in requires a verified phone number. The preference stores the current consent time and source. Repeated opt-in requests preserve the original grant timestamp; a new timestamp is recorded only after a fresh grant following revocation. Every state transition writes a `GRANTED` or `REVOKED` event to `notification_consent_audits` in the same transaction as the preference update. Opting out suppresses future SMS outbox rows and atomically cancels that user's PENDING SMS deliveries. The worker rechecks verified-phone state and current SMS consent in PostgreSQL when claiming jobs; pending or expired-lease jobs that no longer qualify are cancelled instead of sent. A delivery already actively in PROCESSING may have reached the provider and cannot be reliably recalled. In-app notifications are unaffected. A production UX should clearly explain message purpose, frequency, carrier charges and how to opt out.
 
 ## Provider configuration
 
