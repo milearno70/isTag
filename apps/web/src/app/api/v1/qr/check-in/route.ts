@@ -33,22 +33,50 @@ export async function POST(request: NextRequest) {
   const reservation = qr.tableReservation;
   const authorized = reservation.venue.ownerId === dbUser.id || reservation.venue.staff.some((member) => member.id === dbUser.id);
   if (!authorized) return error("FORBIDDEN", "Bu rezervasiyanın restoranına giriş icazəniz yoxdur.", 403);
-  // Report a consumed QR before checking reservation state: a successful check-in
-  // moves the reservation to SEATED, so checking state first mislabels replays.
-  if (qr.checkedInAt) return error("ALREADY_CHECKED_IN", "Bu QR kod artıq istifadə olunub.", 409);
-  if (reservation.status !== "CONFIRMED") return error("INVALID_RESERVATION_STATE", "Yalnız təsdiqlənmiş rezervasiyalar check-in edilə bilər.", 409);
-
   const checkedInAt = new Date();
   const result = await prisma.$transaction(async (tx) => {
-    const updated = await tx.qRCheckIn.updateMany({
+    // Serialize check-in against customer/partner cancellation and concurrent scans.
+    // Lock the reservation first; all state decisions are made again after acquiring it.
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id
+      FROM table_reservations
+      WHERE id = ${reservation.id}::uuid
+      FOR UPDATE
+    `;
+    if (!locked.length) return { kind: "NOT_FOUND" as const };
+
+    const current = await tx.tableReservation.findUnique({
+      where: { id: reservation.id },
+      select: { status: true, endsAt: true },
+    });
+    if (!current) return { kind: "NOT_FOUND" as const };
+    if (qr.checkedInAt) return { kind: "ALREADY_CHECKED_IN" as const };
+    const currentQr = await tx.qRCheckIn.findUnique({
+      where: { id: qr.id },
+      select: { checkedInAt: true },
+    });
+    if (currentQr?.checkedInAt) return { kind: "ALREADY_CHECKED_IN" as const };
+    if (current.status !== "CONFIRMED") return { kind: "INVALID_RESERVATION_STATE" as const };
+    if (current.endsAt <= checkedInAt) return { kind: "RESERVATION_ENDED" as const };
+
+    const consumed = await tx.qRCheckIn.updateMany({
       where: { id: qr.id, checkedInAt: null },
       data: { checkedInAt, checkedInById: dbUser.id },
     });
-    if (!updated.count) return false;
-    await tx.tableReservation.update({ where: { id: reservation.id }, data: { status: "SEATED" } });
-    return true;
+    if (!consumed.count) return { kind: "ALREADY_CHECKED_IN" as const };
+
+    const seated = await tx.tableReservation.updateMany({
+      where: { id: reservation.id, status: "CONFIRMED" },
+      data: { status: "SEATED" },
+    });
+    if (!seated.count) throw new Error("QR_CHECK_IN_RESERVATION_STATE_CHANGED");
+    return { kind: "CHECKED_IN" as const };
   });
-  if (!result) return error("ALREADY_CHECKED_IN", "Bu QR kod artıq istifadə olunub.", 409);
+
+  if (result.kind === "NOT_FOUND") return error("NOT_FOUND", "Rezervasiya tapılmadı.", 404);
+  if (result.kind === "ALREADY_CHECKED_IN") return error("ALREADY_CHECKED_IN", "Bu QR kod artıq istifadə olunub.", 409);
+  if (result.kind === "INVALID_RESERVATION_STATE") return error("INVALID_RESERVATION_STATE", "Yalnız təsdiqlənmiş rezervasiyalar check-in edilə bilər.", 409);
+  if (result.kind === "RESERVATION_ENDED") return error("RESERVATION_ENDED", "Rezervasiyanın vaxtı bitib.", 409);
   return NextResponse.json({
     checkedIn: true,
     checkedInAt: checkedInAt.toISOString(),
