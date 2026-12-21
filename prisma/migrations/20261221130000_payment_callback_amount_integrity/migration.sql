@@ -160,3 +160,40 @@ BEGIN
     v_comm_amt, v_net_amt, FALSE;
 END;
 $istag_payment$;
+
+-- Serialize concurrent refund requests for the same payment before checking
+-- the aggregate. The row lock alone is not a sufficient explicit contract
+-- for this cross-row invariant under concurrent INSERT statements.
+CREATE OR REPLACE FUNCTION istag_guard_refund() RETURNS trigger LANGUAGE plpgsql AS $istag_refund$
+DECLARE
+  v_pay RECORD;
+  v_sum NUMERIC(14,2);
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('refund:' || NEW.payment_id::text, 0));
+  SELECT p.booking_id, p.gross_amount, p.status
+    INTO v_pay
+    FROM payments p
+   WHERE p.id = NEW.payment_id
+     FOR UPDATE;
+
+  IF v_pay.booking_id IS DISTINCT FROM NEW.booking_id THEN
+    RAISE EXCEPTION 'Refund booking does not match payment' USING ERRCODE = '23514';
+  END IF;
+
+  IF NEW.status <> 'REJECTED' THEN
+    IF v_pay.status IN ('PENDING', 'FAILED') THEN
+      RAISE EXCEPTION 'Cannot refund an unsuccessful payment' USING ERRCODE = '23514';
+    END IF;
+    SELECT COALESCE(SUM(r.amount), 0)
+      INTO v_sum
+      FROM refunds r
+     WHERE r.payment_id = NEW.payment_id
+       AND r.status <> 'REJECTED'
+       AND r.id <> NEW.id;
+    IF v_sum + NEW.amount > v_pay.gross_amount THEN
+      RAISE EXCEPTION 'Refund amount exceeds captured payment' USING ERRCODE = '23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$istag_refund$;
