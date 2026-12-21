@@ -23,6 +23,41 @@ test("admin can open the dashboard and read venues, payments and refunds", async
     expect(body).toHaveProperty("items");
     expect(Array.isArray(body.items)).toBe(true);
   }
+
+  const pagination = await page.evaluate(async () => {
+    const endpoints = ["/api/v1/admin/payments", "/api/v1/admin/refunds"];
+    const responses = await Promise.all(endpoints.map(async (endpoint) => {
+      const [first, second, invalidPage, invalidSize] = await Promise.all([
+        fetch(`${endpoint}?page=1&pageSize=5`),
+        fetch(`${endpoint}?page=2&pageSize=5`),
+        fetch(`${endpoint}?page=0`),
+        fetch(`${endpoint}?pageSize=51`),
+      ]);
+      const [firstBody, secondBody, invalidPageBody, invalidSizeBody] = await Promise.all([
+        first.json(), second.json(), invalidPage.json(), invalidSize.json(),
+      ]);
+      return {
+        statuses: [first.status, second.status, invalidPage.status, invalidSize.status],
+        first: firstBody,
+        second: secondBody,
+        invalidPage: invalidPageBody,
+        invalidSize: invalidSizeBody,
+      };
+    }));
+    return responses;
+  });
+  for (const result of pagination) {
+    expect(result.statuses).toEqual([200, 200, 400, 400]);
+    expect(result.first.page).toBe(1);
+    expect(result.second.page).toBe(2);
+    expect(result.first.pageSize).toBe(5);
+    expect(result.second.pageSize).toBe(5);
+    expect(result.first.items.length).toBeLessThanOrEqual(5);
+    expect(result.second.items.length).toBeLessThanOrEqual(5);
+    expect(result.first).toHaveProperty("pages");
+    expect(result.invalidPage.code).toBe("INVALID_PAGINATION");
+    expect(result.invalidSize.code).toBe("INVALID_PAGINATION");
+  }
 });
 
 test("admin session is recognized by the application", async ({ page }) => {
