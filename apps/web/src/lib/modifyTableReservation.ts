@@ -12,7 +12,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export async function modifyTableReservation(reservationId: string, actor: ModificationActor, input: ReservationModification): Promise<Result> {
   const parsedDate = DATE_RE.test(input.date) ? new Date(input.date + "T00:00:00.000Z") : new Date(Number.NaN);
   if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== input.date ||
-      !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(input.startTime) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(input.endTime) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.endTime) ||
       !Number.isInteger(input.partySize) || input.partySize < 1 || input.partySize > 30) {
     return { ok: false, code: "VALIDATION_ERROR", message: "Gələcək tarix, düzgün vaxt və 1-30 arası qonaq sayı daxil edin.", status: 422 };
   }
