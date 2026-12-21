@@ -60,7 +60,7 @@ Record approver, role, date/time UTC, commit SHA, environment, evidence links an
 
 ## CI evidence update — 2026-12-21
 
-- [x] Four required GitHub Actions workflows passed on latest PR head `2d2c1a76fc29a6d49244bfbd50d4af4ce427d138`.
+- [x] Four required GitHub Actions workflows passed on application-code commit `2d2c1a76fc29a6d49244bfbd50d4af4ce427d138`; three documentation-only commits followed, so rerun CI on current branch head `51ab6afe431e617d70cc9def22c4464bd2d04078` before merge.
 - [x] Database integration checks — run `50814973625`.
 - [x] Production configuration validation — run `50814973531`.
 - [x] Restaurant Platform Validation — run `50814973535`.
