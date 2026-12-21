@@ -17,7 +17,7 @@ export function MyTableReservations() {
   const [items, setItems] = useState<Reservation[]>([]);
   const [tokens, setTokens] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState("");\n  const [editingId, setEditingId] = useState("");\n  const [editStart, setEditStart] = useState("");\n  const [editEnd, setEditEnd] = useState("");\n  const [editPartySize, setEditPartySize] = useState("2");\n  const [editBusy, setEditBusy] = useState(false);
 
   const headers = useCallback(async () => {
     const result: Record<string, string> = { "Content-Type": "application/json" };
@@ -47,7 +47,7 @@ export function MyTableReservations() {
     await load();
   }
 
-  async function revealToken(id: string) {
+  function toBakuInput(value: string) {\n    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(value));\n    const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";\n    return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;\n  }\n  function openEdit(item: Reservation) { setEditingId(item.id); setEditStart(toBakuInput(item.startsAt)); setEditEnd(toBakuInput(item.endsAt)); setEditPartySize(String(item.partySize)); }\n  async function saveEdit(item: Reservation) {\n    setEditBusy(true); setMessage("");\n    try {\n      const response = await fetch(`/api/v1/table-reservations/${encodeURIComponent(item.id)}`, { method: "PATCH", headers: await headers(), body: JSON.stringify({ date: editStart.slice(0, 10), startsAt: new Date(editStart + ":00+04:00").toISOString(), endsAt: new Date(editEnd + ":00+04:00").toISOString(), partySize: Number(editPartySize) }) });\n      const data = await response.json().catch(() => null);\n      if (!response.ok) setMessage(data?.message || "Rezervasiyanı dəyişmək mümkün olmadı.");\n      else { setEditingId(""); setMessage("Rezervasiya yeniləndi."); await load(); }\n    } catch { setMessage("Şəbəkə xətası: dəyişiklik təsdiqlənmədi. Siyahını yeniləyin."); }\n    finally { setEditBusy(false); }\n  }\n\n  async function revealToken(id: string) {
     const response = await fetch(`/api/v1/table-reservations/${encodeURIComponent(id)}/qr-token`, { method: "POST", headers: await headers() });
     const data = await response.json().catch(() => null);
     if (!response.ok) { setMessage(data?.message || "QR tokenini almaq mümkün olmadı."); return; }
@@ -86,7 +86,7 @@ export function MyTableReservations() {
               </div>
             )}
             {item.qrCheckIn?.checkedInAt && <p className="mt-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Check-in tamamlanıb.</p>}
-            {item.status === "CONFIRMED" && new Date(item.startsAt) > new Date() && <button type="button" onClick={() => void cancel(item.id)} className="mt-4 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700">Rezervasiyanı ləğv et</button>}
+            {item.status === "CONFIRMED" && new Date(item.startsAt) > new Date() && <button type="button" onClick={() => editingId === item.id ? setEditingId("") : openEdit(item)} className="mt-4 mr-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Rezervasiyanı dəyiş</button>}\n            {editingId === item.id && <form onSubmit={(event) => { event.preventDefault(); void saveEdit(item); }} className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-800 sm:grid-cols-3">\n              <label className="grid gap-1 text-xs">Başlanğıc vaxtı<input required type="datetime-local" value={editStart} onChange={(event) => setEditStart(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-2 py-2 text-sm dark:border-slate-600" /></label>\n              <label className="grid gap-1 text-xs">Bitmə vaxtı<input required type="datetime-local" value={editEnd} onChange={(event) => setEditEnd(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-2 py-2 text-sm dark:border-slate-600" /></label>\n              <label className="grid gap-1 text-xs">Qonaq sayı<input required type="number" min={1} max={30} value={editPartySize} onChange={(event) => setEditPartySize(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-2 py-2 text-sm dark:border-slate-600" /></label>\n              <button type="submit" disabled={editBusy} className="rounded-lg bg-[#142D63] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 sm:col-span-3">{editBusy ? "Yenilənir..." : "Dəyişikliyi yadda saxla"}</button>\n            </form>}\n            {item.status === "CONFIRMED" && new Date(item.startsAt) > new Date() && <button type="button" onClick={() => void cancel(item.id)} className="mt-4 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700">Rezervasiyanı ləğv et</button>}
           </article>
         ))}
         {!items.length && <p className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500 dark:border-slate-700">{busy ? "Yüklənir..." : "Hələ masa rezervasiyanız yoxdur."}</p>}

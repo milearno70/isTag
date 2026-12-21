@@ -24,6 +24,11 @@ export function PartnerTableReservations() {
   const [walkInPhone, setWalkInPhone] = useState("");
   const [walkInPartySize, setWalkInPartySize] = useState("2");
   const [walkInBusy, setWalkInBusy] = useState(false);
+  const [editingId, setEditingId] = useState("");
+  const [editStart, setEditStart] = useState("");
+  const [editEnd, setEditEnd] = useState("");
+  const [editPartySize, setEditPartySize] = useState("2");
+  const [editBusy, setEditBusy] = useState(false);
   const [from, setFrom] = useState(bakuToday());
   const [to, setTo] = useState("");
   const [token, setToken] = useState("");
@@ -84,7 +89,7 @@ export function PartnerTableReservations() {
     }
   }
 
-  async function checkIn(event: React.FormEvent<HTMLFormElement>) {
+  function toBakuInput(value: string) {\n    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(value));\n    const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";\n    return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;\n  }\n  function openEdit(item: Reservation) { setEditingId(item.id); setEditStart(toBakuInput(item.startsAt)); setEditEnd(toBakuInput(item.endsAt)); setEditPartySize(String(item.partySize)); }\n  async function saveEdit(item: Reservation) {\n    setEditBusy(true); setMessage("");\n    try {\n      const response = await fetch(`/api/v1/partner/table-reservations/${encodeURIComponent(item.id)}`, { method: "PATCH", headers: await headers(), body: JSON.stringify({ date: editStart.slice(0, 10), startsAt: new Date(editStart + ":00+04:00").toISOString(), endsAt: new Date(editEnd + ":00+04:00").toISOString(), partySize: Number(editPartySize) }) });\n      const data = await response.json().catch(() => null);\n      if (!response.ok) setMessage(data?.message || "Rezervasiyanı dəyişmək mümkün olmadı.");\n      else { setEditingId(""); setMessage("Rezervasiya yeniləndi və dəyişiklik audit jurnalına yazıldı."); await load(); }\n    } catch { setMessage("Şəbəkə xətası: dəyişiklik təsdiqlənmədi. Siyahını yeniləyin."); }\n    finally { setEditBusy(false); }\n  }\n\n  async function checkIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
     const response = await fetch("/api/v1/qr/check-in", { method: "POST", headers: await headers(), body: JSON.stringify({ token: token.trim() }) });
@@ -159,7 +164,7 @@ export function PartnerTableReservations() {
               </div>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{item.status}</span>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">\n              {["CONFIRMED", "HELD"].includes(item.status) && new Date(item.startsAt) > new Date() && <button type="button" onClick={() => editingId === item.id ? setEditingId("") : openEdit(item)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold">Dəyişdir</button>}
               {item.status === "CONFIRMED" && <button type="button" onClick={() => void action(item.id, "cancel")} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700">Ləğv et</button>}
               {item.status === "CONFIRMED" && new Date(item.endsAt) <= new Date() && <button type="button" onClick={() => void action(item.id, "no-show")} className="rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-700">No-show qeyd et</button>}
             </div>
