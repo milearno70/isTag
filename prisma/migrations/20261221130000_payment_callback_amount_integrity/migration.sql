@@ -126,6 +126,7 @@ BEGIN
     UPDATE bookings
        SET status = 'CONFIRMED', expires_at = NULL, updated_at = NOW()
      WHERE id = v_booking.id;
+    v_booking.status := 'CONFIRMED';
 
     UPDATE availability_calendar
        SET status = 'BOOKED',
