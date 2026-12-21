@@ -96,7 +96,17 @@ Still required:
 | REL-009 | Medium | Accessibility and physical-device testing incomplete. | Run manual keyboard/screen-reader and mobile browser checks. |
 | REL-010 | Medium | Azerbaijan legal review incomplete. | Obtain qualified legal review of privacy, terms, payments, cancellation and refunds. |
 
-## 8. Launch decision
+## 8. Branch remediation status
+
+Draft PR #13 contains and CI-validates the following improvements against disposable PostgreSQL/Redis:
+- REL-001: fixed using transaction-scoped advisory locking and a concurrent same-key reservation replay test.
+- Waitlist duplicate joins: partial unique index, race-safe replay and migration preflight that preserves existing records.
+- Waitlist leave: customer-owned cancellation, including atomic release of an unaccepted offered hold.
+- Table availability: per-slot COUNT loop replaced with a single date-bounded table/reservation query and in-memory interval calculation.
+
+These are not yet on `main` and have not been deployed. The expired-offer re-promotion gap remains open.
+
+## 9. Launch decision
 
 Do not describe IS-TAG as production-ready or commercially validated. The defensible description is: **a CI-validated pre-production platform with a PostgreSQL reservation foundation and customer/partner/admin workflows, pending reliability fixes and external operational verification.**
 
