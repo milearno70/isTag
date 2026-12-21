@@ -149,3 +149,12 @@ The overnight-hours change adds a non-secret IANA timezone identifier to each ve
 The migration `20261221220000_venue_time_zone` adds a non-null column with an `Asia/Baku` default and does not alter existing reservation or customer data. Unit tests cover midnight and DST boundaries. All four CI workflows passed on code commit `46f04eb50b0a574541490e159828f447f6d0a99f` (runs 50860359520, 50860360397, 50860359695, 50860359553).
 
 This change does not constitute a full authorization audit, penetration test or security clearance. Existing role/resource-ownership findings and external staging/provider checks remain open. No production migration or deployment was performed.
+
+
+## Phase 3 security addendum — staff walk-ins (2026-12-21)
+
+Walk-in creation is server-authorized: a valid partner session is insufficient by itself; the database user must have `VENUE_ADMIN` or `VENUE_STAFF`, and the target venue must be an APPROVED restaurant owned by or assigned to that user. The request requires an idempotency key. Allocation and creation run transactionally and remain protected by the PostgreSQL exclusion constraint. The actor, action, status transition and timestamp are persisted in a dedicated audit table; PII is not copied into audit metadata.
+
+Walk-in guests do not receive synthetic customer accounts. Guest phone is optional and the walk-in path does not enqueue SMS or email. Customer-only notifications and loyalty maintenance guard nullable `user_id`. Migration `20261221230000_walk_in_reservations` adds guest fields and an audit table and makes reservation `user_id` nullable without rewriting existing rows. CI on commit `b9f5a81317a311a4b3f8cd8ea3dfba9f2517b405` passed: Database 50862872323, Platform 50862872379, Playwright 50862872328, Production configuration 50862872313.
+
+Remaining security work: define guest PII retention/deletion policy, finish the full resource-ownership review, formalize staff permission granularity and audit retention, and perform external security/staging verification. No production data migration was run.

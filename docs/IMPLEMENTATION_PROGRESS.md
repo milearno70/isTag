@@ -203,3 +203,15 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **CI on final application commit:** Database integration checks [50860359520](https://github.com/milearno70/isTag/actions/runs/50860359520), Restaurant Platform Validation [50860360397](https://github.com/milearno70/isTag/actions/runs/50860360397), Playwright E2E [50860359695](https://github.com/milearno70/isTag/actions/runs/50860359695), Production configuration validation [50860359553](https://github.com/milearno70/isTag/actions/runs/50860359553) — all **success**.
 - **Rollback:** application rollback may leave the additive timezone column unused. Do not drop the column automatically after partners configure time zones; preserve configured values. A schema rollback requires an explicit export and data-retention decision.
 - **Boundary:** repository/CI verification only. No production migration or live venue pilot was performed.
+
+
+## Phase 3 — staff walk-in registration verification (2026-12-21)
+
+- **Status: COMPLETED.** Application commit: `b9f5a81317a311a4b3f8cd8ea3dfba9f2517b405`.
+- **Schema:** additive migration `20261221230000_walk_in_reservations`; nullable reservation customer relation; guest name/phone, source and creator fields; actor-attributed reservation audit table. Existing customer reservations remain linked and default to `source=CUSTOMER`.
+- **Authorization:** requires partner session and database role `VENUE_ADMIN` or `VENUE_STAFF`; venue must be APPROVED and owned by or assigned to the acting staff member.
+- **Behavior:** best-fit table allocation, current venue-local opening-hours check, duration and turnover policy, DB overlap constraint, idempotency replay; new walk-ins are immediately `SEATED` and audit event is written in the same transaction. No customer account is invented and no SMS is sent.
+- **Regression handling:** nullable customer IDs are handled in partner reservation display, customer-only notifications and loyalty maintenance.
+- **Tests:** PostgreSQL integration test covers guest record and actor audit; Playwright covers partner UI and list. CI all success: Database 50862872323, Platform 50862872379, Playwright 50862872328, Production configuration 50862872313.
+- **Rollback:** do not restore `user_id NOT NULL` while walk-in rows exist. Preserve guest fields and audit rows; any conversion to customer accounts requires a separate consent-aware migration.
+- **Boundary:** no production migration or live restaurant pilot was performed.

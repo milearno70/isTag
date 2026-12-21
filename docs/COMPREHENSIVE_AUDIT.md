@@ -213,3 +213,12 @@ Phase 2 verification is based on the final GitHub Actions run set recorded in th
 Evidence: migration `20261221220000_venue_time_zone`; helper and tests in `apps/web/src/lib/openingHours.ts` and `openingHours.test.ts`; availability, reservation, waitlist and partner opening-hours API changes. Tests cover midnight crossing, close boundary, Baku conversion, DST spring-forward/fall-back and calendar arithmetic. All four workflows passed on code commit `46f04eb50b0a574541490e159828f447f6d0a99f`: Database integration 50860359520, Restaurant Platform Validation 50860360397, Playwright E2E 50860359695, Production configuration validation 50860359553.
 
 The migration is additive and preserves existing rows. Rollback should retain the unused `time_zone` column; dropping it after partner configuration would destroy configured data. No production migration, live provider transaction, staging deployment or restaurant pilot was performed. The platform is not production-ready while the other P1/P2 items and external release gates remain open.
+
+
+## Phase 3 addendum — staff walk-in registration (2026-12-21)
+
+**P1 staff walk-in registration: COMPLETED on the Draft PR branch.** The new partner endpoint requires a partner session, database role `VENUE_ADMIN` or `VENUE_STAFF`, venue ownership/staff association and an APPROVED restaurant. It creates a walk-in guest record without a fabricated customer account, allocates a best-fit table under the existing overlap/turnover protection, marks the guest `SEATED`, and records the actor/status/time in `table_reservation_audits`. Idempotency is required. The partner dashboard exposes the workflow. Customer-only notifications and loyalty maintenance skip guest rows with null `user_id`.
+
+Evidence: migration `20261221230000_walk_in_reservations`; endpoint `apps/web/src/app/api/v1/partner/venues/[venueId]/walk-ins/route.ts`; dashboard `PartnerTableReservations.tsx`; PostgreSQL test in `prisma-concurrency.test.ts`; Playwright test in `partner.spec.ts`. All four workflows passed on commit `b9f5a81317a311a4b3f8cd8ea3dfba9f2517b405`: Database 50862872323, Platform 50862872379, Playwright 50862872328, Production configuration 50862872313.
+
+Migration rollback must preserve walk-in rows, guest identity fields and audit history. Restoring non-null `user_id` requires a separate consent-aware migration; no automatic deletion or fabricated customer account is acceptable. No production deployment or restaurant pilot was performed. Other P1/P2 items and external release gates remain open.

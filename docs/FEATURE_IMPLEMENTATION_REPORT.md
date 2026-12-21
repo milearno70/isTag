@@ -19,7 +19,7 @@
 | Restaurant table deposits and payment lifecycle | NOT IMPLEMENTED | Table reservations currently confirm immediately and do not create a payment or deposit obligation. Do not enable deposits until a table-specific payment/attempt/refund lifecycle is built and sandbox-tested. |
 | Overnight restaurant opening hours and timezone | COMPLETED | Added venue IANA timezone with an additive migration; weekly and special hours accept overnight close times; availability includes prior-day after-midnight slots; booking and waitlist validation use venue-local time and current-day special-hour overrides. Unit tests cover midnight, timezone conversion and DST gaps/folds. All four CI workflows passed on commit `46f04eb50b0a574541490e159828f447f6d0a99f`. |
 | Restaurant turnover/cleaning buffer | COMPLETED | Added venue-specific buffer policy, a trigger-maintained `blocked_until` boundary and a PostgreSQL exclusion constraint over the extended interval. Availability and creation use the same interval semantics; SQL integrity and concurrency regression tests passed. |
-| Walk-in management | NOT IMPLEMENTED | No dedicated staff-created walk-in workflow and audit model is present. |
+| Staff walk-in registration | COMPLETED | Added owner/staff-authorized partner workflow, optional guest identity without a fabricated customer account, best-fit table allocation with database overlap protection, idempotency and a persistent actor/status audit event. Partner dashboard and E2E journey included. |
 | Event and table policy UI separation | COMPLETED | Partner settings show event cancellation/refund policy separately from restaurant table policy; the customer table-booking form displays the restaurant cancellation cutoff and no-show grace. |
 
 ## Phase 3 implementation added
@@ -70,3 +70,14 @@ The database workflow applied both new migrations, passed SQL integrity and conc
 - Availability offers the after-midnight tail from the previous day's overnight schedule. A current-day special-hours override takes precedence. Reservation and waitlist creation use the same venue-local boundaries.
 - Unit tests cover overnight boundaries, Baku conversion, DST spring/fall behavior and calendar arithmetic. Final CI: database integration 50860359520, platform validation 50860360397, Playwright E2E 50860359695, production configuration 50860359553 — all passed.
 - Rollback leaves the additive timezone column in place; dropping it after partners configure zones would lose configuration and is not an automatic rollback step.
+
+
+## Staff walk-in registration — completed (2026-12-21)
+
+- Added additive migration `20261221230000_walk_in_reservations`: `table_reservations.user_id` becomes nullable; new `customer_name`, `customer_phone`, `created_by_user_id` and `source` fields; new `table_reservation_audits` table with actor, action, status transition and timestamp.
+- Added partner endpoint `POST /api/v1/partner/venues/:venueId/walk-ins`. It requires an authenticated partner plus a database `VENUE_ADMIN` or `VENUE_STAFF` role, verifies venue ownership/staff association and APPROVED restaurant status, checks current venue-local opening hours, applies duration policy and turnover buffer, allocates the best-fit available table, creates a `SEATED` walk-in and audit event atomically.
+- Requires an idempotency key; retries replay the original record. PostgreSQL exclusion constraints remain authoritative for concurrent allocation. Customer account records are not fabricated. Phone is optional and no SMS is sent.
+- Partner reservation dashboard includes venue selection and a walk-in form. Partner list renders either registered customer or walk-in guest identity.
+- Customer-only no-show/cancellation notifications and loyalty maintenance skip walk-in records safely.
+- Tests: PostgreSQL integration verifies a reservation with `user_id = NULL`, `source = WALK_IN`, actor attribution and audit event. Playwright verifies partner registration and list visibility. All four CI workflows passed on commit `b9f5a81317a311a4b3f8cd8ea3dfba9f2517b405`: Database 50862872323, Platform 50862872379, Playwright 50862872328, Production config 50862872313.
+- Rollback: retain guest identity/source/audit data and nullable `user_id`. Restoring NOT NULL requires a consent-aware customer-account migration for every walk-in; do not delete walk-in rows or audit history as a rollback shortcut.
