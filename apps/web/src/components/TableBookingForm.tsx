@@ -45,10 +45,6 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
   const [reservation, setReservation] = useState<CreatedReservation | null>(null);
 
   useEffect(() => {
-    setDuration("");
-  }, [venueId]);
-
-  useEffect(() => {
     let cancelled = false;
     void Promise.resolve().then(async () => {
       if (cancelled) return;
@@ -59,7 +55,14 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
       try {
         const response = await fetch(`/api/v1/venues/${encodeURIComponent(venueId)}/table-availability?${params.toString()}`, { cache: "no-store" });
         const data = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(data?.message || "Masa mövcudluğunu yoxlamaq mümkün olmadı.");
+        if (!response.ok) {
+          if (data?.code === "DURATION_POLICY_VIOLATION" && Number.isInteger(data?.policy?.defaultDurationMinutes)) {
+            setReservationPolicy(data.policy);
+            setDuration(String(data.policy.defaultDurationMinutes));
+            return;
+          }
+          throw new Error(data?.message || "Masa mövcudluğunu yoxlamaq mümkün olmadı.");
+        }
         if (cancelled) return;
         const nextSlots = Array.isArray(data?.slots) ? data.slots : [];
         if (data?.policy && typeof data.policy === "object") setReservationPolicy(data.policy);
