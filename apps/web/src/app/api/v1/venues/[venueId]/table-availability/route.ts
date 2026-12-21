@@ -22,17 +22,25 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const search = request.nextUrl.searchParams;
   const date = search.get("date") ?? "";
   const partySize = Number(search.get("partySize") ?? "2");
-  const duration = Number(search.get("durationMinutes") ?? "120");
+  const requestedDuration = search.get("durationMinutes");
   const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00.000Z`) : new Date(Number.NaN);
   if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date ||
-      !Number.isInteger(partySize) || partySize < 1 || partySize > 30 ||
-      ![90, 120, 150, 180].includes(duration)) {
-    return NextResponse.json({ code: "VALIDATION_ERROR", message: "Tarix, qonaq sayı və müddət düzgün deyil.", details: [] }, { status: 422 });
+      !Number.isInteger(partySize) || partySize < 1 || partySize > 30) {
+    return NextResponse.json({ code: "VALIDATION_ERROR", message: "Tarix və qonaq sayı düzgün deyil.", details: [] }, { status: 422 });
   }
   const today = localDateInBaku(new Date());
   if (date < today) return NextResponse.json({ code: "PAST_DATE", message: "Keçmiş tarix üçün mövcudluq yoxlanıla bilməz.", details: [] }, { status: 422 });
   const venue = await prisma.venue.findFirst({ where: { id: venueId, status: "APPROVED", category: "RESTAURANT" }, select: { id: true } });
   if (!venue) return NextResponse.json({ code: "VENUE_NOT_FOUND", message: "Restoran tapılmadı.", details: [] }, { status: 404 });
+  const tablePolicy = await prisma.tableReservationPolicy.findUnique({ where: { venueId } });
+  const duration = requestedDuration === null
+    ? (tablePolicy?.defaultDurationMinutes ?? 120)
+    : Number(requestedDuration);
+  const minimumDuration = tablePolicy?.minimumDurationMinutes ?? 60;
+  const maximumDuration = tablePolicy?.maximumDurationMinutes ?? 240;
+  if (!Number.isInteger(duration) || duration % 30 !== 0 || duration < minimumDuration || duration > maximumDuration) {
+    return NextResponse.json({ code: "DURATION_POLICY_VIOLATION", message: `Bu restoran üçün müddət ${minimumDuration}-${maximumDuration} dəqiqə aralığında, 30 dəqiqəlik addımlarla olmalıdır.`, details: [] }, { status: 422 });
+  }
 
   const dateValue = new Date(`${date}T00:00:00.000Z`);
   const special = await prisma.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: dateValue } } });
