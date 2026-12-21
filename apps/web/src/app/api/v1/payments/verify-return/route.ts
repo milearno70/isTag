@@ -1,5 +1,5 @@
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
-import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { confirmPrismaPayment, getPrismaReservation } from "@/lib/prismaRepository";
 import { NextRequest, NextResponse } from "next/server";
 import { getFirestoreReservationAsCaller, verifyFirebaseBearerToken } from "@/lib/firebaseServerAuth";
@@ -12,11 +12,13 @@ export async function POST(request: NextRequest) {
     reservationId?: string;
     gateway?: "epoint" | "stripe";
     sessionId?: string;
+    attemptId?: string;
   } | null;
 
   const reservationId = typeof body?.reservationId === "string" ? body.reservationId.trim() : "";
   const gateway = body?.gateway === "epoint" || body?.gateway === "stripe" ? body.gateway : null;
   const sessionId = typeof body?.sessionId === "string" ? body.sessionId.trim() : undefined;
+  const attemptId = typeof body?.attemptId === "string" ? body.attemptId.trim() : undefined;
 
   if (!reservationId || !gateway) {
     return NextResponse.json(
@@ -52,13 +54,36 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  if (gateway === "epoint" && !isPrismaPersistenceEnabled()) {
+    return NextResponse.json({ code: "PERSISTENCE_REQUIRED", message: "Epoint status yoxlaması üçün PostgreSQL persistence tələb olunur.", details: [] }, { status: 503 });
+  }
+  let epointAttemptId: string | undefined;
+  let epointTransactionId: string | undefined;
+  if (gateway === "epoint") {
+    if (!attemptId) return NextResponse.json({ code: "ATTEMPT_REQUIRED", message: "Epoint payment attempt identifikatoru tələb olunur.", details: [] }, { status: 400 });
+    const attempt = await prisma.paymentAttempt.findFirst({
+      where: { id: attemptId, bookingId: reservationId, provider: "epoint" },
+      select: { id: true, providerTxId: true, status: true },
+    });
+    if (!attempt) return NextResponse.json({ code: "ATTEMPT_NOT_FOUND", message: "Ödəniş cəhdi tapılmadı.", details: [] }, { status: 404 });
+    if (!attempt.providerTxId) {
+      return NextResponse.json({ verified: false, outcome: "PENDING", message: "Epoint əməliyyat identifikatoru hələ qeydə alınmayıb." }, { status: 202 });
+    }
+    epointAttemptId = attempt.id;
+    epointTransactionId = attempt.providerTxId;
+  }
+
   const check = await verifyHostedPaymentStatus({
     gateway,
     reservationId,
     sessionId,
+    providerTransactionId: epointTransactionId,
   });
 
   if (!check.verified) {
+    if (check.outcome === "PENDING") {
+      return NextResponse.json({ verified: false, outcome: "PENDING", message: "Epoint ödəniş statusu hələ emal olunur." }, { status: 202 });
+    }
     return NextResponse.json({ verified: false, outcome: "FAILED" }, { status: 200 });
   }
 
@@ -81,6 +106,9 @@ export async function POST(request: NextRequest) {
       bookingStatus = payment.booking_status;
       refundQueued = payment.refund_requested;
       shouldExtendLock = payment.booking_status === "CONFIRMED";
+      if (epointAttemptId) {
+        await prisma.paymentAttempt.update({ where: { id: epointAttemptId }, data: { status: "VERIFIED" } });
+      }
     } else {
       const applied = applyPaymentWebhook(getWebhookSecret(), reservationId, "PAID");
       if (applied.status !== 204) {
