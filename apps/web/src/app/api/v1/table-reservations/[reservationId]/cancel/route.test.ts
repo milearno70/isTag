@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   reservationUpdateMany: vi.fn(),
   waitlistFindFirst: vi.fn(),
   notificationCreate: vi.fn(),
+  transaction: vi.fn(),
 }));
 
 vi.mock("@/lib/firebaseServerAuth", () => ({
@@ -24,6 +25,7 @@ vi.mock("@/lib/prisma", () => ({
     },
     waitlistEntry: { findFirst: mocks.waitlistFindFirst },
     notification: { create: mocks.notificationCreate },
+    $transaction: mocks.transaction,
   },
 }));
 
@@ -56,6 +58,11 @@ describe("POST /api/v1/table-reservations/:reservationId/cancel", () => {
       table: { capacity: 4, minCapacity: 1, isActive: true },
     });
     mocks.reservationUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.notificationCreate.mockResolvedValue({ id: "notification-1" });
+    mocks.transaction.mockImplementation(async (callback: (tx: unknown) => unknown) => callback({
+      tableReservation: { updateMany: mocks.reservationUpdateMany },
+      notification: { create: mocks.notificationCreate },
+    }));
     mocks.waitlistFindFirst.mockResolvedValue(null);
   });
 
@@ -74,6 +81,9 @@ describe("POST /api/v1/table-reservations/:reservationId/cancel", () => {
       },
       data: { status: "CANCELLED" },
     });
+    expect(mocks.notificationCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ userId, type: "BOOKING_UPDATE" }),
+    }));
   });
 
   it("returns conflict when the reservation changes or starts before the update commits", async () => {
