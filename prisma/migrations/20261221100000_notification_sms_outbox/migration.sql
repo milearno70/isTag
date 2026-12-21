@@ -1,6 +1,6 @@
 -- Transactional SMS outbox. In-app notifications remain available regardless of SMS consent.
 CREATE TYPE "NotificationChannel" AS ENUM ('SMS');
-CREATE TYPE "NotificationDeliveryStatus" AS ENUM ('PENDING', 'PROCESSING', 'DELIVERED', 'DEAD');
+CREATE TYPE "NotificationDeliveryStatus" AS ENUM ('PENDING', 'PROCESSING', 'DELIVERED', 'DEAD', 'CANCELLED');
 
 CREATE TABLE "notification_preferences" (
   "user_id" UUID NOT NULL,
