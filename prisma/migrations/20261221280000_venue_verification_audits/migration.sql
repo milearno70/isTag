@@ -30,3 +30,7 @@ $$;
 CREATE TRIGGER "venue_verification_audits_immutable"
 BEFORE UPDATE OR DELETE ON "venue_verification_audits"
 FOR EACH ROW EXECUTE FUNCTION prevent_venue_verification_audit_mutation();
+
+CREATE TRIGGER "venue_verification_audits_no_truncate"
+BEFORE TRUNCATE ON "venue_verification_audits"
+FOR EACH STATEMENT EXECUTE FUNCTION prevent_venue_verification_audit_mutation();
