@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { getNoShowEligibleAt } from "../../../../../lib/tableReservationPolicy";
 import { processNotificationDeliveries } from "@/lib/notificationDelivery";
 
 export async function POST(request: NextRequest) {
@@ -216,15 +217,27 @@ export async function POST(request: NextRequest) {
     data: { status: "COMPLETED" },
   });
   const noShowCandidates = await prisma.tableReservation.findMany({
-    where: { status: "CONFIRMED", endsAt: { lte: now } },
-    select: { id: true, userId: true, bookingCode: true },
+    where: { status: "CONFIRMED", startsAt: { lte: now } },
+    select: {
+      id: true,
+      userId: true,
+      bookingCode: true,
+      startsAt: true,
+      venue: { select: { tableReservationPolicy: { select: { noShowGraceMinutes: true } } } },
+    },
     take: 500,
-    orderBy: { endsAt: "asc" },
+    orderBy: { startsAt: "asc" },
   });
   let noShowReservations = 0;
   for (const candidate of noShowCandidates) {
+    const graceMinutes = candidate.venue.tableReservationPolicy?.noShowGraceMinutes ?? 15;
+    if (getNoShowEligibleAt(candidate.startsAt, graceMinutes) > now) continue;
     const changed = await prisma.tableReservation.updateMany({
-      where: { id: candidate.id, status: "CONFIRMED", endsAt: { lte: now } },
+      where: {
+        id: candidate.id,
+        status: "CONFIRMED",
+        startsAt: { lte: new Date(now.getTime() - graceMinutes * 60_000) },
+      },
       data: { status: "NO_SHOW" },
     });
     if (changed.count) {
@@ -234,7 +247,7 @@ export async function POST(request: NextRequest) {
           userId: candidate.userId,
           type: "BOOKING_UPDATE",
           title: "Rezervasiya no-show kimi qeyd edildi",
-          body: "Rezervasiya vaxtı bitdi və restoran check-in qeydə almadı.",
+          body: `Rezervasiya başlanğıcından ${graceMinutes} dəqiqəlik check-in güzəşti bitdi və restoran check-in qeydə almadı.`,
           data: { tableReservationId: candidate.id, bookingCode: candidate.bookingCode },
         },
       });
