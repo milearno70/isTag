@@ -96,5 +96,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const availableTables = countAvailableTables(eligibleTables, startsAt, endsAt);
     slots.push({ time, availableTables, available: availableTables > 0 });
   }
-  return NextResponse.json({ date, closed: false, durationMinutes: duration, partySize, slots });
+  return NextResponse.json({
+    date,
+    closed: false,
+    durationMinutes: duration,
+    partySize,
+    policy: {
+      minimumDurationMinutes: minimumDuration,
+      maximumDurationMinutes: maximumDuration,
+      defaultDurationMinutes: tablePolicy?.defaultDurationMinutes ?? 120,
+      noShowGraceMinutes: tablePolicy?.noShowGraceMinutes ?? 15,
+      customerCancellationCutoffMinutes: tablePolicy?.customerCancellationCutoffMinutes ?? 60,
+    },
+    slots,
+  });
 }
