@@ -85,3 +85,7 @@
 ## Current implementation note
 
 The maintenance handler now processes expired waitlist offers individually. The accept endpoint locks the same waitlist row before converting a HELD reservation to CONFIRMED, preventing expiry and acceptance from both winning. It uses row-level skip-locked selection for both expired offers and the next FIFO-compatible waiter, expires the old waitlist entry and associated HELD reservation, checks table availability, then creates a 10-minute hold and in-app notification for the next customer in the same transaction. The existing PostgreSQL table-overlap exclusion constraint remains the final concurrency guard. CI for commit `bc0d91527882e042f5f3e525c6b246b8407df7e9` is running; integration and concurrent maintenance coverage are not yet confirmed. Review CI results and add targeted tests before marking this priority complete.
+
+- [x] Expose phone-verification state from the notification preferences API and add customer-facing SMS consent controls in Profile → Account Settings.
+- [x] Explain service-message scope, carrier charges and the limits of opt-out in the customer settings UI.
+- [x] Extend the PostgreSQL-backed customer E2E test to toggle SMS consent through the actual settings UI and verify persistence.
