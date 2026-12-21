@@ -21,8 +21,8 @@ export function getVenueProfileCompleteness(profile: VenueProfileFields): VenueP
     ["description", profile.description.trim().length >= 20],
     ["district", profile.district.trim().length >= 2],
     ["address", profile.address.trim().length >= 3],
-    ["phone", typeof profile.phone === "string" && /^\\+994\\d{9}$/.test(profile.phone)],
-    ["coverUrl", typeof profile.coverUrl === "string" && /^https:\\/\\//i.test(profile.coverUrl)],
+    ["phone", typeof profile.phone === "string" && /^\+994\d{9}$/.test(profile.phone)],
+    ["coverUrl", typeof profile.coverUrl === "string" && /^https:\/\//i.test(profile.coverUrl)],
     ["cuisineTags", Array.isArray(profile.cuisineTags) && profile.cuisineTags.some((tag) => tag.trim().length > 0)],
   ];
   const missingFields = checks.filter(([, complete]) => !complete).map(([field]) => field);
