@@ -181,7 +181,8 @@ No production migration, live provider payment/refund, staging deployment or pro
 - [x] Enforce configured duration bounds in table availability and reservation creation; use the policy default when availability is requested without an explicit duration.
 - [x] Enforce no-show grace from reservation start and customer cancellation cutoff; partner staff retain a pre-start cancellation override.
 - [x] Add pure policy helper boundary tests.
-- [ ] Add dedicated partner UI and customer-facing policy disclosure.
+- [x] Add partner E2E coverage for policy read/write and invalid policy rejection; expand customer cancellation cutoff route tests.
+- [x] Add dedicated partner UI and customer-facing policy disclosure.
 - [ ] Align scheduled no-show maintenance with the per-venue grace setting.
 - [ ] Implement a database-enforced table turnover/cleaning buffer.
 - [ ] Define and implement overnight restaurant hours with timezone boundary tests.
