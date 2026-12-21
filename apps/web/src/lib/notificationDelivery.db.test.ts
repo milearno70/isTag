@@ -102,6 +102,22 @@ describe.skipIf(!enabled)("PostgreSQL SMS worker concurrency", () => {
       status: "CANCELLED",
       lastError: "RECIPIENT_OPTED_OUT_OR_UNVERIFIED",
     });
+
+    const missingPreferenceDelivery = await createPendingDelivery();
+    const missingPreferenceNotification = await prisma.notification.findUniqueOrThrow({
+      where: { id: missingPreferenceDelivery.notificationId },
+      select: { userId: true },
+    });
+    await prisma.notificationPreference.delete({ where: { userId: missingPreferenceNotification.userId } });
+    const missingPreferenceResult = await processNotificationDeliveries(10);
+    expect(missingPreferenceResult.attempted).toBe(0);
+    const missingPreferenceCancelled = await prisma.notificationDelivery.findUnique({
+      where: { id: missingPreferenceDelivery.id },
+    });
+    expect(missingPreferenceCancelled).toMatchObject({
+      status: "CANCELLED",
+      lastError: "RECIPIENT_OPTED_OUT_OR_UNVERIFIED",
+    });
   });
 
   it("uses SKIP LOCKED so two simultaneous workers cannot claim the same delivery", async () => {
