@@ -46,6 +46,13 @@
 - [x] Cancel pending SMS deliveries transactionally when a customer opts out; already PROCESSING sends cannot be recalled.
 - [x] Add customer API and PostgreSQL E2E coverage for opt-in, outbox creation, opt-out cancellation and suppression of later deliveries.
 - [x] Document SMS provider configuration, consent requirements, retry semantics, at-least-once delivery limitations and operational monitoring in `docs/NOTIFICATION_DELIVERY.md`.
+- [x] Add admin-only paginated SMS delivery monitoring with status counters, masked recipient numbers and recent replay audit events.
+- [x] Add a controlled DEAD-letter replay endpoint requiring an operator reason and explicit duplicate-delivery acknowledgement.
+- [x] Record every manual replay in an append-only audit table within the same transaction as the queue state reset.
+- [x] Add the SMS queue and DEAD-letter replay controls to the Super Admin dashboard.
+- [x] Add PostgreSQL-backed admin E2E coverage for masked monitoring, duplicate-risk acknowledgement and audit persistence.
+- [ ] Add operator role separation (read-only support vs replay-capable super-admin) before delegating access to support staff.
+- [ ] Add audit retention/export policy and alerting for DEAD count, oldest PENDING age and repeated provider failures.
 - [x] Add automated worker tests for provider misconfiguration, successful webhook delivery, provider failure/backoff and DEAD-letter transition.
 - [ ] Add automated coverage for network timeouts, 4xx classification and stale PROCESSING lease reclamation.
 - [ ] Add a customer-facing settings UI explaining SMS purpose, frequency, charges and opt-in/opt-out controls.
