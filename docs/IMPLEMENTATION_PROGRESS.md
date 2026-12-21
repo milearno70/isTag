@@ -3,7 +3,7 @@
 **Updated:** 2026-12-21  
 **Working branch:** `audit/product-transformation-2026-12`  
 **Base:** `main` at `8d94f54530a145018ff575b127f82964ba0129c4`  
-**Revalidated head:** `52accf9730697387ff364f463fd1eca7ff31f27a`
+**Revalidated head:** `89679415212f1045b6771d014c8487e79ee4e6dc` (application/test head; documentation checkpoint follows)
 
 ## Completed in this execution
 
@@ -303,3 +303,7 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **Exact next action:** inspect the verification model/routes/admin UI and current audit/event tables. Define an append-only decision event that records actor, venue, previous/new status, reason and timestamp; ensure public APIs disclose only the approved verification state and never internal reviewer notes. Add completeness validation without changing existing venue data, then tests for authorized decisions, immutable audit history, incomplete profiles and public disclosure.
 - **Unfinished changes:** final CI for the reservation history/calendar commit is pending. Draft PR #13 remains open and unmerged; no main-branch changes.
 - **Release posture:** not production-ready. Live provider sandbox, staging deployment/migration, off-host backup restore, accessibility/physical-device QA, legal review and restaurant pilot remain external release gates.
+
+
+- **Final test-fixture refinement:** partner pagination/filter E2E now narrows the query to the created walk-in's venue-local reservation date and exact start-time interval, avoiding interference from unrelated seeded reservations. Application/test head: `89679415212f1045b6771d014c8487e79ee4e6dc`.
+- **CI status at checkpoint:** fresh four-workflow runs were triggered on the documentation checkpoint immediately before this final fixture refinement; some were cancelled by subsequent branch updates, and the database workflow also encountered an external ECR registry `Data limit exceeded` error on its first attempt. The database run was retried. Do not claim a green final-head CI result until a complete set of four workflows succeeds against the final application/test head.
