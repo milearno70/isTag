@@ -5,14 +5,16 @@ test.use({ storageState: "e2e/.auth/admin.json" });
 
 test("admin can inspect delivery metrics and audit a deliberate DEAD-letter replay", async ({ page }) => {
   const db = new PrismaClient();
-  const customerPhone = "+994501234567";
+  const customerPhone = "+994501998877";
   let notificationId: string | null = null;
   let deliveryId: string | null = null;
 
   try {
     await page.goto("/");
-    const customer = await db.user.findUniqueOrThrow({
+    const customer = await db.user.upsert({
       where: { phone: customerPhone },
+      update: { isVerified: false, role: "CUSTOMER" },
+      create: { phone: customerPhone, name: "Delivery Monitor E2E", isVerified: false, role: "CUSTOMER" },
       select: { id: true },
     });
     const notification = await db.notification.create({
@@ -44,7 +46,7 @@ test("admin can inspect delivery metrics and audit a deliberate DEAD-letter repl
     expect(listing.body.counts.DEAD).toBeGreaterThanOrEqual(1);
     const listed = listing.body.items.find((item: { id: string }) => item.id === delivery.id);
     expect(listed).toBeTruthy();
-    expect(listed.recipient).toBe("••••••4567");
+    expect(listed.recipient).toBe("••••••8877");
     expect(listed.lastError).toBe("TEST_PROVIDER_FAILURE");
 
     const missingAcknowledgement = await page.evaluate(async (id) => {
@@ -89,6 +91,7 @@ test("admin can inspect delivery metrics and audit a deliberate DEAD-letter repl
       await db.notificationDelivery.deleteMany({ where: { id: deliveryId } });
     }
     if (notificationId) await db.notification.deleteMany({ where: { id: notificationId } });
+    await db.user.deleteMany({ where: { phone: customerPhone } });
     await db.$disconnect();
   }
 });
