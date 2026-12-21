@@ -46,7 +46,8 @@
 - [x] Cancel pending SMS deliveries transactionally when a customer opts out; already PROCESSING sends cannot be recalled.
 - [x] Add customer API and PostgreSQL E2E coverage for opt-in, outbox creation, opt-out cancellation and suppression of later deliveries.
 - [x] Document SMS provider configuration, consent requirements, retry semantics, at-least-once delivery limitations and operational monitoring in `docs/NOTIFICATION_DELIVERY.md`.
-- [ ] Add automated worker tests for provider timeouts, 4xx/5xx handling, lease reclamation and DEAD-letter transitions.
+- [x] Add automated worker tests for provider misconfiguration, successful webhook delivery, provider failure/backoff and DEAD-letter transition.
+- [ ] Add automated coverage for network timeouts, 4xx classification and stale PROCESSING lease reclamation.
 - [ ] Add a customer-facing settings UI explaining SMS purpose, frequency, charges and opt-in/opt-out controls.
 - [ ] Add verified email identity and explicit email consent before enabling email delivery.
 - [ ] Add and pass PostgreSQL concurrency/integration coverage for simultaneous maintenance runs, multiple waiters, and conflicting reservations; do not treat the promotion feature as fully verified until these tests pass.
