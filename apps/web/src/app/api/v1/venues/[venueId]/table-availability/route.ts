@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { countAvailableTables } from "@/lib/tableAvailability";
 
 function localDateInBaku(value: Date) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
@@ -41,10 +42,37 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ date, closed: true, message: "Restoran bağlıdır və ya iş saatları təyin edilməyib.", slots: [] });
   }
 
+  const now = new Date();
   await prisma.tableReservation.updateMany({
-    where: { venueId, status: "HELD", expiresAt: { lte: new Date() } },
+    where: { venueId, status: "HELD", expiresAt: { lte: now } },
     data: { status: "EXPIRED" },
   });
+
+  // Fetch eligible tables and all reservations intersecting the requested Baku day
+  // once. Slot counts are then calculated in memory instead of issuing one COUNT
+  // query for every 30-minute slot.
+  const dayStart = new Date(`${date}T00:00:00+04:00`);
+  const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+  const eligibleTables = await prisma.restaurantTable.findMany({
+    where: {
+      venueId,
+      isActive: true,
+      minCapacity: { lte: partySize },
+      capacity: { gte: partySize },
+    },
+    select: {
+      id: true,
+      reservations: {
+        where: {
+          status: { in: ["HELD", "CONFIRMED", "SEATED"] },
+          startsAt: { lt: dayEnd },
+          endsAt: { gt: dayStart },
+        },
+        select: { startsAt: true, endsAt: true },
+      },
+    },
+  });
+
   const startMinutes = timeToMinutes(hours.opensAt);
   const closeMinutes = timeToMinutes(hours.closesAt);
   const slots: Array<{ time: string; availableTables: number; available: boolean }> = [];
@@ -52,19 +80,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const time = toTime(minute);
     const startsAt = new Date(`${date}T${time}:00+04:00`);
     const endsAt = new Date(startsAt.getTime() + duration * 60_000);
-    if (startsAt <= new Date()) continue;
-    const availableTables = await prisma.restaurantTable.count({
-      where: {
-        venueId, isActive: true, minCapacity: { lte: partySize }, capacity: { gte: partySize },
-        reservations: {
-          none: {
-            status: { in: ["HELD", "CONFIRMED", "SEATED"] },
-            startsAt: { lt: endsAt },
-            endsAt: { gt: startsAt },
-          },
-        },
-      },
-    });
+    if (startsAt <= now) continue;
+    const availableTables = countAvailableTables(eligibleTables, startsAt, endsAt);
     slots.push({ time, availableTables, available: availableTables > 0 });
   }
   return NextResponse.json({ date, closed: false, durationMinutes: duration, partySize, slots });
