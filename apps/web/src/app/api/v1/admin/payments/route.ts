@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
 
   const rawPage = request.nextUrl.searchParams.get("page") ?? "1";
   const rawPageSize = request.nextUrl.searchParams.get("pageSize") ?? "12";
-  if (!/^\\d+$/.test(rawPage) || !/^\\d+$/.test(rawPageSize)) {
+  if (!/^\d+$/.test(rawPage) || !/^\d+$/.test(rawPageSize)) {
     return NextResponse.json({ code: "INVALID_PAGINATION", message: "Səhifələmə parametrləri tam ədəd olmalıdır.", details: [] }, { status: 400 });
   }
   const page = Number(rawPage);
