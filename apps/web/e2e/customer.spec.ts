@@ -767,6 +767,21 @@ test("customer SMS opt-in creates transactional outbox jobs and opt-out suppress
     expect(enable.status).toBe(200);
     expect(enable.body.smsEnabled).toBe(true);
     expect(enable.body.smsConsentAt).toBeTruthy();
+    const firstConsentTimestamp = enable.body.smsConsentAt;
+    const repeatedEnable = await page.evaluate(async () => {
+      const response = await fetch("/api/v1/notifications/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ smsEnabled: true }),
+      });
+      return { status: response.status, body: await response.json() };
+    });
+    expect(repeatedEnable.status).toBe(200);
+    expect(repeatedEnable.body.smsConsentAt).toBe(firstConsentTimestamp);
+    const grantAuditCount = await db.notificationConsentAudit.count({
+      where: { userId: user.id, action: "GRANTED", createdAt: { gte: consentAuditStartedAt } },
+    });
+    expect(grantAuditCount).toBe(1);
     const grantAudit = await db.notificationConsentAudit.findFirst({
       where: { userId: user.id, action: "GRANTED", createdAt: { gte: consentAuditStartedAt } },
       orderBy: { createdAt: "desc" },
