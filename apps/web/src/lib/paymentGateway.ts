@@ -211,6 +211,8 @@ export async function createHostedCheckoutSession(input: {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ data: dataB64, signature }).toString(),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
     });
 
     const json = (await res.json().catch(() => null)) as {
@@ -363,6 +365,7 @@ export async function verifyHostedPaymentStatus(input: {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ data: dataB64, signature }).toString(),
       cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
     }).catch(() => null);
 
     if (!res || !res.ok) return { verified: false, outcome: "FAILED" };
