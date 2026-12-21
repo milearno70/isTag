@@ -110,4 +110,4 @@ Implemented bounded keyset pagination for customer and partner restaurant reserv
 
 Customer and partner reservation screens group results by the stored venue reservation date, expose filters and load additional pages without unbounded reads. Added composite cursor indexes and unit/Playwright regression coverage for cursor boundaries, filtering and tenant scoping. Migration: `20261221270000_reservation_history_pagination`.
 
-Implementation is on the Draft PR branch. Final CI must pass on one final branch head before this item is marked verified. No production migration or live restaurant pilot was performed.
+Implementation is on the Draft PR branch. All four CI workflows passed on commit `9bd3277fa11779ea9efd13c9afc516eba6decdc0`: Database integration `50883543072`, Restaurant Platform Validation `50883543052`, Playwright E2E `50883543235`, and Production configuration `50883543246`. The unit/route suite passed 145 tests and Playwright passed 25 browser tests. No production migration or live restaurant pilot was performed.
