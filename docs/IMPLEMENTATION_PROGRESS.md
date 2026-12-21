@@ -215,3 +215,14 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **Tests:** PostgreSQL integration test covers guest record and actor audit; Playwright covers partner UI and list. CI all success: Database 50862872323, Platform 50862872379, Playwright 50862872328, Production configuration 50862872313.
 - **Rollback:** do not restore `user_id NOT NULL` while walk-in rows exist. Preserve guest fields and audit rows; any conversion to customer accounts requires a separate consent-aware migration.
 - **Boundary:** no production migration or live restaurant pilot was performed.
+
+
+## Session checkpoint — 2026-12-21
+
+- **Working branch:** `audit/product-transformation-2026-12` (Draft PR #13); no merge or push to `main` was performed.
+- **Latest application commit:** `b9f5a81317a311a4b3f8cd8ea3dfba9f2517b405` — walk-in workflow and tests. **Latest documentation commit:** `77185749d20a32021f2e5b53360988477c57b7ba`.
+- **Completed in this session:** P1 overnight hours/timezone; P1 staff walk-in registration with actor audit. All four workflows passed on the latest application commit: Database integration 50862872323, Platform validation 50862872379, Playwright E2E 50862872328, Production configuration 50862872313.
+- **Current next item:** P1 customer and partner reservation modification (date, time, party size) with no double booking. No implementation changes for this item have been started.
+- **Exact next action:** inspect customer/partner authorization and reservation status/cutoff rules, then add a shared transactional modification service that locks the reservation row, validates venue-local current/previous-day opening hours, reallocates a best-fit table excluding the reservation being modified, relies on the PostgreSQL exclusion constraint for race safety, and writes an actor-attributed `RESERVATION_MODIFIED` audit event. Add customer and partner PATCH routes, tests and both UI journeys.
+- **Unfinished changes:** none. All changes from the two completed items are committed. The additive migrations are `20261221220000_venue_time_zone` and `20261221230000_walk_in_reservations`.
+- **Release posture:** not production-ready. No production migration, live provider sandbox transaction, staging deployment, legal review or restaurant pilot was performed.
