@@ -156,6 +156,7 @@ Current-head CI at this update: Database integration checks success (50815902820
 
 ## Phase 2 — Critical fixes (in progress)
 
+- [x] **Timezone-safe hold validation:** the payment confirmation function explicitly runs in UTC because booking expiry is stored as a timezone-naive timestamp; this prevents Asia/Baku sessions from treating a valid 15-minute hold as expired.
 - [x] **Payment callback identity and amount checks:** PostgreSQL migration validates immutable callback identity on replay, AZN booking currency, payable amounts, hold expiry and booking state. It records late captured payments with a refund request instead of silently discarding a real provider charge.
 - [x] **Deposit and balance settlement:** HELD bookings can settle the exact persisted deposit or total; confirmed bookings can settle the exact remaining balance. Remaining balance calculations account for processed refunds.
 - [x] **Provider callback hardening:** Epoint success callbacks require explicit AZN currency; Stripe callbacks require AZN and a valid integer amount. Callback results control whether a Redis reservation lock is extended, so expired/late payments do not recreate a stale hold.
