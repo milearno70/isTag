@@ -9,9 +9,9 @@ export type TableAvailabilityRecord = {
 };
 
 /**
- * Counts eligible tables with no active reservation overlapping [startsAt, endsAt).
- * PostgreSQL remains the authoritative booking constraint; this is a read-only
- * availability projection for a requested date/time slot.
+ * Counts eligible tables with no active reservation overlapping the requested interval.
+ * Persisted blockedUntil includes the previous booking turnover; the candidate interval
+ * includes its own configured turnover buffer. PostgreSQL remains authoritative.
  */
 export function countAvailableTables(
   tables: readonly TableAvailabilityRecord[],
