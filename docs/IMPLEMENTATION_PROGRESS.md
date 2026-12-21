@@ -156,13 +156,14 @@ Current-head CI at this update: Database integration checks success (50815902820
 
 ## Phase 2 — Critical fixes (in progress)
 
-- [x] **Timezone-safe hold validation:** the payment confirmation function explicitly runs in UTC because booking expiry is stored as a timezone-naive timestamp; this prevents Asia/Baku sessions from treating a valid 15-minute hold as expired.
-- [x] **Payment callback identity and amount checks:** PostgreSQL migration validates immutable callback identity on replay, AZN booking currency, payable amounts, hold expiry and booking state. It records late captured payments with a refund request instead of silently discarding a real provider charge.
-- [x] **Deposit and balance settlement:** HELD bookings can settle the exact persisted deposit or total; confirmed bookings can settle the exact remaining balance. Remaining balance calculations account for processed refunds.
-- [x] **Provider callback hardening:** Epoint success callbacks require explicit AZN currency; Stripe callbacks require AZN and a valid integer amount. Callback results control whether a Redis reservation lock is extended, so expired/late payments do not recreate a stale hold.
-- [x] **Refund replay and mismatch coverage:** SQL regression suite covers underpayment, overpayment, replay identity conflicts, duplicate charges, late payment refund requests, and deposit-plus-balance settlement. A payment-scoped PostgreSQL advisory lock now serializes refund reservations before aggregate amount validation; a parallel integration scenario races multiple refund requests against one captured payment.
-- [x] **Authorization source review:** PostgreSQL-backed sessions already resolve the current role from the database in redisState.getSession; partner repository operations use owner/staff-scoped venue lookups. The redundant extra database lookup considered during review was removed.
-- [ ] **CI verification:** final-head database integration, Playwright, platform validation and production-configuration workflows must all pass before Phase 2 can be marked complete.
-- [ ] **Final refund state-machine review:** verify refund amount reservation, provider idempotency, retry/reconciliation and status transitions against the full PostgreSQL integration suite.
+- [x] **Payment callback trust boundary:** PostgreSQL locks the booking before replay lookup; repeated callbacks must match booking, provider, transaction ID, idempotency key and amount. The function executes in UTC because `expires_at` is a timezone-naive timestamp.
+- [x] **Captured amount reconciliation:** exact deposit, full-total and outstanding-balance payments can settle a booking. A signed but mismatched, late, cancelled or completed charge is persisted and receives a refund request; it never confirms an invalid booking or silently discards a captured charge.
+- [x] **Balance accounting:** remaining balance calculations exclude all non-rejected refund reservations (REQUESTED and PROCESSED), preventing pending refunds from being counted as money applied to the booking.
+- [x] **Refund concurrency:** a payment-scoped PostgreSQL advisory transaction lock serializes refund reservations before aggregate validation. The concurrency suite races multiple refunds against one captured payment and asserts that the aggregate cannot exceed the payment.
+- [x] **Provider identity/currency:** Stripe webhook and return verification share the PaymentIntent-based idempotency key. Epoint webhook and return paths share the provider transaction ID key. Stripe, Epoint and generic signed callbacks require AZN; Epoint/Stripe return verification also requires a real transaction identifier.
+- [x] **Late/refund UI and lock lifecycle:** payment-return endpoints report pending refunds and booking status; the payment page distinguishes a captured-but-not-applied charge. Redis reservation locks are extended only when the database confirms the booking.
+- [x] **OTP abuse controls:** OTP send and verify endpoints now have Redis-backed IP and phone rate limits in addition to per-challenge attempt and resend limits.
+- [x] **Authorization source review:** PostgreSQL-backed sessions already resolve roles from the database in `redisState.getSession`; partner data operations are scoped to venue owners/staff.
+- [ ] **Final-head CI:** database integration, Playwright, platform validation and production-configuration workflows must all pass on the same final branch head.
 
-No production migration, live payment, live refund or production deployment was performed. Draft PR #13 remains unmerged.
+No production migration, live provider payment/refund, staging deployment or production deployment was performed. Draft PR #13 remains unmerged.
