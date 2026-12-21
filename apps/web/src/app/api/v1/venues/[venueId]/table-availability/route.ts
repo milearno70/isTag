@@ -78,9 +78,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         where: {
           status: { in: ["HELD", "CONFIRMED", "SEATED"] },
           startsAt: { lt: dayEnd },
-          endsAt: { gt: dayStart },
+          blockedUntil: { gt: dayStart },
         },
-        select: { startsAt: true, endsAt: true },
+        select: { startsAt: true, endsAt: true, blockedUntil: true },
       },
     },
   });
@@ -93,7 +93,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const startsAt = new Date(`${date}T${time}:00+04:00`);
     const endsAt = new Date(startsAt.getTime() + duration * 60_000);
     if (startsAt <= now) continue;
-    const availableTables = countAvailableTables(eligibleTables, startsAt, endsAt);
+    const availableTables = countAvailableTables(eligibleTables, startsAt, endsAt, tablePolicy?.turnoverBufferMinutes ?? 0);
     slots.push({ time, availableTables, available: availableTables > 0 });
   }
   return NextResponse.json({
@@ -107,6 +107,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       defaultDurationMinutes: tablePolicy?.defaultDurationMinutes ?? 120,
       noShowGraceMinutes: tablePolicy?.noShowGraceMinutes ?? 15,
       customerCancellationCutoffMinutes: tablePolicy?.customerCancellationCutoffMinutes ?? 60,
+      turnoverBufferMinutes: tablePolicy?.turnoverBufferMinutes ?? 0,
     },
     slots,
   });
