@@ -9,7 +9,7 @@ const { prismaMock } = vi.hoisted(() => ({
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
-import { processNotificationDeliveries } from "@/lib/notificationDelivery";
+import { processNotificationDeliveries } from "./notificationDelivery";
 
 describe("notification SMS delivery worker", () => {
   const originalEnv = { ...process.env };
