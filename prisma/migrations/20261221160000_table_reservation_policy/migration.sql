@@ -11,11 +11,11 @@ CREATE TABLE "table_reservation_policies" (
   CONSTRAINT "table_reservation_policies_venue_fkey"
     FOREIGN KEY ("venue_id") REFERENCES "venues"("id") ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT "table_reservation_policies_default_duration_check"
-    CHECK ("default_duration_minutes" BETWEEN 30 AND 360 AND "default_duration_minutes" % 30 = 0),
+    CHECK ("default_duration_minutes" BETWEEN 60 AND 240 AND "default_duration_minutes" % 30 = 0),
   CONSTRAINT "table_reservation_policies_duration_range_check"
     CHECK (
-      "minimum_duration_minutes" BETWEEN 30 AND 360 AND "minimum_duration_minutes" % 30 = 0 AND
-      "maximum_duration_minutes" BETWEEN "minimum_duration_minutes" AND 360 AND "maximum_duration_minutes" % 30 = 0 AND
+      "minimum_duration_minutes" BETWEEN 60 AND 240 AND "minimum_duration_minutes" % 30 = 0 AND
+      "maximum_duration_minutes" BETWEEN "minimum_duration_minutes" AND 240 AND "maximum_duration_minutes" % 30 = 0 AND
       "default_duration_minutes" BETWEEN "minimum_duration_minutes" AND "maximum_duration_minutes"
     ),
   CONSTRAINT "table_reservation_policies_no_show_grace_check"
