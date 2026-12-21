@@ -715,7 +715,7 @@ test("waitlist acceptance racing maintenance expiry leaves one valid owner of th
     if (offeredEntryId) await db.waitlistEntry.deleteMany({ where: { id: offeredEntryId } });
     if (nextEntryId) {
       await db.notification.deleteMany({
-        where: { user: { phone: "+994501112244" }, title: "Yeni masa təklifi" },
+        where: { user: { phone: "+994501112244" }, title: "Boş masa təklifi" },
       });
       await db.waitlistEntry.deleteMany({ where: { id: nextEntryId } });
     }
