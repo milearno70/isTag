@@ -154,7 +154,7 @@ The maintenance handler now processes expired waitlist offers individually. The 
 Current-head CI at this update: Database integration checks success (50815902820), Restaurant Platform Validation success (50815902843), Playwright E2E success (50815902948), Production configuration validation in progress (50815902993). Do not claim 4/4 green until the final run completes.
 
 
-## Phase 2 — Critical fixes (in progress)
+## Phase 2 — Critical fixes (completed)
 
 - [x] **Payment callback trust boundary:** PostgreSQL locks the booking before replay lookup; repeated callbacks must match booking, provider, transaction ID, idempotency key and amount. The function executes in UTC because `expires_at` is a timezone-naive timestamp.
 - [x] **Captured amount reconciliation:** exact deposit, full-total and outstanding-balance payments can settle a booking. A signed but mismatched, late, cancelled or completed charge is persisted and receives a refund request; it never confirms an invalid booking or silently discards a captured charge.
@@ -165,6 +165,10 @@ Current-head CI at this update: Database integration checks success (50815902820
 - [x] **Late/refund UI and lock lifecycle:** payment-return endpoints report pending refunds and booking status; the payment page distinguishes a captured-but-not-applied charge and retries transient Epoint status responses. Redis reservation locks are extended only when the database confirms the booking.
 - [x] **OTP abuse controls:** OTP send and verify endpoints now have Redis-backed IP and phone rate limits in addition to per-challenge attempt and resend limits.
 - [x] **Authorization source review:** PostgreSQL-backed sessions already resolve roles from the database in `redisState.getSession`; partner data operations are scoped to venue owners/staff.
-- [ ] **Final-head CI:** database integration, Playwright, platform validation and production-configuration workflows must all pass on the same final branch head. The latest database run applied all migrations and passed SQL integrity plus PostgreSQL concurrency regressions; its TypeScript step exposed a return-page response inference error, which has been corrected in commit `6fc08ee`. All workflows are being rerun against that fix.
+- [x] **Final-head CI:** all four required GitHub Actions workflows passed on the same final PR head `047ffaff0ea97ca94b2737a99f39b33fcc42dd55`.
+  - Database integration checks: [50827581693](https://github.com/milearno70/isTag/actions/runs/50827581693) — migrations, SQL integrity, PostgreSQL concurrency, lint, typecheck, unit tests, production build and DB integration passed.
+  - Restaurant Platform Validation: [50827581106](https://github.com/milearno70/isTag/actions/runs/50827581106) — PostgreSQL, tests, concurrency and production build passed.
+  - Production configuration validation: [50827581122](https://github.com/milearno70/isTag/actions/runs/50827581122) — ShellCheck, API route method audit, encrypted backup round-trip, Redis AOF recovery, production Compose validation and image builds passed.
+  - Playwright E2E: [50827581134](https://github.com/milearno70/isTag/actions/runs/50827581134) — customer, partner and admin browser tests passed.
 
 No production migration, live provider payment/refund, staging deployment or production deployment was performed. Draft PR #13 remains unmerged.
