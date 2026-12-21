@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { getNoShowEligibleAt } from "@/lib/tableReservationPolicy";
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ reservationId: string }> }) {
   const user = await getRequestAppUser(request);
@@ -19,7 +20,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!authorized) return NextResponse.json({ code: "FORBIDDEN", message: "Bu restoranın rezervasiyasını idarə etmək icazəniz yoxdur.", details: [] }, { status: 403 });
   const policy = await prisma.tableReservationPolicy.findUnique({ where: { venueId: reservation.venueId } });
   const graceMinutes = policy?.noShowGraceMinutes ?? 15;
-  const noShowEligibleAt = new Date(reservation.startsAt.getTime() + graceMinutes * 60_000);
+  const noShowEligibleAt = getNoShowEligibleAt(reservation.startsAt, graceMinutes);
   const now = new Date();
   if (reservation.status !== "CONFIRMED" || noShowEligibleAt > now) {
     return NextResponse.json({
