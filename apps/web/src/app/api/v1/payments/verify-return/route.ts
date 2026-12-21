@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
         rawPayload: check.rawPayload ?? {},
       });
       bookingStatus = payment.booking_status;
-      refundQueued = payment.refund_requested || payment.booking_status !== "CONFIRMED";
+      refundQueued = payment.refund_requested;
       shouldExtendLock = payment.booking_status === "CONFIRMED";
     } else {
       const applied = applyPaymentWebhook(getWebhookSecret(), reservationId, "PAID");
