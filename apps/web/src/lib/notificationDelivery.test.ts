@@ -13,6 +13,18 @@ import { processNotificationDeliveries } from "./notificationDelivery";
 
 describe("notification SMS delivery worker", () => {
   const originalEnv = { ...process.env };
+  const claimedAt = new Date("2026-12-21T12:00:00.000Z");
+
+  const claimed = (overrides: Record<string, unknown> = {}) => ({
+    id: "delivery-1",
+    notification_id: "notification-1",
+    recipient: "+994501112233",
+    title: "Booking confirmed",
+    body: "Your table is reserved.",
+    attempts: 1,
+    locked_at: claimedAt,
+    ...overrides,
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -20,7 +32,7 @@ describe("notification SMS delivery worker", () => {
     process.env.SMS_WEBHOOK_URL = "https://sms-gateway.example.test/send";
     process.env.SMS_WEBHOOK_TOKEN = "test-webhook-token";
     prismaMock.$queryRaw.mockResolvedValue([]);
-    prismaMock.notificationDelivery.updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.notificationDelivery.updateMany.mockResolvedValue({ count: 1 });
   });
 
   afterEach(() => {
@@ -41,15 +53,8 @@ describe("notification SMS delivery worker", () => {
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
   });
 
-  it("marks a successful webhook delivery as DELIVERED", async () => {
-    prismaMock.$queryRaw.mockResolvedValue([{
-      id: "delivery-1",
-      notification_id: "notification-1",
-      recipient: "+994501112233",
-      title: "Booking confirmed",
-      body: "Your table is reserved.",
-      attempts: 1,
-    }]);
+  it("marks a successful webhook delivery as DELIVERED and fences updates by lease", async () => {
+    prismaMock.$queryRaw.mockResolvedValue([claimed()]);
     const fetchMock = vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ messageId: "provider-message-1" }),
       { status: 200, headers: { "Content-Type": "application/json" } },
@@ -65,7 +70,7 @@ describe("notification SMS delivery worker", () => {
       "Idempotency-Key": "delivery-1",
     });
     expect(prismaMock.notificationDelivery.updateMany).toHaveBeenNthCalledWith(1, {
-      where: { id: "delivery-1", status: "PROCESSING" },
+      where: { id: "delivery-1", status: "PROCESSING", lockedAt: claimedAt },
       data: expect.objectContaining({
         status: "DELIVERED",
         providerMessageId: "provider-message-1",
@@ -74,50 +79,118 @@ describe("notification SMS delivery worker", () => {
     });
   });
 
-  it("schedules retry with a stored provider error for a failed send", async () => {
-    prismaMock.$queryRaw.mockResolvedValue([{
-      id: "delivery-2",
-      notification_id: "notification-2",
-      recipient: "+994501112233",
-      title: "Booking update",
-      body: "Your booking changed.",
-      attempts: 2,
-    }]);
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ error: "gateway unavailable" }),
-      { status: 503, headers: { "Content-Type": "application/json" } },
-    )));
+  it("retries a provider timeout without marking the delivery terminal", async () => {
+    prismaMock.$queryRaw.mockResolvedValue([claimed()]);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(
+      new DOMException("The operation timed out", "TimeoutError"),
+    ));
 
     const result = await processNotificationDeliveries();
 
     expect(result).toMatchObject({ attempted: 1, delivered: 0, retried: 1, dead: 0 });
     expect(prismaMock.notificationDelivery.updateMany).toHaveBeenNthCalledWith(1, {
-      where: { id: "delivery-2", status: "PROCESSING" },
+      where: { id: "delivery-1", status: "PROCESSING", lockedAt: claimedAt },
       data: expect.objectContaining({
         status: "PENDING",
         lockedAt: null,
-        lastError: "SMS_WEBHOOK_503: gateway unavailable",
+        lastError: "The operation timed out",
         availableAt: expect.any(Date),
       }),
     });
   });
 
+  it("dead-letters a permanent provider 4xx response without wasting retries", async () => {
+    prismaMock.$queryRaw.mockResolvedValue([claimed()]);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: "invalid recipient" }),
+      { status: 400, headers: { "Content-Type": "application/json" } },
+    )));
+
+    const result = await processNotificationDeliveries();
+
+    expect(result).toMatchObject({ attempted: 1, delivered: 0, retried: 0, dead: 1 });
+    expect(prismaMock.notificationDelivery.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: "delivery-1", status: "PROCESSING", lockedAt: claimedAt },
+      data: expect.objectContaining({
+        status: "DEAD",
+        lockedAt: null,
+        lastError: "SMS_WEBHOOK_400: invalid recipient",
+      }),
+    });
+  });
+
+  it("retries a rate-limit 429 response", async () => {
+    prismaMock.$queryRaw.mockResolvedValue([claimed()]);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: "rate limited" }),
+      { status: 429, headers: { "Content-Type": "application/json" } },
+    )));
+
+    const result = await processNotificationDeliveries();
+
+    expect(result).toMatchObject({ attempted: 1, retried: 1, dead: 0 });
+    expect(prismaMock.notificationDelivery.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: "delivery-1", status: "PROCESSING", lockedAt: claimedAt },
+      data: expect.objectContaining({
+        status: "PENDING",
+        lastError: "SMS_WEBHOOK_429: rate limited",
+      }),
+    });
+  });
+
+  it("reclaims an expired PROCESSING lease and uses the newly claimed lease for completion", async () => {
+    const reclaimedAt = new Date("2026-12-21T12:06:00.000Z");
+    prismaMock.$queryRaw.mockResolvedValue([claimed({
+      attempts: 2,
+      locked_at: reclaimedAt,
+    })]);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ messageId: "reclaimed-message" }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )));
+
+    const result = await processNotificationDeliveries();
+
+    expect(result).toMatchObject({ attempted: 1, delivered: 1, retried: 0, dead: 0 });
+    expect(prismaMock.$queryRaw.mock.calls[0][0].strings.join(" ")).toContain(
+      "d.locked_at <= CURRENT_TIMESTAMP - INTERVAL '5 minutes'",
+    );
+    expect(prismaMock.notificationDelivery.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: "delivery-1", status: "PROCESSING", lockedAt: reclaimedAt },
+      data: expect.objectContaining({ status: "DELIVERED" }),
+    });
+  });
+
+  it("does not let a stale worker overwrite a delivery reclaimed by another worker", async () => {
+    prismaMock.$queryRaw.mockResolvedValue([claimed({ locked_at: claimedAt })]);
+    // The lease changed while the provider request was in flight, so the
+    // conditional update affects zero rows. The old worker must not count success.
+    prismaMock.notificationDelivery.updateMany
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 0 });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ messageId: "late-old-worker-message" }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )));
+
+    const result = await processNotificationDeliveries();
+
+    expect(result).toMatchObject({ attempted: 1, delivered: 0, retried: 0, dead: 0 });
+    expect(prismaMock.notificationDelivery.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: "delivery-1", status: "PROCESSING", lockedAt: claimedAt },
+      data: expect.objectContaining({ status: "DELIVERED" }),
+    });
+  });
+
   it("moves the fifth failed attempt to DEAD", async () => {
-    prismaMock.$queryRaw.mockResolvedValue([{
-      id: "delivery-5",
-      notification_id: "notification-5",
-      recipient: "+994501112233",
-      title: "Payment update",
-      body: "Payment failed.",
-      attempts: 5,
-    }]);
+    prismaMock.$queryRaw.mockResolvedValue([claimed({ attempts: 5 })]);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("provider error", { status: 500 })));
 
     const result = await processNotificationDeliveries();
 
     expect(result).toMatchObject({ attempted: 1, delivered: 0, retried: 0, dead: 1 });
     expect(prismaMock.notificationDelivery.updateMany).toHaveBeenNthCalledWith(1, {
-      where: { id: "delivery-5", status: "PROCESSING" },
+      where: { id: "delivery-1", status: "PROCESSING", lockedAt: claimedAt },
       data: expect.objectContaining({
         status: "DEAD",
         lockedAt: null,
