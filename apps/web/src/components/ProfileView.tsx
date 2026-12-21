@@ -57,8 +57,6 @@ export function ProfileView() {
   useEffect(() => {
     if (!user || drawer !== "settings") return;
     let cancelled = false;
-    setSmsPreferenceLoading(true);
-    setSmsPreference(null);
     void (async () => {
       const headers: Record<string, string> = {};
       if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
@@ -531,7 +529,7 @@ export function ProfileView() {
           </button>
           <button
             type="button"
-            onClick={() => setDrawer("settings")}
+            onClick={openSettingsDrawer}
             className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-[#153375] transition hover:bg-slate-50 dark:border-slate-700 dark:text-[#F2B84B] dark:hover:bg-slate-800"
           >
             <span>{pickLang(lang, { az: "Tənzimləmələr", en: "Settings", ru: "Настройки" })}</span>
