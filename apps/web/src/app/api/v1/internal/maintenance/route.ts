@@ -133,6 +133,9 @@ export async function POST(request: NextRequest) {
         where: {
           tableId: table.id,
           status: { in: ["HELD", "CONFIRMED", "SEATED"] },
+          // Exclude the expired offer's own HELD reservation. It is the hold
+          // being released in this transaction, not a competing booking.
+          NOT: { idempotencyKey: `waitlist:${entry.id}` },
           startsAt: { lt: next.requestedEnd },
           endsAt: { gt: next.requestedStart },
         },
