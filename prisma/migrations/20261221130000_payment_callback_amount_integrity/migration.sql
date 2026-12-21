@@ -90,9 +90,11 @@ BEGIN
     IF p_gross_amount <> v_booking.deposit_amount AND p_gross_amount <> (
       SELECT b.total_amount FROM bookings b WHERE b.id = v_booking.id
     ) THEN
-      RAISE EXCEPTION 'Payment amount does not match deposit or full balance' USING ERRCODE = '22023';
+      -- A signed provider callback represents a captured charge. Never drop it:
+      -- record the real amount and queue a refund, but do not confirm the booking.
+      v_refund_reason := 'Captured payment amount did not match the booking payable amount';
     END IF;
-  ELSIF v_booking.status IN ('EXPIRED', 'CANCELLED') THEN
+  ELSIF v_booking.status IN ('EXPIRED', 'CANCELLED', 'COMPLETED') THEN
     v_refund_reason := 'Payment received for booking in state ' || v_booking.status::text;
   ELSIF v_booking.status = 'CONFIRMED' THEN
     IF p_gross_amount <> (

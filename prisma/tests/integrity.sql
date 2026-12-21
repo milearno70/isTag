@@ -45,8 +45,12 @@ BEGIN
   PERFORM pg_temp.rejects('direct INSERT on blocked date','23P01',
     format('INSERT INTO bookings(id,booking_code,user_id,venue_id,hall_id,event_date,slot,guests,total_amount,deposit_amount,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,%L,1,0,0,now())','IST-T-Y',u,v,h,d+2,'DAY'));
   PERFORM pg_temp.rejects('booking venue must own hall','23514', format('UPDATE bookings SET venue_id=%L WHERE id=%L',v2,b.booking_id));
-  PERFORM pg_temp.rejects('underpayment rejected','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,0.01)',b.booking_id,'x','tx0','p0'));
-  PERFORM pg_temp.rejects('overpayment rejected','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800.01)',b.booking_id,'x','tx0-over','p0-over'));
+  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx-under','p-under',0.01);
+  PERFORM pg_temp.check_('underpayment recorded but booking not confirmed', p2.booking_status='HELD'
+    AND EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id AND r.status='REQUESTED' AND r.amount=0.01));
+  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx-over','p-over',1800.01);
+  PERFORM pg_temp.check_('overpayment recorded for refund but booking not confirmed', p2.booking_status='HELD'
+    AND EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id AND r.status='REQUESTED' AND r.amount=1800.01));
   PERFORM pg_temp.rejects('booking currency constrained to AZN','23514',
     format('UPDATE bookings SET currency=%L WHERE id=%L','USD',b.booking_id));
 
