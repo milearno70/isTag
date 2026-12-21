@@ -25,6 +25,21 @@ par 10 "select payment_id from istag_confirm_payment('$B','x','tx-$B','pay-$B',3
 expect "10 parallel identical webhooks: payments" 1 "$(q "select count(*) from payments where booking_id='$B'")"
 expect "no webhook errored" 0 "$(grep -l ERROR "$tmp"/* | wc -l)"
 
+P=$(q "select id from payments where booking_id='$B'")
+par 10 "insert into refunds(id,payment_id,booking_id,amount,reason,status,updated_at) values (gen_random_uuid(),'$P','$B',10,'concurrent-refund','REQUESTED',now()) returning id"
+expect "concurrent refund reservations never exceed payment (accepted)" 3 "$(grep -hE '^[0-9a-f-]{36}
+  d=$(day $((100+i)))
+  q "select istag_create_booking('$U','$H',$d,'DAY',10)" >/dev/null &
+  q "insert into availability_calendar(id,hall_id,date,slot,status,updated_at) values (gen_random_uuid(),'$H',$d,'FULL_DAY','BLOCKED',now())" >/dev/null &
+  wait
+done
+expect "block vs booking race x20: overlaps" 0 "$(q "select count(*) from bookings b join availability_calendar a on a.hall_id=b.hall_id and a.date=b.event_date where b.hall_id='$H' and a.status='BLOCKED' and b.status='HELD'")"
+
+q "delete from refunds where booking_id in (select id from bookings where hall_id='$H'); delete from payments where booking_id in (select id from bookings where hall_id='$H'); delete from bookings where hall_id='$H'; delete from venues where id='$V'; delete from users where id='$U'" >/dev/null
+exit $fail
+ "$tmp"/* | wc -l)"
+expect "concurrent refund aggregate is capped at captured amount" 30 "$(q "select coalesce(sum(amount),0) from refunds where payment_id='$P' and status <> 'REJECTED'")"
+
 for i in $(seq 1 20); do
   d=$(day $((100+i)))
   q "select istag_create_booking('$U','$H',$d,'DAY',10)" >/dev/null &
