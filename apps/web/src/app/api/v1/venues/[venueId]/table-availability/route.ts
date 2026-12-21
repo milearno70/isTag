@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { countAvailableTables } from "@/lib/tableAvailability";
+import { isTableReservationDurationAllowed } from "@/lib/tableReservationPolicy";
 
 function localDateInBaku(value: Date) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
@@ -38,7 +39,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     : Number(requestedDuration);
   const minimumDuration = tablePolicy?.minimumDurationMinutes ?? 60;
   const maximumDuration = tablePolicy?.maximumDurationMinutes ?? 240;
-  if (!Number.isInteger(duration) || duration % 30 !== 0 || duration < minimumDuration || duration > maximumDuration) {
+  if (!isTableReservationDurationAllowed(duration, {
+    minimumDurationMinutes: minimumDuration,
+    maximumDurationMinutes: maximumDuration,
+  })) {
     return NextResponse.json({ code: "DURATION_POLICY_VIOLATION", message: `Bu restoran üçün müddət ${minimumDuration}-${maximumDuration} dəqiqə aralığında, 30 dəqiqəlik addımlarla olmalıdır.`, details: [] }, { status: 422 });
   }
 
