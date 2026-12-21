@@ -75,7 +75,7 @@ BEGIN
   END IF;
 
   IF v_booking.currency <> 'AZN' OR p_gross_amount <> v_booking.deposit_amount THEN
-    RAISE EXCEPTION 'Payment amount or currency does not match booking deposit' USING ERRCODE = 'P0001';
+    RAISE EXCEPTION 'Payment amount or currency does not match booking payable amount' USING ERRCODE = '22023';
   END IF;
 
   -- Do not lose a real provider charge when the customer pays after the hold
@@ -87,9 +87,23 @@ BEGIN
   END IF;
 
   IF v_booking.status = 'HELD' THEN
-    NULL; -- eligible for normal confirmation below
-  ELSIF v_booking.status IN ('EXPIRED', 'CANCELLED', 'CONFIRMED') THEN
+    IF p_gross_amount <> v_booking.deposit_amount AND p_gross_amount <> (
+      SELECT b.total_amount FROM bookings b WHERE b.id = v_booking.id
+    ) THEN
+      RAISE EXCEPTION 'Payment amount does not match deposit or full balance' USING ERRCODE = '22023';
+    END IF;
+  ELSIF v_booking.status IN ('EXPIRED', 'CANCELLED') THEN
     v_refund_reason := 'Payment received for booking in state ' || v_booking.status::text;
+  ELSIF v_booking.status = 'CONFIRMED' THEN
+    IF p_gross_amount <> (
+      SELECT b.total_amount - COALESCE(SUM(p.gross_amount), 0)
+        FROM bookings b LEFT JOIN payments p
+          ON p.booking_id = b.id AND p.status = 'SUCCEEDED'
+       WHERE b.id = v_booking.id
+       GROUP BY b.total_amount
+    ) THEN
+      v_refund_reason := 'Duplicate or excess payment for confirmed booking';
+    END IF;
   ELSE
     RAISE EXCEPTION 'Booking is not payable in its current state' USING ERRCODE = 'P0001';
   END IF;
@@ -122,7 +136,7 @@ BEGIN
       gen_random_uuid(), v_pay_id, v_booking.id, p_gross_amount,
       v_refund_reason, 'REQUESTED', NOW(), NOW()
     );
-  ELSE
+  ELSIF v_booking.status = 'HELD' THEN
     UPDATE bookings
        SET status = 'CONFIRMED', expires_at = NULL, updated_at = NOW()
      WHERE id = v_booking.id;
