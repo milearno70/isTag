@@ -111,7 +111,7 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     const outsiderPage = await outsiderContext.newPage();
     await outsiderPage.goto("/");
     const denied = await outsiderPage.evaluate(async ({ venueId, reservationId, qrToken }) => {
-      const [tables, cancel, checkIn] = await Promise.all([
+      const [tables, cancel, checkIn, notes] = await Promise.all([
         fetch(`/api/v1/partner/venues/${venueId}/tables`),
         fetch(`/api/v1/partner/table-reservations/${reservationId}/cancel`, { method: "POST" }),
         fetch("/api/v1/qr/check-in", {
@@ -120,11 +120,30 @@ test("partner check-in is single-use and another tenant cannot access the reserv
           body: JSON.stringify({ token: qrToken }),
         }),
       ]);
-      return [tables.status, cancel.status, checkIn.status];
+      const notes = await fetch(`/api/v1/partner/table-reservations/${reservationId}/notes`);\n      return [tables.status, cancel.status, checkIn.status, notes.status];
     }, { venueId, reservationId: booking.body.id, qrToken: booking.body.qrToken });
-    expect(denied).toEqual([403, 403, 403]);
+    expect(denied).toEqual([403, 403, 403, 403]);
 
     await page.goto("/partner");
+    const internalNote = await page.evaluate(async (reservationId) => {
+      const response = await fetch(`/api/v1/partner/table-reservations/${reservationId}/notes`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body: "Internal staff note: guest requested a quiet table." }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, booking.body.id);
+    expect(internalNote.status).toBe(201);
+    expect(internalNote.body.body).toBe("Internal staff note: guest requested a quiet table.");
+
+    const customerReservationData = await customerPage.evaluate(async () => {
+      const response = await fetch("/api/v1/table-reservations");
+      return response.json();
+    });
+    const customerReservation = customerReservationData.items.find((item: { id: string }) => item.id === booking.body.id);
+    expect(customerReservation).toBeDefined();
+    expect(customerReservation).not.toHaveProperty("internalNotes");
+    expect(JSON.stringify(customerReservation)).not.toContain("Internal staff note");
+
     const modifiedDateValue = new Date(future.getTime() + 24 * 60 * 60 * 1000);
     const modifiedParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(modifiedDateValue);
     const modifiedDate = [modifiedParts.find((part) => part.type === "year")?.value, modifiedParts.find((part) => part.type === "month")?.value, modifiedParts.find((part) => part.type === "day")?.value].join("-");

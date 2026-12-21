@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 
+type InternalNote = { id: string; body: string; createdAt: string; author: { id: string; name: string } };
+
 type Reservation = {
   id: string; bookingCode: string; reservationDate: string; startsAt: string; endsAt: string;
   partySize: number; status: string; source?: string; customerName?: string | null; customerPhone?: string | null;
@@ -30,6 +32,10 @@ export function PartnerTableReservations() {
   const [editPartySize, setEditPartySize] = useState("2");
   const [editBusy, setEditBusy] = useState(false);
   const [statusBusyId, setStatusBusyId] = useState("");
+  const [notesOpenId, setNotesOpenId] = useState("");
+  const [notesByReservation, setNotesByReservation] = useState<Record<string, InternalNote[]>>({});
+  const [noteDraft, setNoteDraft] = useState("");
+  const [notesBusy, setNotesBusy] = useState(false);
   const [from, setFrom] = useState(bakuToday());
   const [to, setTo] = useState("");
   const [token, setToken] = useState("");
@@ -105,6 +111,38 @@ export function PartnerTableReservations() {
       else { setEditingId(""); setMessage("Rezervasiya yeniləndi və dəyişiklik audit jurnalına yazıldı."); await load(); }
     } catch { setMessage("Şəbəkə xətası: dəyişiklik təsdiqlənmədi. Siyahını yeniləyin."); }
     finally { setEditBusy(false); }
+  }
+
+  async function toggleNotes(item: Reservation) {
+    if (notesOpenId === item.id) { setNotesOpenId(""); return; }
+    setNotesOpenId(item.id);
+    setNoteDraft("");
+    setNotesBusy(true);
+    try {
+      const response = await fetch(`/api/v1/partner/table-reservations/${encodeURIComponent(item.id)}/notes`, { headers: await headers(), cache: "no-store" });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) setMessage(data?.message || "Daxili qeydlər yüklənmədi.");
+      else setNotesByReservation((current) => ({ ...current, [item.id]: data.items ?? [] }));
+    } catch { setMessage("Daxili qeydlər yüklənmədi. Şəbəkəni yoxlayın."); }
+    finally { setNotesBusy(false); }
+  }
+
+  async function saveInternalNote(item: Reservation) {
+    setNotesBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/v1/partner/table-reservations/${encodeURIComponent(item.id)}/notes`, {
+        method: "POST", headers: await headers(), body: JSON.stringify({ body: noteDraft }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) setMessage(data?.message || "Daxili qeyd saxlanmadı.");
+      else {
+        setNotesByReservation((current) => ({ ...current, [item.id]: [data, ...(current[item.id] ?? [])] }));
+        setNoteDraft("");
+        setMessage("Daxili qeyd yalnız restoran əməkdaşları üçün saxlanıldı.");
+      }
+    } catch { setMessage("Şəbəkə xətası: daxili qeyd saxlanmadı."); }
+    finally { setNotesBusy(false); }
   }
 
   async function changeStatus(id: string, action: "SEAT" | "COMPLETE") {
@@ -202,13 +240,28 @@ export function PartnerTableReservations() {
               </div>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{item.status}</span>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">\n              <button type="button" onClick={() => void toggleNotes(item)} className="rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-700">Daxili qeyd</button>
               {["CONFIRMED", "HELD"].includes(item.status) && new Date(item.startsAt) > new Date() && <button type="button" onClick={() => editingId === item.id ? setEditingId("") : openEdit(item)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold">Dəyişdir</button>}
               {item.status === "CONFIRMED" && <button type="button" disabled={statusBusyId === item.id} onClick={() => void changeStatus(item.id, "SEAT")} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700">{statusBusyId === item.id ? "Yenilənir..." : "Əyləşdir"}</button>}
               {item.status === "SEATED" && <button type="button" disabled={statusBusyId === item.id} onClick={() => void changeStatus(item.id, "COMPLETE")} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700">{statusBusyId === item.id ? "Yenilənir..." : "Tamamla"}</button>}
               {item.status === "CONFIRMED" && <button type="button" onClick={() => void action(item.id, "cancel")} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700">Ləğv et</button>}
               {item.status === "CONFIRMED" && new Date(item.endsAt) <= new Date() && <button type="button" onClick={() => void action(item.id, "no-show")} className="rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-700">No-show qeyd et</button>}
             </div>
+            {notesOpenId === item.id && <section className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 dark:border-indigo-900 dark:bg-indigo-950/20">
+              <p className="text-xs font-bold text-indigo-900 dark:text-indigo-200">Yalnız restoran əməkdaşları görə bilər</p>
+              <div className="mt-2 space-y-2">
+                {(notesByReservation[item.id] ?? []).map((note) => <div key={note.id} className="rounded-lg bg-white p-2 text-sm dark:bg-slate-900">
+                  <p className="whitespace-pre-wrap text-slate-800 dark:text-slate-100">{note.body}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">{note.author.name} · {new Date(note.createdAt).toLocaleString("az-AZ")}</p>
+                </div>)}
+                {!notesBusy && !(notesByReservation[item.id] ?? []).length && <p className="text-xs text-slate-500">Hələ daxili qeyd yoxdur.</p>}
+                {notesBusy && <p className="text-xs text-slate-500">Yüklənir...</p>}
+              </div>
+              <form onSubmit={(event) => { event.preventDefault(); void saveInternalNote(item); }} className="mt-3 grid gap-2">
+                <textarea required maxLength={2000} value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} rows={3} placeholder="Yalnız əməkdaşların görəcəyi qeyd..." className="w-full rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm dark:border-indigo-900 dark:bg-slate-900" />
+                <button type="submit" disabled={notesBusy || !noteDraft.trim()} className="justify-self-start rounded-lg bg-indigo-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{notesBusy ? "Saxlanılır..." : "Daxili qeydi əlavə et"}</button>
+              </form>
+            </section>}
             {editingId === item.id && <form onSubmit={(event) => { event.preventDefault(); void saveEdit(item); }} className="mt-3 grid gap-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-800 sm:grid-cols-3">
               <label className="grid gap-1 text-xs">Başlanğıc vaxtı<input required type="datetime-local" value={editStart} onChange={(event) => setEditStart(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-2 py-2 text-sm dark:border-slate-600" /></label>
               <label className="grid gap-1 text-xs">Bitmə vaxtı<input required type="datetime-local" value={editEnd} onChange={(event) => setEditEnd(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-2 py-2 text-sm dark:border-slate-600" /></label>
