@@ -6,12 +6,6 @@ function error(code: string, message: string, status: number) {
   return NextResponse.json({ code, message, details: [] }, { status });
 }
 
-async function resolveUser(request: NextRequest) {
-  const user = await getRequestAppUser(request);
-  if (!user) return null;
-  return prisma.user.findUnique({ where: { phone: user.phone }, select: { id: true } });
-}
-
 export async function GET(request: NextRequest) {
   const user = await getRequestAppUser(request);
   if (!user) return error("UNAUTHORIZED", "Bildiriş seçimlərini görmək üçün daxil olun.", 401);
