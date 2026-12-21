@@ -37,7 +37,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const interval = hours && !hours.isClosed && hours.opensAt && hours.closesAt ? openingIntervalMinutes(hours.opensAt, hours.closesAt) : null;
   const previousInterval = previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt
     ? openingIntervalMinutes(previousHours.opensAt, previousHours.closesAt) : null;
-  const previousTailClose = previousInterval && previousInterval.close > 1440 ? previousInterval.close - 1440 : 0;
+  const previousTailClose = !special && previousInterval && previousInterval.close > 1440 ? previousInterval.close - 1440 : 0;
   if (!interval && previousTailClose === 0) return NextResponse.json({ date, closed: true, timeZone: venue.timeZone, slots: [] });
   const bounds = localDayBounds(date, venue.timeZone);
   if (!bounds) return NextResponse.json({ code: "INVALID_TIME_ZONE", message: "Restoranın saat qurşağı düzgün deyil.", details: [] }, { status: 500 });

@@ -139,7 +139,7 @@ export async function POST(request: NextRequest) {
       const localStartDate = localDateInTimeZone(startsAt, venue.timeZone);
       const currentHoursMatch = Boolean(hours && !hours.isClosed && hours.opensAt && hours.closesAt &&
         localStartDate === date && isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone));
-      const previousHoursMatch = Boolean(previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt &&
+      const previousHoursMatch = Boolean(!specialHours && previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt &&
         localStartDate === date && isWithinOpeningHours(date, startsAt, endsAt, previousHours.opensAt, previousHours.closesAt, venue.timeZone, -1));
       if (!currentHoursMatch && !previousHoursMatch) {
         if ((!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) &&

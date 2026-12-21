@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
   const hours = specialHours ?? weeklyHours, previousHours = previousSpecialHours ?? previousWeeklyHours;
   const currentMatch = Boolean(hours && !hours.isClosed && hours.opensAt && hours.closesAt &&
     isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone));
-  const previousMatch = Boolean(previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt &&
+  const previousMatch = Boolean(!specialHours && previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt &&
     isWithinOpeningHours(date, startsAt, endsAt, previousHours.opensAt, previousHours.closesAt, venue.timeZone, -1));
   if (!currentMatch && !previousMatch) {
     if ((!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) &&
