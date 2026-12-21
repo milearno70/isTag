@@ -109,9 +109,9 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
         locked_at = CURRENT_TIMESTAMP,
         attempts = d.attempts + 1,
         updated_at = CURRENT_TIMESTAMP
-    FROM candidates c
-    JOIN notifications n ON n.id = (SELECT notification_id FROM notification_deliveries WHERE id = c.id)
+    FROM candidates c, notifications n
     WHERE d.id = c.id
+      AND n.id = d.notification_id
     RETURNING d.id, d.notification_id, d.recipient, n.title, n.body, d.attempts
   \`;
 
