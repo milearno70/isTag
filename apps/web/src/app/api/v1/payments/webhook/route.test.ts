@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   verifyEpointWebhook: vi.fn(() => ({ ok: false as const })),
   extendReservationLock: vi.fn(),
   getReservationLockContext: vi.fn(() => ({ hallId: "hall-1", date: "2026-12-22", token: "lock-token" })),
-  getReservationLockContext: vi.fn(() => ({ hallId: "hall-1", date: "2026-12-22", token: "lock-token" })),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -84,7 +83,6 @@ describe("POST /api/v1/payments/webhook", () => {
     }));
 
     expect(response.status).toBe(204);
-    expect(mocks.extendReservationLock).toHaveBeenCalledTimes(1);
     expect(mocks.extendReservationLock).toHaveBeenCalledTimes(1);
     expect(mocks.confirmPrismaPayment).toHaveBeenCalledWith(expect.objectContaining({
       reservationId: "reservation-1",

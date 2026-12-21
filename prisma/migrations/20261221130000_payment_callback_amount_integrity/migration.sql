@@ -17,8 +17,7 @@ RETURNS TABLE (
   net_venue_amount NUMERIC(12,2),
   already_processed BOOLEAN
 )
-LANGUAGE plpgsql
-AS $$
+LANGUAGE plpgsql SET timezone = 'UTC' AS $
 DECLARE
   v_existing_pay RECORD;
   v_booking RECORD;
@@ -50,7 +49,8 @@ BEGIN
     RAISE EXCEPTION 'Booking not found' USING ERRCODE = 'P0002';
   END IF;
 
-  -- Check replay only after acquiring the booking lock. This serializes concurrent\n  -- deliveries for one booking before the unique payment keys are consulted.
+  -- Check replay only after acquiring the booking lock.
+  -- This serializes concurrent deliveries for one booking before unique keys are consulted.
   SELECT p.id, p.booking_id, p.provider, p.provider_tx_id, p.idempotency_key,
          p.gross_amount, b.status, p.commission_amount, p.net_venue_amount
     INTO v_existing_pay
