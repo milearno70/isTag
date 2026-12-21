@@ -132,9 +132,24 @@ export async function getFirestoreReservationAsCaller(
 }
 
 
+function mapDatabaseRoleToAppRole(role: string): User["role"] {
+  if (role === "SUPER_ADMIN") return "ADMIN";
+  if (role === "VENUE_ADMIN" || role === "VENUE_STAFF") return "PARTNER";
+  return "CUSTOMER";
+}
+
 export async function getRequestAppUser(request: NextRequest): Promise<User | null> {
   const sessionUser = await getUserBySessionAsync(request.cookies.get("session")?.value);
-  if (sessionUser) return sessionUser;
+  if (sessionUser) {
+    // PostgreSQL is the authorization source of truth; Redis sessions may outlive role changes.
+    if (!isPrismaPersistenceEnabled()) return sessionUser;
+    const databaseUser = await prisma.user.findUnique({
+      where: { phone: sessionUser.phone },
+      select: { id: true, phone: true, name: true, role: true },
+    });
+    if (!databaseUser) return null;
+    return { id: databaseUser.id, phone: databaseUser.phone, name: databaseUser.name, role: mapDatabaseRoleToAppRole(databaseUser.role) };
+  }
   const firebaseCaller = await verifyFirebaseBearerToken(request.headers.get("authorization"));
   if (!firebaseCaller?.phone) return null;
   if (isPrismaPersistenceEnabled()) {
@@ -143,8 +158,7 @@ export async function getRequestAppUser(request: NextRequest): Promise<User | nu
       select: { id: true, phone: true, name: true, role: true },
     });
     if (!databaseUser) return { id: firebaseCaller.uid, phone: firebaseCaller.phone, name: firebaseCaller.displayName ?? "Host", role: "CUSTOMER" };
-    const role = databaseUser.role === "SUPER_ADMIN" ? "ADMIN" : databaseUser.role === "VENUE_ADMIN" || databaseUser.role === "VENUE_STAFF" ? "PARTNER" : "CUSTOMER";
-    return { id: databaseUser.id, phone: databaseUser.phone, name: databaseUser.name, role };
+    return { id: databaseUser.id, phone: databaseUser.phone, name: databaseUser.name, role: mapDatabaseRoleToAppRole(databaseUser.role) };
   }
   return getOrCreateUserByPhone(firebaseCaller.phone);
 }
