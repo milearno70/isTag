@@ -3,7 +3,6 @@ const mocks = vi.hoisted(() => ({ transaction: vi.fn(), lock: vi.fn(), reservati
 vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: mocks.transaction } }));
 import { modifyTableReservation } from "./modifyTableReservation";
 const id = "6b3f0f26-3f7c-4a39-8f22-0bb0c5d68f71", actorId = "e0b8a71e-f43e-4f9b-9f83-4c11e5a9d141";
-const startsAt = new Date("2027-01-15T15:00:00.000Z"), endsAt = new Date("2027-01-15T17:00:00.000Z");
 const reservation = { id, userId: actorId, venueId: "7d90f7ea-7f2f-48ad-8df6-36a75bfa4f03", tableId: "old-table", reservationDate: new Date("2027-01-14T00:00:00.000Z"), startsAt: new Date("2027-01-14T15:00:00.000Z"), endsAt: new Date("2027-01-14T17:00:00.000Z"), partySize: 2, status: "CONFIRMED", source: "CUSTOMER", bookingCode: "IST-TEST", venue: { id: "venue", name: "Test", ownerId: "partner-id", timeZone: "Asia/Baku", staff: [] } };
 describe("modifyTableReservation", () => {
  beforeEach(() => {
@@ -24,23 +23,23 @@ describe("modifyTableReservation", () => {
   expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ actorUserId: actorId, action: "RESERVATION_MODIFIED" }) }));
  });
  it("denies a customer who does not own the reservation", async () => {
-  expect(await modifyTableReservation(id, { id: "intruder", role: "CUSTOMER" }, { date: "2027-01-15", startsAt, endsAt, partySize: 2 })).toMatchObject({ ok: false, status: 403 });
+  expect(await modifyTableReservation(id, { id: "intruder", role: "CUSTOMER" }, { date: "2027-01-15", startTime: "19:00", endTime: "21:00", partySize: 2 })).toMatchObject({ ok: false, status: 403 });
   expect(mocks.update).not.toHaveBeenCalled();
  });
  it("denies a partner who is neither owner nor assigned staff", async () => {
-  expect(await modifyTableReservation(id, { id: "intruder", role: "PARTNER" }, { date: "2027-01-15", startsAt, endsAt, partySize: 2 })).toMatchObject({ ok: false, status: 403 });
+  expect(await modifyTableReservation(id, { id: "intruder", role: "PARTNER" }, { date: "2027-01-15", startTime: "19:00", endTime: "21:00", partySize: 2 })).toMatchObject({ ok: false, status: 403 });
  });
  it("rejects unavailable capacity without updating the reservation", async () => {
   mocks.table.mockResolvedValue(null);
-  expect(await modifyTableReservation(id, { id: actorId, role: "CUSTOMER" }, { date: "2027-01-15", startsAt, endsAt, partySize: 3 })).toMatchObject({ ok: false, status: 409, code: "NO_TABLE_AVAILABLE" });
+  expect(await modifyTableReservation(id, { id: actorId, role: "CUSTOMER" }, { date: "2027-01-15", startTime: "19:00", endTime: "21:00", partySize: 3 })).toMatchObject({ ok: false, status: 409, code: "NO_TABLE_AVAILABLE" });
   expect(mocks.update).not.toHaveBeenCalled();
  });
  it("maps PostgreSQL overlap violations to HTTP conflict semantics", async () => {
   mocks.transaction.mockRejectedValue(new Error("23P01 table_reservations_no_overlap"));
-  expect(await modifyTableReservation(id, { id: actorId, role: "CUSTOMER" }, { date: "2027-01-15", startsAt, endsAt, partySize: 2 })).toMatchObject({ ok: false, status: 409, code: "NO_TABLE_AVAILABLE" });
+  expect(await modifyTableReservation(id, { id: actorId, role: "CUSTOMER" }, { date: "2027-01-15", startTime: "19:00", endTime: "21:00", partySize: 2 })).toMatchObject({ ok: false, status: 409, code: "NO_TABLE_AVAILABLE" });
  });
  it("rejects invalid party sizes before opening a transaction", async () => {
-  expect(await modifyTableReservation(id, { id: actorId, role: "CUSTOMER" }, { date: "2027-01-15", startsAt, endsAt, partySize: 0 })).toMatchObject({ ok: false, status: 422 });
+  expect(await modifyTableReservation(id, { id: actorId, role: "CUSTOMER" }, { date: "2027-01-15", startTime: "19:00", endTime: "21:00", partySize: 0 })).toMatchObject({ ok: false, status: 422 });
   expect(mocks.transaction).not.toHaveBeenCalled();
  });
 });

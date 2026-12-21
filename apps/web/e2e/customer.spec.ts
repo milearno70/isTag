@@ -89,13 +89,13 @@ test("customer can create, replay, conflict and cancel a real table reservation"
   const modifiedDateValue = new Date(future.getTime() + 24 * 60 * 60 * 1000);
   const modifiedParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(modifiedDateValue);
   const modifiedDate = [modifiedParts.find((part) => part.type === "year")?.value, modifiedParts.find((part) => part.type === "month")?.value, modifiedParts.find((part) => part.type === "day")?.value].join("-");
-  const modified = await page.evaluate(async ({ reservationId, date, startsAt, endsAt }) => {
+  const modified = await page.evaluate(async ({ reservationId, date, startTime, endTime }) => {
     const response = await fetch(`/api/v1/table-reservations/${reservationId}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date, startsAt, endsAt, partySize: 3 }),
+      body: JSON.stringify({ date, startTime, endTime, partySize: 3 }),
     });
     return { status: response.status, body: await response.json() };
-  }, { reservationId: created.body.id, date: modifiedDate, startsAt: new Date(`${modifiedDate}T19:00:00+04:00`).toISOString(), endsAt: new Date(`${modifiedDate}T20:00:00+04:00`).toISOString() });
+  }, { reservationId: created.body.id, date: modifiedDate, startTime: "19:00", endTime: "20:00" });
   expect(modified.status).toBe(200);
   expect(modified.body.partySize).toBe(3);
 
