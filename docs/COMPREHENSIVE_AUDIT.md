@@ -178,3 +178,15 @@ Therefore, current-head CI was **3/4 complete**, not fully green, at audit publi
 ### Phase 1 conclusion
 
 The repository inventory, source-level audit, severity-ranked findings, security review, architecture documentation and progress record exist. The highest-priority source findings were cross-checked against the current branch and reclassified above. Remaining findings are explicit work items, policy decisions or external verification gates. **Phase 1 — audit deliverables: COMPLETED.** This does not mean all audit findings are fixed or that the platform is production-ready.
+
+
+## Phase 2 — critical remediation update (2026-12-21)
+
+A code-level payment integrity gap was identified in the PostgreSQL `istag_confirm_payment` function: the signed callback's gross amount was not compared to the persisted booking deposit, and the idempotent replay lookup did not validate all callback identity attributes. Migration `20261221130000_payment_callback_amount_integrity` now enforces:
+- exact booking/provider/provider transaction/idempotency/amount match for duplicate callbacks;
+- booking state must still be HELD;
+- payment hold must not have expired;
+- currency must be AZN and callback amount must equal the persisted deposit;
+- payment insert and booking confirmation occur only after these checks.
+
+**Status: IMPLEMENTED, NOT YET VERIFIED.** Disposable PostgreSQL migration execution and negative-case regression tests are still required. This change is in the Draft PR branch and is not deployed. Phase 2 remains IN PROGRESS.

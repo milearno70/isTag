@@ -152,3 +152,12 @@ The maintenance handler now processes expired waitlist offers individually. The 
 - [x] Phase 1 audit deliverables complete; implementation work proceeds in Phase 2 only after the audit baseline is recorded.
 
 Current-head CI at this update: Database integration checks success (50815902820), Restaurant Platform Validation success (50815902843), Playwright E2E success (50815902948), Production configuration validation in progress (50815902993). Do not claim 4/4 green until the final run completes.
+
+
+## Phase 2 — Critical fixes (in progress)
+
+- [x] **Payment callback trust-boundary hardening:** added migration `20261221130000_payment_callback_amount_integrity` to replace `istag_confirm_payment`. PostgreSQL now verifies callback identity (booking, provider, provider transaction ID, idempotency key and amount) on replay; verifies the booking is still HELD and its payment hold has not expired; and requires exact equality with the persisted AZN deposit before recording payment or confirming the booking.
+- [ ] Run and pass the migration on disposable PostgreSQL in CI; add regression tests for underpayment, overpayment, currency mismatch, expired/non-HELD booking and mismatched replay identity before closing this finding.
+- [ ] Continue critical auth/session, tenant isolation, refund state-machine and webhook failure-path review.
+
+Implementation commit: `1d6855f8c8d1cb8a21e67b19fe7b491a9529a807`. This is code added to the Draft PR branch; it is not yet verified by CI and is not deployed.

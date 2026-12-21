@@ -119,3 +119,8 @@ The static authorization scanner remains a regression tripwire, not proof of com
 ## Current-head CI evidence — 2026-12-21
 
 The current Draft PR head `ba60f6aa60bf6391696746dcfa5b7f45f158bb77` had Database integration checks, Restaurant Platform Validation and Playwright E2E completed successfully (runs 50815902820, 50815902843 and 50815902948). Production configuration validation (run 50815902993) was still in progress at the time of this update. Security review status therefore remains conditional on that final workflow and on the external checklist above. The branch changes are not merged or deployed.
+
+
+## Phase 2 finding — payment callback amount and identity validation
+
+**Status: remediation implemented, verification pending.** The previous `istag_confirm_payment` function accepted a validly signed callback amount and used it to calculate commission/net payout without comparing it to the booking's persisted `deposit_amount`. Its duplicate-event lookup also returned an existing payment without asserting that booking, provider, transaction ID, idempotency key and amount all matched. The new migration `20261221130000_payment_callback_amount_integrity` adds those checks and rejects callbacks for non-HELD or expired bookings. CI PostgreSQL migration and negative-case regression tests are required before marking this finding verified. No production database migration has been run.
