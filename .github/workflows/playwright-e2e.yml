@@ -72,7 +72,7 @@ jobs:
         run: npm ci
 
       - name: Install Playwright test runner (CI-only)
-        run: npm install --no-save --package-lock=false @playwright/test
+        run: npm install --no-save --prefer-offline @playwright/test
 
       - name: Generate Prisma Client
         run: npx prisma generate
