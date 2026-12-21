@@ -74,8 +74,8 @@ BEGIN
     RAISE EXCEPTION 'Booking not found' USING ERRCODE = 'P0002';
   END IF;
 
-  IF v_booking.currency <> 'AZN' OR p_gross_amount <> v_booking.deposit_amount THEN
-    RAISE EXCEPTION 'Payment amount or currency does not match booking payable amount' USING ERRCODE = '22023';
+  IF v_booking.currency <> 'AZN' THEN
+    RAISE EXCEPTION 'Unsupported booking currency' USING ERRCODE = '22023';
   END IF;
 
   -- Do not lose a real provider charge when the customer pays after the hold
