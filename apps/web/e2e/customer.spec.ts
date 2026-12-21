@@ -453,6 +453,17 @@ test("expired waitlist offer is promoted once to the oldest compatible waiter un
       db.user.findUniqueOrThrow({ where: { phone: "+994501234567" }, select: { id: true } }),
       db.user.findUniqueOrThrow({ where: { phone: "+994501112244" }, select: { id: true } }),
     ]);
+    const fixtureUserIds = [originalUser.id, firstWaiter.id, secondWaiter.id];
+    const staleEntries = await db.waitlistEntry.findMany({
+      where: { venueId, reservationDate, userId: { in: fixtureUserIds } },
+      select: { id: true },
+    });
+    if (staleEntries.length) {
+      await db.tableReservation.deleteMany({
+        where: { idempotencyKey: { in: staleEntries.map((entry) => `waitlist:${entry.id}`) } },
+      });
+      await db.waitlistEntry.deleteMany({ where: { id: { in: staleEntries.map((entry) => entry.id) } } });
+    }
 
     const expiredEntry = await db.waitlistEntry.create({
       data: {
