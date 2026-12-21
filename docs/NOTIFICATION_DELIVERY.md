@@ -1,0 +1,43 @@
+# IS-TAG notification delivery
+
+## Delivery model
+
+- In-app notifications remain the source of truth and are committed with the business transaction.
+- A PostgreSQL trigger inserts an SMS outbox row in the same transaction only when the recipient has a verified phone number and an explicit SMS opt-in.
+- SMS delivery is asynchronous. The secured internal maintenance endpoint claims a bounded batch using `FOR UPDATE SKIP LOCKED`, marks each row PROCESSING and uses a five-minute lease.
+- Failed sends are retried with exponential backoff (30 seconds, 1, 2, 4 and 8 minutes; capped at one hour) and become DEAD after five failed attempts.
+- Stale PROCESSING rows are reclaimed after the lease expires. Rows that exhaust all attempts are moved to DEAD for operator inspection.
+- The webhook adapter sends the delivery ID as `Idempotency-Key`; webhook receivers should deduplicate on that value.
+
+## Customer consent
+
+Authenticated customer endpoint:
+
+- `GET /api/v1/notifications/preferences`
+- `PATCH /api/v1/notifications/preferences` with `{ "smsEnabled": true }` to opt in.
+- `PATCH /api/v1/notifications/preferences` with `{ "smsEnabled": false }` to opt out.
+
+Opt-in requires a verified phone number. The preference stores consent time and source. Opting out suppresses future SMS outbox rows; it does not delete in-app notifications or revoke already queued messages. A production UX should clearly explain message purpose, frequency, carrier charges and how to opt out. For strict suppression of already queued rows after opt-out, operators should cancel pending deliveries for that user before the next dispatch cycle.
+
+## Provider configuration
+
+Supported delivery providers:
+
+### Twilio
+
+Set `SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER`.
+
+### HTTPS webhook adapter
+
+Set `SMS_PROVIDER=webhook`, `SMS_WEBHOOK_URL` (HTTPS only) and `SMS_WEBHOOK_TOKEN`. The receiver gets JSON containing `deliveryId`, `notificationId`, `to`, `title`, `body` and `channel`. Return a 2xx response and, optionally, a JSON `messageId`.
+
+If the provider is unset or unsupported, dispatch is skipped and queued rows remain PENDING. No external SMS is sent in CI unless a provider is explicitly configured.
+
+## Operational notes and limitations
+
+- Delivery is at-least-once, not exactly-once. A process can crash after a provider accepts a message but before the database records DELIVERED. The webhook adapter can avoid duplicates by honoring the supplied idempotency key; Twilio's basic Messages API does not provide an equivalent end-to-end guarantee in this implementation.
+- Monitor PENDING age, PROCESSING lease age, DEAD count, provider error rates and delivery latency. DEAD rows need an operator workflow for inspection and controlled replay; automatic replay is intentionally not exposed publicly.
+- SMS consent is opt-in by default. Existing users are not silently subscribed.
+- Email is intentionally not enabled yet: the current User model has no verified email identity or email-consent record. Add those before introducing email delivery.
+- No real provider credentials are included in the repository. Provider integration must be validated in a sandbox/test account before a production launch.
+- Maintenance currently dispatches up to 25 SMS deliveries per run. Production scheduling frequency and throughput should be sized against provider quotas and the expected notification rate.
