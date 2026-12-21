@@ -18,7 +18,7 @@
 | Event/hall pricing and deposit | COMPLETED | Event quote calculates hall rent/menu price and deposit; payment lifecycle remains attached to event `Booking`. |
 | Restaurant table deposits and payment lifecycle | NOT IMPLEMENTED | Table reservations currently confirm immediately and do not create a payment or deposit obligation. Do not enable deposits until a table-specific payment/attempt/refund lifecycle is built and sandbox-tested. |
 | Overnight restaurant opening hours | NOT IMPLEMENTED | Weekly and special hours currently model same-day intervals only. |
-| Restaurant turnover/cleaning buffer | PARTIALLY COMPLETED | Added venue-specific buffer policy, a trigger-maintained `blocked_until` boundary and a PostgreSQL exclusion constraint over the extended interval. Availability and creation use the same interval semantics; migration/integration/E2E verification is pending on the final head. |
+| Restaurant turnover/cleaning buffer | COMPLETED | Added venue-specific buffer policy, a trigger-maintained `blocked_until` boundary and a PostgreSQL exclusion constraint over the extended interval. Availability and creation use the same interval semantics; SQL integrity and concurrency regression tests passed. |
 | Walk-in management | NOT IMPLEMENTED | No dedicated staff-created walk-in workflow and audit model is present. |
 | Event and table policy UI separation | COMPLETED | Partner settings show event cancellation/refund policy separately from restaurant table policy; the customer table-booking form displays the restaurant cancellation cutoff and no-show grace. |
 
@@ -39,12 +39,25 @@
 
 ## Remaining verification and release gates
 
-- Run Prisma validation/generation, migration deployment against clean PostgreSQL, lint, typecheck, unit tests, database integration/concurrency tests, production build and all four CI workflows on the final Phase 3 application-code head.
+- Prisma validation/generation, migration deployment against clean PostgreSQL, lint, typecheck, unit tests, database integration/concurrency tests, production build and all four CI workflows passed on Phase 3 head `9630ebfdcfc0aaf92934670a06a00c856dae51e3`.
 - Add partner UI for table-specific policy and customer-facing disclosure of cancellation/no-show terms.
-- Complete final CI verification for the scheduled no-show grace and database-enforced turnover buffer.
+- Complete overnight opening-hour semantics and timezone boundary tests.
+- Build a separate table-reservation payment/deposit/refund lifecycle before enabling table deposits.
+- Add walk-in management and operator audit workflow.
 - Define overnight-hour semantics and timezone boundary tests before enabling overnight bookings.
 - Build table-specific payment attempts, captured-payment reconciliation and refund linkage before enabling deposits.
 - Validate all policy defaults with pilot restaurant operators; defaults are technical fallbacks, not legal terms.
 - Live Stripe/Epoint/Twilio sandbox, staging, off-host restore, physical accessibility QA and supervised pilot remain external release gates.
 
-**Release status:** Not production-ready; Phase 3 is in progress until the remaining domain policies, UI, tests and release gates are closed.
+## Phase 3 CI verification
+
+All four workflows passed on the same Phase 3 head:
+
+- [Database integration checks](https://github.com/milearno70/isTag/actions/runs/50854426711)
+- [Restaurant Platform Validation](https://github.com/milearno70/isTag/actions/runs/50854426995)
+- [Production configuration validation](https://github.com/milearno70/isTag/actions/runs/50854426695)
+- [Playwright E2E](https://github.com/milearno70/isTag/actions/runs/50854426826)
+
+The database workflow applied both new migrations, passed SQL integrity and concurrency tests, lint, typecheck, unit tests, production build and PostgreSQL integration. Playwright passed customer, partner and admin browser tests, including the new partner table-policy management test.
+
+**Release status:** Not production-ready; Phase 3 remains in progress because overnight hours, a separate table-reservation payment/deposit/refund lifecycle and walk-in management are still unimplemented, and external provider/staging/pilot gates remain open.
