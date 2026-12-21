@@ -38,14 +38,13 @@ describe("payment webhook signature verification", () => {
     expect(verifyStripeWebhookSignature(payload, header, secret, timestamp + 301)).toBe(false);
   });
 
-  it("verifies Epoint callback signature and extracts the payment result", () => {
+  it("verifies Epoint callbacks without requiring a currency field omitted by Epoint", () => {
     const privateKey = "epoint-private-test-key";
     const data = {
       order_id: "booking-epoint-1",
       status: "success",
       amount: "25.50",
-      currency: "AZN",
-      transaction_id: "epoint-tx-1",
+      transaction: "epoint-tx-1",
     };
     const dataB64 = Buffer.from(JSON.stringify(data), "utf8").toString("base64");
     const signature = signEpointPayload(dataB64, privateKey);
@@ -59,45 +58,58 @@ describe("payment webhook signature verification", () => {
     });
     expect(verifyEpointWebhook(dataB64, signature, "wrong-key")).toEqual({ ok: false });
 
-    const missingCurrency = { ...data, currency: undefined };
-    const missingCurrencyB64 = Buffer.from(JSON.stringify(missingCurrency), "utf8").toString("base64");
-    const missingCurrencySignature = signEpointPayload(missingCurrencyB64, privateKey);
-    expect(verifyEpointWebhook(missingCurrencyB64, missingCurrencySignature, privateKey)).toEqual({ ok: false });
+    const wrongCurrency = { ...data, currency: "USD" };
+    const wrongCurrencyB64 = Buffer.from(JSON.stringify(wrongCurrency), "utf8").toString("base64");
+    const wrongCurrencySignature = signEpointPayload(wrongCurrencyB64, privateKey);
+    expect(verifyEpointWebhook(wrongCurrencyB64, wrongCurrencySignature, privateKey)).toEqual({ ok: false });
 
-    const missingCurrency = { ...data, currency: undefined };
-    const missingCurrencyB64 = Buffer.from(JSON.stringify(missingCurrency), "utf8").toString("base64");
-    const missingCurrencySignature = signEpointPayload(missingCurrencyB64, privateKey);
-    expect(verifyEpointWebhook(missingCurrencyB64, missingCurrencySignature, privateKey)).toEqual({ ok: false });
+    const missingTransaction = { ...data, transaction: undefined };
+    const missingTransactionB64 = Buffer.from(JSON.stringify(missingTransaction), "utf8").toString("base64");
+    const missingTransactionSignature = signEpointPayload(missingTransactionB64, privateKey);
+    expect(verifyEpointWebhook(missingTransactionB64, missingTransactionSignature, privateKey)).toEqual({ ok: false });
   });
 });
 
 describe("hosted payment status verification", () => {
-  it("requires AZN and a real Epoint transaction identifier", async () => {
+  it("queries Epoint by its transaction identifier and verifies the returned transaction and amount", async () => {
     vi.stubEnv("EPOINT_PUBLIC_KEY", "epoint-public-test");
     vi.stubEnv("EPOINT_PRIVATE_KEY", "epoint-private-test");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      status: "success", amount: "25.50", currency: "AZN", transaction_id: "epoint-tx-verified",
-    }), { status: 200 })));
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "success", amount: "25.50", transaction: "epoint-tx-verified",
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
 
-    await expect(verifyHostedPaymentStatus({ gateway: "epoint", reservationId: "booking-1" }))
-      .resolves.toMatchObject({ verified: true, amountQepik: 2550, providerTransactionId: "epoint-tx-verified" });
+    await expect(verifyHostedPaymentStatus({
+      gateway: "epoint", reservationId: "booking-1", providerTransactionId: "epoint-tx-verified",
+    })).resolves.toMatchObject({
+      verified: true, amountQepik: 2550, providerTransactionId: "epoint-tx-verified",
+    });
+
+    const requestBody = String(fetchMock.mock.calls[0][1]?.body);
+    const data = new URLSearchParams(requestBody).get("data");
+    const decoded = JSON.parse(Buffer.from(data!, "base64").toString("utf8"));
+    expect(decoded).toEqual({ public_key: "epoint-public-test", transaction: "epoint-tx-verified" });
   });
 
-  it("rejects Epoint status responses without explicit currency or transaction ID", async () => {
+  it("rejects Epoint status responses for another transaction, wrong currency, or no transaction", async () => {
     vi.stubEnv("EPOINT_PUBLIC_KEY", "epoint-public-test");
     vi.stubEnv("EPOINT_PRIVATE_KEY", "epoint-private-test");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      status: "success", amount: "25.50", transaction_id: "epoint-tx-no-currency",
-    }), { status: 200 })));
-
-    await expect(verifyHostedPaymentStatus({ gateway: "epoint", reservationId: "booking-1" }))
-      .resolves.toMatchObject({ verified: false, outcome: "FAILED" });
+    const input = { gateway: "epoint" as const, reservationId: "booking-1", providerTransactionId: "epoint-tx-verified" };
 
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      status: "success", amount: "25.50", currency: "AZN",
+      status: "success", amount: "25.50", transaction: "different-transaction",
     }), { status: 200 })));
-    await expect(verifyHostedPaymentStatus({ gateway: "epoint", reservationId: "booking-1" }))
-      .resolves.toMatchObject({ verified: false, outcome: "FAILED" });
+    await expect(verifyHostedPaymentStatus(input)).resolves.toMatchObject({ verified: false, outcome: "FAILED" });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "success", amount: "25.50", currency: "USD", transaction: "epoint-tx-verified",
+    }), { status: 200 })));
+    await expect(verifyHostedPaymentStatus(input)).resolves.toMatchObject({ verified: false, outcome: "FAILED" });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "success", amount: "25.50",
+    }), { status: 200 })));
+    await expect(verifyHostedPaymentStatus(input)).resolves.toMatchObject({ verified: false, outcome: "FAILED" });
   });
 
   it("requires Stripe PaymentIntent identity for return verification", async () => {
