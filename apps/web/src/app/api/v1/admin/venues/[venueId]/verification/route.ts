@@ -4,7 +4,7 @@ import {
   listPrismaVenueVerificationAudits,
   verifyPrismaAdminVenue,
 } from "@/lib/prismaRepository";
-import { verifyAdminVenue } from "@/lib/mockStore";
+import { listAdminVenueVerificationAudits, verifyAdminVenue } from "@/lib/mockStore";
 import { apiError, requireRole } from "@/lib/partnerAuth";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -21,7 +21,9 @@ export async function GET(
   const auth = await requireRole(request, "ADMIN");
   if (!auth.ok) return auth.response;
   if (!isPrismaPersistenceEnabled()) {
-    return apiError(503, "PERSISTENCE_DISABLED", "Verifikasiya audit tarixçəsi üçün PostgreSQL aktiv olmalıdır.");
+    const { venueId } = await params;
+    if (!UUID_PATTERN.test(venueId)) return apiError(400, "INVALID_VENUE_ID", "Məkan identifikatoru düzgün deyil.");
+    return NextResponse.json({ items: listAdminVenueVerificationAudits(venueId) });
   }
   const databaseAdmin = await getDatabaseAdmin(auth.user.phone);
   if (!databaseAdmin) return apiError(403, "FORBIDDEN", "Verifikasiya audit tarixçəsinə giriş üçün administrator bazada təsdiqlənməlidir.");
@@ -57,7 +59,7 @@ export async function POST(
         if (!databaseAdmin) return { status: 403 as const, code: "FORBIDDEN", message: "Administrator hesabı bazada təsdiqlənməyib." };
         return verifyPrismaAdminVenue(venueId, raw.decision as "APPROVE" | "REJECT", reason, databaseAdmin.id);
       })()
-    : verifyAdminVenue(venueId, raw.decision, reason);
+    : verifyAdminVenue(venueId, raw.decision, reason, auth.user);
   if (result.status !== 200) return apiError(result.status, result.code, result.message);
   return NextResponse.json(result.venue);
 }
