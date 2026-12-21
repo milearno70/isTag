@@ -39,7 +39,7 @@ vi.mock("@/lib/redisState", () => ({
 import { POST } from "./route";
 
 function webhookRequest(payload: Record<string, unknown>, signature = "test-signature") {
-  const rawBody = JSON.stringify(payload);
+  const rawBody = JSON.stringify({ currency: "AZN", ...payload });
   return new NextRequest("http://localhost/api/v1/payments/webhook", {
     method: "POST",
     headers: {
@@ -117,21 +117,6 @@ describe("POST /api/v1/payments/webhook", () => {
   });
 
   it("does not extend the Redis reservation lock when a late payment is refunded", async () => {
-    mocks.confirmPrismaPayment.mockResolvedValue({ booking_status: "EXPIRED" });
-    const response = await POST(webhookRequest({
-      reservationId: "reservation-late",
-      outcome: "PAID",
-      amountQepik: 2500,
-      provider: "sandbox",
-      providerTransactionId: "tx-late",
-      idempotencyKey: "provider-event-late",
-    }));
-
-    expect(response.status).toBe(204);
-    expect(mocks.extendReservationLock).not.toHaveBeenCalled();
-  });
-
-  it("does not extend a reservation lock for a late payment that is refunded", async () => {
     mocks.confirmPrismaPayment.mockResolvedValue({ booking_status: "EXPIRED" });
     const response = await POST(webhookRequest({
       reservationId: "reservation-late",
