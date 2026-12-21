@@ -104,6 +104,7 @@ export async function POST(request: NextRequest) {
       previous.startsAt.getTime() === startsAt.getTime() &&
       previous.endsAt.getTime() === endsAt.getTime() &&
       previous.partySize === partySize &&
+      previous.customerNote === customerNote &&
       (!tableId || previous.tableId === tableId);
     if (!sameRequest) return apiError("IDEMPOTENCY_CONFLICT", "Idempotency-Key fərqli rezervasiya məlumatları ilə təkrar istifadə edilib.", 409);
     return NextResponse.json({ ...previous, qrTokenRequired: true }, { status: 200 });
@@ -200,7 +201,41 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ...reservation, qrToken }, { status: 201 });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
-    if (code === "P2002" || code === "P2004" || (error instanceof Error && /exclusion|overlap|23P01/i.test(error.message))) {
+
+    // A concurrent request with the same key may win the unique-index race after
+    // both requests pass the initial lookup. Resolve that race as an idempotent replay.
+    if (code === "P2002") {
+      const racedReservation = await prisma.tableReservation.findUnique({ where: { idempotencyKey } });
+      if (racedReservation) {
+        const sameRequest =
+          racedReservation.userId === databaseUser.id &&
+          racedReservation.venueId === venueId &&
+          racedReservation.reservationDate.toISOString().slice(0, 10) === date &&
+          racedReservation.startsAt.getTime() === startsAt.getTime() &&
+          racedReservation.endsAt.getTime() === endsAt.getTime() &&
+          racedReservation.partySize === partySize &&
+          racedReservation.customerNote === customerNote &&
+          (!tableId || racedReservation.tableId === tableId);
+
+        if (!sameRequest) {
+          return apiError("IDEMPOTENCY_CONFLICT", "Idempotency-Key fərqli rezervasiya məlumatları ilə təkrar istifadə edilib.", 409);
+        }
+        return NextResponse.json({ ...racedReservation, qrTokenRequired: true }, { status: 200 });
+      }
+      // A different unique constraint (for example booking-code collision) is not
+      // an availability conflict and must remain visible to error handling.
+      throw error;
+    }
+
+    const isTableOverlap =
+      code === "P2004" &&
+      error instanceof Error &&
+      /table_reservations_no_overlap/i.test(error.message);
+    const isPostgresExclusion =
+      error instanceof Error &&
+      /table_reservations_no_overlap|23P01|exclusion.*overlap/i.test(error.message);
+
+    if (isTableOverlap || isPostgresExclusion) {
       return apiError("NO_TABLE_AVAILABLE", "Bu masa artıq başqa rezervasiya tərəfindən tutulub. Başqa vaxt seçin.", 409);
     }
     throw error;
