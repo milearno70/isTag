@@ -130,7 +130,7 @@ The maintenance handler now processes expired waitlist offers individually. The 
 ## Latest head verification — 2026-12-21
 
 - Application-code commit covered by the latest full CI run: `2d2c1a76fc29a6d49244bfbd50d4af4ce427d138`.
-- Three subsequent documentation-only commits update the progress, readiness and release-checklist records; current branch head is `51ab6afe431e617d70cc9def22c4464bd2d04078`.
+- Subsequent documentation-only commits update progress, readiness and release-checklist records; they do not change application code or workflow configuration. Re-run CI on the final branch head before merge.
 - All four required GitHub Actions workflows passed on the application-code commit above:
   - Database integration checks — run `50814973625`.
   - Production configuration validation — run `50814973531`.
