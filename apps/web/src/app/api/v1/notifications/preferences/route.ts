@@ -42,21 +42,44 @@ export async function PATCH(request: NextRequest) {
   }
 
   const preference = await prisma.$transaction(async (tx) => {
+    const previous = await tx.notificationPreference.findUnique({
+      where: { userId: dbUser.id },
+      select: { smsEnabled: true, smsConsentAt: true, smsConsentSource: true },
+    });
+    const wasEnabled = previous?.smsEnabled ?? false;
+    const consentAt = enabled
+      ? (wasEnabled ? previous?.smsConsentAt ?? new Date() : new Date())
+      : null;
+    const consentSource = enabled
+      ? (wasEnabled ? previous?.smsConsentSource ?? "account_settings" : "account_settings")
+      : null;
+
     const updated = await tx.notificationPreference.upsert({
       where: { userId: dbUser.id },
       create: {
         userId: dbUser.id,
         smsEnabled: enabled,
-        smsConsentAt: enabled ? new Date() : null,
-        smsConsentSource: enabled ? "account_settings" : null,
+        smsConsentAt: consentAt,
+        smsConsentSource: consentSource,
       },
       update: {
         smsEnabled: enabled,
-        smsConsentAt: enabled ? new Date() : null,
-        smsConsentSource: enabled ? "account_settings" : null,
+        smsConsentAt: consentAt,
+        smsConsentSource: consentSource,
       },
       select: { smsEnabled: true, smsConsentAt: true, smsConsentSource: true },
     });
+
+    if (wasEnabled !== enabled) {
+      await tx.notificationConsentAudit.create({
+        data: {
+          userId: dbUser.id,
+          action: enabled ? "GRANTED" : "REVOKED",
+          source: "account_settings",
+        },
+      });
+    }
+
     if (!enabled) {
       await tx.notificationDelivery.updateMany({
         where: {
