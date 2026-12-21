@@ -20,6 +20,17 @@ export async function POST(
   if (!dbUser) return error("USER_NOT_FOUND", "İstifadəçi tapılmadı.", 404);
 
   const result = await prisma.$transaction(async (tx) => {
+    // Keep lock order consistent with acceptance and expiry maintenance:
+    // waitlist row first, then its temporary table reservation.
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id
+      FROM waitlist_entries
+      WHERE id = ${waitlistId}::uuid
+        AND user_id = ${dbUser.id}::uuid
+      FOR UPDATE
+    `;
+    if (!locked.length) return { kind: "not-found" as const };
+
     const entry = await tx.waitlistEntry.findFirst({
       where: { id: waitlistId, userId: dbUser.id },
       select: { id: true, status: true },
