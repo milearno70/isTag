@@ -69,6 +69,7 @@ export function PartnerTableReservations() {
   }, [firebaseUser]);
 
   const loadSpecialHours = useCallback(async () => {
+    await Promise.resolve();
     if (!specialHoursVenueId) { setSpecialHours([]); return; }
     setSpecialBusy(true);
     const fromDate = bakuToday();
