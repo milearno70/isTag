@@ -184,7 +184,7 @@ No production migration, live provider payment/refund, staging deployment or pro
 - [x] Add partner E2E coverage for policy read/write and invalid policy rejection; expand customer cancellation cutoff route tests.
 - [x] Add dedicated partner UI and customer-facing policy disclosure.
 - [ ] Align scheduled no-show maintenance with the per-venue grace setting.
-- [ ] Implement a database-enforced table turnover/cleaning buffer.
+- [x] Implement a database-enforced table turnover/cleaning buffer with trigger-maintained `blocked_until`, exclusion constraint, availability projection and regression tests.
 - [ ] Define and implement overnight restaurant hours with timezone boundary tests.
 - [ ] Implement a separate table-reservation payment/deposit/refund lifecycle before enabling table deposits.
 - [ ] Run all four CI workflows on the final Phase 3 application-code head and review any failures before marking the phase complete.
