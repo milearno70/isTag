@@ -98,7 +98,7 @@ BEGIN
     IF p_gross_amount <> (
       SELECT b.total_amount - COALESCE(SUM(p.gross_amount), 0)
         FROM bookings b LEFT JOIN payments p
-          ON p.booking_id = b.id AND p.status = 'SUCCEEDED'
+          ON p.booking_id = b.id AND p.status IN ('SUCCEEDED', 'PARTIALLY_REFUNDED', 'REFUNDED')
        WHERE b.id = v_booking.id
        GROUP BY b.total_amount
     ) THEN
