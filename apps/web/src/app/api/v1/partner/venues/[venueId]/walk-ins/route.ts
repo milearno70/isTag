@@ -119,7 +119,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   } catch (err) {
     if (err && typeof err === "object" && "code" in err) {
       const code = String(err.code);
-      if (code === "P2002") return error("IDEMPOTENCY_CONFLICT", "Bu walk-in əməliyyatı artıq qeydə alınıb.", 409);
+      if (code === "P2002") {
+        const replay = await prisma.tableReservation.findUnique({ where: { idempotencyKey } });
+        if (replay && replay.venueId === venueId && replay.createdByUserId === dbUser.id && replay.source === "WALK_IN") {
+          return NextResponse.json({ reservation: replay, idempotentReplay: true }, { status: 200 });
+        }
+        return error("IDEMPOTENCY_CONFLICT", "Bu walk-in əməliyyatı artıq qeydə alınıb.", 409);
+      }
       if (code === "P2004" || ("message" in err && /exclusion|23P01/i.test(String(err.message)))) return error("TABLE_CONFLICT", "Masa eyni vaxtda başqa rezervasiya üçün tutuldu. Yenidən cəhd edin.", 409);
     }
     throw err;

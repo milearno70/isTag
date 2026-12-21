@@ -62,21 +62,26 @@ export function PartnerTableReservations() {
     setMessage("");
     if (!walkInVenueId) { setMessage("Əvvəlcə restoran seçin."); return; }
     setWalkInBusy(true);
-    const requestHeaders = await headers();
-    requestHeaders["Idempotency-Key"] = crypto.randomUUID();
-    const response = await fetch(`/api/v1/partner/venues/${encodeURIComponent(walkInVenueId)}/walk-ins`, {
-      method: "POST", headers: requestHeaders,
-      body: JSON.stringify({ customerName: walkInName, customerPhone: walkInPhone || undefined, partySize: Number(walkInPartySize) }),
-    });
-    const data = await response.json().catch(() => null);
-    if (!response.ok) setMessage(data?.message || "Walk-in qeydiyyatı alınmadı.");
-    else {
-      setWalkInName("");
-      setWalkInPhone("");
-      setMessage("Walk-in qeydiyyatı tamamlandı. Masa avtomatik seçildi və əməliyyat audit jurnalına yazıldı.");
-      await load();
+    try {
+      const requestHeaders = await headers();
+      requestHeaders["Idempotency-Key"] = crypto.randomUUID();
+      const response = await fetch(`/api/v1/partner/venues/${encodeURIComponent(walkInVenueId)}/walk-ins`, {
+        method: "POST", headers: requestHeaders,
+        body: JSON.stringify({ customerName: walkInName, customerPhone: walkInPhone || undefined, partySize: Number(walkInPartySize) }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) setMessage(data?.message || "Walk-in qeydiyyatı alınmadı.");
+      else {
+        setWalkInName("");
+        setWalkInPhone("");
+        setMessage("Walk-in qeydiyyatı tamamlandı. Masa avtomatik seçildi və əməliyyat audit jurnalına yazıldı.");
+        await load();
+      }
+    } catch {
+      setMessage("Şəbəkə xətası: walk-in qeydiyyatı təsdiqlənmədi. Rezervasiya siyahısını yeniləyərək yoxlayın.");
+    } finally {
+      setWalkInBusy(false);
     }
-    setWalkInBusy(false);
   }
 
   async function checkIn(event: React.FormEvent<HTMLFormElement>) {
