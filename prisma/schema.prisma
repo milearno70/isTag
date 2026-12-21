@@ -154,6 +154,7 @@ model Venue {
   id             String        @id @default(uuid()) @db.Uuid
   ownerId        String?       @map("owner_id") @db.Uuid
   name           String        @db.VarChar(180)
+  timeZone       String        @default("Asia/Baku") @map("time_zone") @db.VarChar(64)
   slug           String        @unique @db.VarChar(200)
   category       VenueCategory
   status         VenueStatus   @default(APPROVED)
