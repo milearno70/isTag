@@ -54,7 +54,7 @@
 - [ ] Add operator role separation (read-only support vs replay-capable super-admin) before delegating access to support staff.
 - [ ] Add audit retention/export policy and alerting for DEAD count, oldest PENDING age and repeated provider failures.
 - [x] Add automated worker tests for provider misconfiguration, successful webhook delivery, transient provider failure/backoff and DEAD-letter transition.
-- [x] Classify provider HTTP failures: permanent 4xx responses dead-letter immediately; 408/409/425/429 and 5xx remain retryable.
+- [x] Classify provider HTTP failures: permanent 4xx responses dead-letter immediately; 408/425/429 and 5xx remain retryable.
 - [x] Fence worker completion/failure updates with the claimed lease timestamp so a stale worker cannot overwrite a reclaimed delivery.
 - [x] Add unit tests for timeout retry, permanent 4xx, 429 rate-limit retry, expired PROCESSING lease reclamation and stale-worker update rejection.
 - [x] Add automated coverage for network timeouts, 4xx classification and stale PROCESSING lease reclamation.
@@ -65,7 +65,7 @@
 - [ ] Define overnight opening hours, turnover buffers and no-show grace with restaurant operators.
 - [ ] Add allocation explanation and auditable staff reassignment only after domain policy is agreed.
 - [ ] Expand partner analytics with well-defined, source-backed metrics.
-- [ ] Add notification outbox/provider delivery only with real provider configuration.
+- [x] Add the transactional SMS outbox, customer opt-in/out, provider worker, DEAD-letter monitor and controlled replay; live provider sandbox validation remains a release gate.
 - [ ] Verify optional table deposits in provider sandbox if pilot partners require them.
 - [ ] Complete venue verification audit trail/profile completeness.
 - [ ] Run mobile/accessibility QA and real device/browser coverage.
@@ -100,3 +100,11 @@ The maintenance handler now processes expired waitlist offers individually. The 
 - Added lease fencing to both success and failure state updates using the `locked_at` value returned by the claim query. A late response from a worker whose lease was reclaimed now affects zero rows and is not counted as a delivery/retry/dead transition.
 - Expanded unit tests for timeout, permanent 400, retryable 429, expired PROCESSING lease reclamation and stale-worker update rejection.
 - The latest changes are on the Draft PR branch. Fresh CI for the current head is required; mocked unit tests are not a substitute for a real provider sandbox or PostgreSQL multi-worker integration test.
+
+
+## SMS consent audit hardening — 2026-12-21
+
+- Added a PostgreSQL-backed consent event history for explicit SMS grants and revocations, written atomically with preference changes.
+- Repeated opt-in requests now preserve the original consent timestamp; a fresh timestamp is created only when consent is granted after a revocation.
+- Added E2E assertions for grant/revoke audit persistence, including the customer settings switch. Consent audit fixtures are cleaned up by the test.
+- The consent history is separate from delivery replay audits. It does not claim legal compliance by itself; retention, privacy notice wording and jurisdiction-specific review remain release gates.
