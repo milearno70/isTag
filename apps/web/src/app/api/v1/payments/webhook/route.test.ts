@@ -131,6 +131,33 @@ describe("POST /api/v1/payments/webhook", () => {
     expect(mocks.extendReservationLock).not.toHaveBeenCalled();
   });
 
+  it("uses the provider transaction ID as the stable Stripe idempotency identity", async () => {
+    mocks.verifyStripeWebhookSignature.mockReturnValue(true);
+    const payload = {
+      id: "evt-1",
+      type: "checkout.session.completed",
+      data: { object: {
+        metadata: { reservationId: "reservation-1" },
+        payment_status: "paid",
+        amount_total: 2500,
+        currency: "azn",
+        payment_intent: "pi_123",
+      } },
+    };
+    const response = await POST(new NextRequest("http://localhost/api/v1/payments/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": "test-stripe-signature" },
+      body: JSON.stringify(payload),
+    }));
+
+    expect(response.status).toBe(204);
+    expect(mocks.confirmPrismaPayment).toHaveBeenCalledWith(expect.objectContaining({
+      provider: "stripe",
+      providerTransactionId: "pi_123",
+      idempotencyKey: "stripe:pi_123",
+    }));
+  });
+
   it("rejects a Stripe success callback with a non-AZN currency", async () => {
     mocks.verifyStripeWebhookSignature.mockReturnValue(true);
     const payload = {

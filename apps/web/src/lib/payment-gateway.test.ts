@@ -1,11 +1,18 @@
 import crypto from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   signEpointPayload,
   verifyEpointWebhook,
   verifyGenericHmacWebhookSignature,
   verifyStripeWebhookSignature,
+  verifyHostedPaymentStatus,
 } from "./paymentGateway";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("payment webhook signature verification", () => {
   it("accepts a valid generic HMAC-SHA256 signature and rejects a modified payload", () => {
@@ -61,5 +68,52 @@ describe("payment webhook signature verification", () => {
     const missingCurrencyB64 = Buffer.from(JSON.stringify(missingCurrency), "utf8").toString("base64");
     const missingCurrencySignature = signEpointPayload(missingCurrencyB64, privateKey);
     expect(verifyEpointWebhook(missingCurrencyB64, missingCurrencySignature, privateKey)).toEqual({ ok: false });
+  });
+});
+
+describe("hosted payment status verification", () => {
+  it("requires AZN and a real Epoint transaction identifier", async () => {
+    vi.stubEnv("EPOINT_PUBLIC_KEY", "epoint-public-test");
+    vi.stubEnv("EPOINT_PRIVATE_KEY", "epoint-private-test");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "success", amount: "25.50", currency: "AZN", transaction_id: "epoint-tx-verified",
+    }), { status: 200 })));
+
+    await expect(verifyHostedPaymentStatus({ gateway: "epoint", reservationId: "booking-1" }))
+      .resolves.toMatchObject({ verified: true, amountQepik: 2550, providerTransactionId: "epoint-tx-verified" });
+  });
+
+  it("rejects Epoint status responses without explicit currency or transaction ID", async () => {
+    vi.stubEnv("EPOINT_PUBLIC_KEY", "epoint-public-test");
+    vi.stubEnv("EPOINT_PRIVATE_KEY", "epoint-private-test");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "success", amount: "25.50", transaction_id: "epoint-tx-no-currency",
+    }), { status: 200 })));
+
+    await expect(verifyHostedPaymentStatus({ gateway: "epoint", reservationId: "booking-1" }))
+      .resolves.toMatchObject({ verified: false, outcome: "FAILED" });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "success", amount: "25.50", currency: "AZN",
+    }), { status: 200 })));
+    await expect(verifyHostedPaymentStatus({ gateway: "epoint", reservationId: "booking-1" }))
+      .resolves.toMatchObject({ verified: false, outcome: "FAILED" });
+  });
+
+  it("requires Stripe PaymentIntent identity for return verification", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_istag");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      payment_status: "paid", currency: "azn", metadata: { reservationId: "booking-1" },
+      amount_total: 2550, payment_intent: "pi_return_1",
+    }), { status: 200 })));
+
+    await expect(verifyHostedPaymentStatus({ gateway: "stripe", reservationId: "booking-1", sessionId: "cs_test_1" }))
+      .resolves.toMatchObject({ verified: true, amountQepik: 2550, providerTransactionId: "pi_return_1" });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      payment_status: "paid", currency: "azn", metadata: { reservationId: "booking-1" }, amount_total: 2550,
+    }), { status: 200 })));
+    await expect(verifyHostedPaymentStatus({ gateway: "stripe", reservationId: "booking-1", sessionId: "cs_test_1" }))
+      .resolves.toMatchObject({ verified: false, outcome: "FAILED" });
   });
 });
