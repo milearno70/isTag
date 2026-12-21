@@ -141,35 +141,39 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
     skipped: false,
   };
 
-  for (const delivery of deliveries) {
-    try {
-      const providerMessageId = await send(delivery);
-      await prisma.notificationDelivery.updateMany({
-        where: { id: delivery.id, status: "PROCESSING" },
-        data: {
-          status: "DELIVERED",
-          deliveredAt: new Date(),
-          lockedAt: null,
-          providerMessageId,
-          lastError: null,
-        },
-      });
-      result.delivered += 1;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "UNKNOWN_DELIVERY_ERROR";
-      const terminal = delivery.attempts >= 5;
-      await prisma.notificationDelivery.updateMany({
-        where: { id: delivery.id, status: "PROCESSING" },
-        data: {
-          status: terminal ? "DEAD" : "PENDING",
-          availableAt: new Date(Date.now() + retryDelayMs(delivery.attempts)),
-          lockedAt: null,
-          lastError: message.slice(0, 1000),
-        },
-      });
-      if (terminal) result.dead += 1;
-      else result.retried += 1;
-    }
+  const concurrency = 5;
+  for (let offset = 0; offset < deliveries.length; offset += concurrency) {
+    const batch = deliveries.slice(offset, offset + concurrency);
+    await Promise.all(batch.map(async (delivery) => {
+      try {
+        const providerMessageId = await send(delivery);
+        await prisma.notificationDelivery.updateMany({
+          where: { id: delivery.id, status: "PROCESSING" },
+          data: {
+            status: "DELIVERED",
+            deliveredAt: new Date(),
+            lockedAt: null,
+            providerMessageId,
+            lastError: null,
+          },
+        });
+        result.delivered += 1;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "UNKNOWN_DELIVERY_ERROR";
+        const terminal = delivery.attempts >= 5;
+        await prisma.notificationDelivery.updateMany({
+          where: { id: delivery.id, status: "PROCESSING" },
+          data: {
+            status: terminal ? "DEAD" : "PENDING",
+            availableAt: new Date(Date.now() + retryDelayMs(delivery.attempts)),
+            lockedAt: null,
+            lastError: message.slice(0, 1000),
+          },
+        });
+        if (terminal) result.dead += 1;
+        else result.retried += 1;
+      }
+    }));
   }
 
   const exhausted = await prisma.notificationDelivery.updateMany({
