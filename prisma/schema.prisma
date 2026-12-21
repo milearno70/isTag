@@ -27,6 +27,12 @@ enum VenueStatus {
   ARCHIVED
 }
 
+enum VenueMediaStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum MenuItemKind {
   MENU_SET
   EXTRA
@@ -153,6 +159,8 @@ model User {
   loyaltyAccount LoyaltyAccount?
   qrCheckIns QRCheckIn[] @relation("QRCheckedInBy")
   venueVerificationAudits VenueVerificationAudit[] @relation("VenueVerificationAuditActor")
+  venueMediaAudits VenueMediaAudit[] @relation("VenueMediaAuditActor")
+  reviewedVenueCoverImages Venue[] @relation("VenueCoverImageReviewer")
 
   @@index([role])
   @@index([venueId])
@@ -181,6 +189,10 @@ model Venue {
   latitude       Decimal?      @db.Decimal(9, 6)
   longitude      Decimal?      @db.Decimal(9, 6)
   coverUrl       String?       @map("cover_url") @db.VarChar(500)
+  coverImageStatus VenueMediaStatus @default(APPROVED) @map("cover_image_status")
+  coverImageRejectionReason String? @map("cover_image_rejection_reason") @db.VarChar(500)
+  coverImageReviewedAt DateTime? @map("cover_image_reviewed_at") @db.Timestamptz(3)
+  coverImageReviewerId String? @map("cover_image_reviewer_id") @db.Uuid
   description    String        @db.Text
   ratingAverage  Decimal       @default(0) @map("rating_average") @db.Decimal(3, 2)
   reviewCount    Int           @default(0) @map("review_count")
@@ -202,6 +214,8 @@ model Venue {
   cancellationPolicy CancellationPolicy?
   tableReservationPolicy TableReservationPolicy?
   verificationAudits VenueVerificationAudit[]
+  mediaAudits VenueMediaAudit[]
+  coverImageReviewer User? @relation("VenueCoverImageReviewer", fields: [coverImageReviewerId], references: [id], onDelete: SetNull)
 
   @@index([status, category])
   @@index([district])
@@ -749,4 +763,22 @@ model VenueVerificationAudit {
   @@index([venueId, createdAt])
   @@index([actorUserId, createdAt])
   @@map("venue_verification_audits")
+}
+
+
+model VenueMediaAudit {
+  id             String          @id @default(uuid()) @db.Uuid
+  venueId        String          @map("venue_id") @db.Uuid
+  actorUserId    String          @map("actor_user_id") @db.Uuid
+  imageUrl       String          @map("image_url") @db.VarChar(500)
+  previousStatus VenueMediaStatus @map("previous_status")
+  newStatus      VenueMediaStatus @map("new_status")
+  reason         String?         @db.VarChar(500)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  venue          Venue           @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  actor          User            @relation("VenueMediaAuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([venueId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("venue_media_audits")
 }
