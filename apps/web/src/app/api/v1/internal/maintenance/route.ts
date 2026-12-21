@@ -62,21 +62,33 @@ export async function POST(request: NextRequest) {
       });
       if (!entry) return { expired: false, promoted: false };
 
-      await tx.waitlistEntry.update({
-        where: { id: entry.id },
-        data: { status: "EXPIRED", offeredTableId: null, offerExpiresAt: null },
-      });
-      await tx.tableReservation.updateMany({
-        where: { idempotencyKey: `waitlist:${entry.id}`, status: "HELD" },
-        data: { status: "EXPIRED", expiresAt: null },
-      });
+      if (!entry.offeredTableId) {
+        await tx.waitlistEntry.update({
+          where: { id: entry.id },
+          data: { status: "EXPIRED", offeredTableId: null, offerExpiresAt: null },
+        });
+        await tx.tableReservation.updateMany({
+          where: { idempotencyKey: `waitlist:${entry.id}`, status: "HELD" },
+          data: { status: "EXPIRED", expiresAt: null },
+        });
+        return { expired: true, promoted: false };
+      }
 
-      if (!entry.offeredTableId) return { expired: true, promoted: false };
       const table = await tx.restaurantTable.findUnique({
         where: { id: entry.offeredTableId },
         select: { id: true, venueId: true, name: true, capacity: true, minCapacity: true, isActive: true },
       });
-      if (!table?.isActive || table.venueId !== entry.venueId) return { expired: true, promoted: false };
+      if (!table?.isActive || table.venueId !== entry.venueId) {
+        await tx.waitlistEntry.update({
+          where: { id: entry.id },
+          data: { status: "EXPIRED", offeredTableId: null, offerExpiresAt: null },
+        });
+        await tx.tableReservation.updateMany({
+          where: { idempotencyKey: `waitlist:${entry.id}`, status: "HELD" },
+          data: { status: "EXPIRED", expiresAt: null },
+        });
+        return { expired: true, promoted: false };
+      }
 
       const nextIds = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT id
@@ -91,10 +103,20 @@ export async function POST(request: NextRequest) {
         LIMIT 1
         FOR UPDATE SKIP LOCKED
       `;
-      if (!nextIds.length) return { expired: true, promoted: false };
+      if (!nextIds.length) {
+        await tx.waitlistEntry.update({
+          where: { id: entry.id },
+          data: { status: "EXPIRED", offeredTableId: null, offerExpiresAt: null },
+        });
+        await tx.tableReservation.updateMany({
+          where: { idempotencyKey: `waitlist:${entry.id}`, status: "HELD" },
+          data: { status: "EXPIRED", expiresAt: null },
+        });
+        return { expired: true, promoted: false };
+      }
 
       const next = await tx.waitlistEntry.findUnique({ where: { id: nextIds[0].id } });
-      if (!next) return { expired: true, promoted: false };
+      if (!next) return { expired: false, promoted: false };
 
       // Recheck the table interval before creating the hold. The database exclusion
       // constraint remains the final protection against a concurrent reservation.
@@ -107,7 +129,24 @@ export async function POST(request: NextRequest) {
         },
         select: { id: true },
       });
-      if (conflict) return { expired: true, promoted: false };
+      if (conflict) {
+        // Keep the expired offer row and table reference as a retry marker. The
+        // next maintenance pass can promote once the competing reservation clears.
+        await tx.tableReservation.updateMany({
+          where: { idempotencyKey: `waitlist:${entry.id}`, status: "HELD" },
+          data: { status: "EXPIRED", expiresAt: null },
+        });
+        return { expired: false, promoted: false };
+      }
+
+      await tx.waitlistEntry.update({
+        where: { id: entry.id },
+        data: { status: "EXPIRED", offeredTableId: null, offerExpiresAt: null },
+      });
+      await tx.tableReservation.updateMany({
+        where: { idempotencyKey: `waitlist:${entry.id}`, status: "HELD" },
+        data: { status: "EXPIRED", expiresAt: null },
+      });
 
       const offerExpiresAt = new Date(now.getTime() + 10 * 60_000);
       await tx.tableReservation.create({
