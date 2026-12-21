@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { isValidOpeningTimeRange } from "@/lib/openingHours";
 
 function error(code: string, message: string, status: number) {
   return NextResponse.json({ code, message, details: [] }, { status });
@@ -53,9 +54,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const closesAt = input.closesAt;
   const note = typeof input.note === "string" ? input.note.trim().slice(0, 250) : null;
   if (!date) return error("INVALID_DATE", "Tarix YYYY-MM-DD formatında olmalıdır.", 422);
-  if (!isClosed && (typeof opensAt !== "string" || typeof closesAt !== "string" ||
-    !/^([01]\d|2[0-3]):[0-5]\d$/.test(opensAt) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(closesAt) || closesAt <= opensAt)) {
-    return error("INVALID_HOURS", "Açılış və bağlanış vaxtı HH:MM formatında olmalıdır.", 422);
+  if (!isClosed && !isValidOpeningTimeRange(opensAt, closesAt)) {
+    return error("INVALID_HOURS", "Vaxtlar HH:MM formatında və fərqli olmalıdır. Bağlanışın açılışdan əvvəl olması gecəyarısından sonrakı bağlanmanı bildirir.", 422);
   }
   const item = await prisma.specialOpeningHour.upsert({
     where: { venueId_date: { venueId, date } },
