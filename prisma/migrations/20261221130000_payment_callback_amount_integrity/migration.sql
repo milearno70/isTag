@@ -26,6 +26,7 @@ DECLARE
   v_comm_amt NUMERIC(12,2);
   v_net_amt NUMERIC(12,2);
   v_pay_id UUID;
+  v_refund_reason TEXT;
 BEGIN
   IF p_booking_id IS NULL
      OR COALESCE(BTRIM(p_provider), '') = ''
@@ -37,8 +38,7 @@ BEGIN
     RAISE EXCEPTION 'Invalid payment callback fields' USING ERRCODE = '22023';
   END IF;
 
-  -- A repeated provider event is accepted only when every payment identity
-  -- attribute matches the original committed payment.
+  -- Replays must match the complete immutable payment identity.
   SELECT p.id, p.booking_id, p.provider, p.provider_tx_id, p.idempotency_key,
          p.gross_amount, b.status, p.commission_amount, p.net_venue_amount
     INTO v_existing_pay
@@ -57,17 +57,12 @@ BEGIN
        OR v_existing_pay.gross_amount <> p_gross_amount THEN
       RAISE EXCEPTION 'Payment callback identity or amount mismatch' USING ERRCODE = 'P0001';
     END IF;
-
-    RETURN QUERY SELECT
-      v_existing_pay.id,
-      v_existing_pay.status,
-      v_existing_pay.commission_amount,
-      v_existing_pay.net_venue_amount,
-      TRUE;
+    RETURN QUERY SELECT v_existing_pay.id, v_existing_pay.status,
+      v_existing_pay.commission_amount, v_existing_pay.net_venue_amount, TRUE;
     RETURN;
   END IF;
 
-  -- Lock the booking before validating its payable state and expected amount.
+  -- Lock booking before checking its state and expected amount.
   SELECT b.id, b.venue_id, b.hall_id, b.event_date, b.slot, b.status,
          b.booking_code, b.deposit_amount, b.currency, b.expires_at
     INTO v_booking
@@ -79,16 +74,24 @@ BEGIN
     RAISE EXCEPTION 'Booking not found' USING ERRCODE = 'P0002';
   END IF;
 
-  IF v_booking.status <> 'HELD' THEN
-    RAISE EXCEPTION 'Booking is not payable in its current state' USING ERRCODE = 'P0001';
-  END IF;
-
-  IF v_booking.expires_at IS NULL OR v_booking.expires_at <= NOW() THEN
-    RAISE EXCEPTION 'Booking payment hold has expired' USING ERRCODE = 'P0001';
-  END IF;
-
   IF v_booking.currency <> 'AZN' OR p_gross_amount <> v_booking.deposit_amount THEN
     RAISE EXCEPTION 'Payment amount or currency does not match booking deposit' USING ERRCODE = 'P0001';
+  END IF;
+
+  -- Do not lose a real provider charge when the customer pays after the hold
+  -- expired or after cancellation. Persist it and create a refund request.
+  IF v_booking.status = 'HELD' AND
+     (v_booking.expires_at IS NULL OR v_booking.expires_at <= NOW()) THEN
+    UPDATE bookings SET status = 'EXPIRED', updated_at = NOW() WHERE id = v_booking.id;
+    v_booking.status := 'EXPIRED';
+  END IF;
+
+  IF v_booking.status = 'HELD' THEN
+    NULL; -- eligible for normal confirmation below
+  ELSIF v_booking.status IN ('EXPIRED', 'CANCELLED', 'CONFIRMED') THEN
+    v_refund_reason := 'Payment received for booking in state ' || v_booking.status::text;
+  ELSE
+    RAISE EXCEPTION 'Booking is not payable in its current state' USING ERRCODE = 'P0001';
   END IF;
 
   SELECT COALESCE(v.commission_rate, 10.00)
@@ -111,25 +114,29 @@ BEGIN
   )
   RETURNING id INTO v_pay_id;
 
-  UPDATE bookings
-     SET status = 'CONFIRMED',
-         expires_at = NULL,
-         updated_at = NOW()
-   WHERE id = v_booking.id;
+  IF v_refund_reason IS NOT NULL THEN
+    INSERT INTO refunds (
+      id, payment_id, booking_id, amount, reason, status, created_at, updated_at
+    )
+    VALUES (
+      gen_random_uuid(), v_pay_id, v_booking.id, p_gross_amount,
+      v_refund_reason, 'REQUESTED', NOW(), NOW()
+    );
+  ELSE
+    UPDATE bookings
+       SET status = 'CONFIRMED', expires_at = NULL, updated_at = NOW()
+     WHERE id = v_booking.id;
 
-  UPDATE availability_calendar
-     SET status = 'BOOKED',
-         note = 'Booked by ' || v_booking.booking_code,
-         updated_at = NOW()
-   WHERE hall_id = v_booking.hall_id
-     AND date = v_booking.event_date
-     AND (v_booking.slot = 'FULL_DAY' OR slot = v_booking.slot);
+    UPDATE availability_calendar
+       SET status = 'BOOKED',
+           note = 'Booked by ' || v_booking.booking_code,
+           updated_at = NOW()
+     WHERE hall_id = v_booking.hall_id
+       AND date = v_booking.event_date
+       AND (v_booking.slot = 'FULL_DAY' OR slot = v_booking.slot);
+  END IF;
 
-  RETURN QUERY SELECT
-    v_pay_id,
-    'CONFIRMED'::"BookingStatus",
-    v_comm_amt,
-    v_net_amt,
-    FALSE;
+  RETURN QUERY SELECT v_pay_id, v_booking.status,
+    v_comm_amt, v_net_amt, FALSE;
 END;
 $$;
