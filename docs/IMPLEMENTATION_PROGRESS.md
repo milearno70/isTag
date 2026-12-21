@@ -24,6 +24,8 @@
 - [x] Updated waitlist join to re-read the winning active entry after a unique-index race.
 - [x] Added customer-owned waitlist cancellation; cancelling an OFFERED entry releases its unaccepted HELD table reservation in the same transaction.
 - [x] Added Playwright coverage for concurrent waitlist joins, duplicate replay, customer leave and idempotent repeated cancellation.
+- [x] Replaced per-slot availability COUNT queries with one eligible-table/reservation read per requested Baku day and in-memory half-open interval calculations.
+- [x] Added pure interval-overlap unit tests and PostgreSQL-backed availability E2E coverage before/after a real reservation.
 
 ## Verified priority defect
 
@@ -34,7 +36,7 @@
 - [x] Make waitlist join deduplication race-safe with a migration and safe duplicate handling.
 - [x] Add customer waitlist leave/cancel endpoint.
 - [ ] Promote the next eligible waitlist entry after an offer expires; current maintenance expires the old offer but does not yet re-offer the released interval.
-- [ ] Optimize availability calculation to avoid one database count query per time slot.
+- [x] Optimize availability calculation to avoid one database count query per time slot; one bounded relation query now feeds all 30-minute slot calculations.
 - [ ] Define overnight opening hours, turnover buffers and no-show grace with restaurant operators.
 - [ ] Add allocation explanation and auditable staff reassignment only after domain policy is agreed.
 - [ ] Expand partner analytics with well-defined, source-backed metrics.
@@ -48,15 +50,16 @@
 ## Tests and evidence
 
 - GitHub Actions for the idempotency-only commit `113aba76bc0d38a5c04a0b458df96c5af982ec41` passed all four workflows (runs `50768911893`, `50768912039`, `50768912021`, `50768911966`); Playwright reported 15 passed and explicitly passed the concurrent booking replay regression.
-- GitHub Actions for the waitlist integrity commit `f4487a1be7d0a0a82c517b8d03900fdb24f8da65` passed all four workflows:
-  - Database integration checks: run `50769715587`, success.
-  - Production configuration validation: run `50769715315`, success.
-  - Restaurant Platform Validation: run `50769715368`, success.
-  - Playwright E2E: run `50769715376`, success; 16 tests passed, including concurrent waitlist join and leave.
-- The new waitlist migration deployed successfully in disposable PostgreSQL CI. Lint, TypeScript, unit/route tests, PostgreSQL integration/concurrency checks, production build, API authorization scan, backup encryption round-trip, Redis AOF recovery, Compose validation and production image builds passed in the configured workflows.
+- GitHub Actions for the waitlist integrity commit `f4487a1be7d0a0a82c517b8d03900fdb24f8da65` passed all four workflows (runs `50769715587`, `50769715315`, `50769715368`, `50769715376`); 16 Playwright tests passed.
+- GitHub Actions for the availability optimization commit `8a51de6f4d1b8ccbf212c73093f53ae93d0c04b4` passed all four workflows:
+  - Database integration checks: run `50770527623`, success.
+  - Production configuration validation: run `50770527529`, success.
+  - Restaurant Platform Validation: run `50770527712`, success.
+  - Playwright E2E: run `50770527631`, success; 17 tests passed, including table availability before/after a PostgreSQL reservation, concurrent idempotency replay, and concurrent waitlist join/cancel.
+- The waitlist partial-index migration deployed successfully in disposable PostgreSQL CI. Lint, TypeScript, unit/route tests, PostgreSQL integration/concurrency checks, production build, API authorization scan, backup encryption round-trip, Redis AOF recovery, Compose validation and production image builds passed in the configured workflows.
 - Local runtime tests were not executed in this chat environment; validation evidence is from GitHub Actions disposable environments. No live provider or production environment was used.
 - No live payment, SMS, production deployment, off-host backup restore or restaurant pilot has been verified.
 
 ## Exact next action
 
-Optimize `GET /api/v1/venues/:venueId/table-availability`: replace the per-slot `restaurantTable.count` loop with one bounded query for eligible tables and their overlapping reservations, calculate slot counts in memory, and add pure interval-overlap tests plus a route-level regression. Then address waitlist offer re-promotion after expiry.
+Address waitlist offer re-promotion after expiry: when an OFFERED hold expires, atomically expire the old entry/hold, select the oldest still-WAITING compatible customer, and create one new short-lived hold subject to the database exclusion constraint. Add concurrency tests for simultaneous maintenance invocations and multiple waiters.
