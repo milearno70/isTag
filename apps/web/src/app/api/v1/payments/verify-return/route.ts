@@ -73,6 +73,21 @@ export async function POST(request: NextRequest) {
     }
     epointAttemptId = attempt.id;
     epointTransactionId = attempt.providerTxId;
+    const persistedPayment = await prisma.payment.findFirst({
+      where: { bookingId: reservationId, provider: "epoint", providerTxId: epointTransactionId },
+      include: {
+        booking: { select: { status: true } },
+        refunds: { where: { status: "REQUESTED" }, select: { id: true } },
+      },
+    });
+    if (persistedPayment) {
+      return NextResponse.json({
+        verified: true,
+        outcome: "PAID",
+        bookingStatus: persistedPayment.booking.status,
+        refundQueued: persistedPayment.refunds.length > 0,
+      }, { status: 200 });
+    }
   }
 
   const check = await verifyHostedPaymentStatus({
