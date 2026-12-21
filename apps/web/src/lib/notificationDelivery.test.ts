@@ -7,7 +7,7 @@ const { prismaMock } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+vi.mock("./prisma", () => ({ prisma: prismaMock }));
 
 import { processNotificationDeliveries } from "./notificationDelivery";
 
