@@ -33,6 +33,7 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
     defaultDurationMinutes: 120,
     noShowGraceMinutes: 15,
     customerCancellationCutoffMinutes: 60,
+    turnoverBufferMinutes: 0,
   });
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [availabilityError, setAvailabilityError] = useState("");
@@ -164,6 +165,7 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{venueName} restoranında tarix və vaxt seçin. Sistem uyğun boş masanı təyin edəcək.</p>
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
           Müştəri ləğvi rezervasiyaya ən azı {reservationPolicy.customerCancellationCutoffMinutes} dəqiqə qalmış mümkündür. Gəlmədikdə no-show statusu başlanğıcdan {reservationPolicy.noShowGraceMinutes} dəqiqə sonra tətbiq oluna bilər.
+          {reservationPolicy.turnoverBufferMinutes > 0 && `Masa növbəti qonaq üçün ${reservationPolicy.turnoverBufferMinutes} dəqiqə hazırlanır.`}
         </p>
       </div>
 
