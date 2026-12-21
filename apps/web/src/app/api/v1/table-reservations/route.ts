@@ -95,76 +95,88 @@ export async function POST(request: NextRequest) {
     select: { id: true },
   });
 
-  const previous = await prisma.tableReservation.findUnique({ where: { idempotencyKey } });
-  if (previous) {
-    const sameRequest =
-      previous.userId === databaseUser.id &&
-      previous.venueId === venueId &&
-      previous.reservationDate.toISOString().slice(0, 10) === date &&
-      previous.startsAt.getTime() === startsAt.getTime() &&
-      previous.endsAt.getTime() === endsAt.getTime() &&
-      previous.partySize === partySize &&
-      previous.customerNote === customerNote &&
-      (!tableId || previous.tableId === tableId);
-    if (!sameRequest) return apiError("IDEMPOTENCY_CONFLICT", "Idempotency-Key fərqli rezervasiya məlumatları ilə təkrar istifadə edilib.", 409);
-    return NextResponse.json({ ...previous, qrTokenRequired: true }, { status: 200 });
-  }
-
-  const venue = await prisma.venue.findFirst({
-    where: { id: venueId, status: "APPROVED", category: "RESTAURANT" },
-    select: { id: true },
-  });
-  if (!venue) return apiError("VENUE_NOT_FOUND", "Təsdiqlənmiş restoran tapılmadı.", 404);
-
-  const dateValue = new Date(`${date}T00:00:00.000Z`);
-  const specialHours = await prisma.specialOpeningHour.findUnique({
-    where: { venueId_date: { venueId, date: dateValue } },
-  });
-  const weekday = dateValue.getUTCDay();
-  const hours = specialHours ?? await prisma.openingHour.findUnique({
-    where: { venueId_weekday: { venueId, weekday } },
-  });
-  if (!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) {
-    return apiError("VENUE_CLOSED", "Restoran seçilmiş tarixdə bağlıdır və ya iş saatları təyin edilməyib.", 409);
-  }
-  const localStart = localTimeInBaku(startsAt);
-  const localEnd = localTimeInBaku(endsAt);
-  if (!TIME_RE.test(localStart) || !TIME_RE.test(localEnd) || localStart < hours.opensAt || localEnd > hours.closesAt || localEnd <= localStart) {
-    return apiError("OUTSIDE_OPENING_HOURS", "Rezervasiya restoranın iş saatlarına uyğun deyil.", 422);
-  }
-
-  // Expire old holds before searching. The exclusion constraint remains the final concurrency guard.
-  await prisma.tableReservation.updateMany({
-    where: { venueId, status: "HELD", expiresAt: { lte: new Date() } },
-    data: { status: "EXPIRED" },
-  });
-
-  const candidates = await prisma.restaurantTable.findMany({
-    where: {
-      venueId,
-      isActive: true,
-      minCapacity: { lte: partySize },
-      capacity: { gte: partySize },
-      ...(tableId ? { id: tableId } : {}),
-      reservations: {
-        none: {
-          status: { in: [...ACTIVE_STATUSES] },
-          startsAt: { lt: endsAt },
-          endsAt: { gt: startsAt },
-        },
-      },
-    },
-    orderBy: [{ capacity: "asc" }, { name: "asc" }],
-    take: 1,
-  });
-  const table = candidates[0];
-  if (!table) return apiError("NO_TABLE_AVAILABLE", "Bu vaxt və qonaq sayı üçün boş masa yoxdur.", 409);
-
   try {
-    const qrToken = randomBytes(32).toString("hex");
-    const tokenHash = createHash("sha256").update(qrToken).digest("hex");
-    const reservation = await prisma.$transaction(async (tx) => {
-      const created = await tx.tableReservation.create({
+    // Serialize requests sharing the same idempotency key before availability is read.
+    // This ensures a retry sees the committed winner instead of a false "no table" result.
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ locked: boolean }>>`
+        SELECT pg_advisory_xact_lock(hashtextextended(${idempotencyKey}, 0)) IS NULL AS locked
+      `;
+
+      const previous = await tx.tableReservation.findUnique({ where: { idempotencyKey } });
+      if (previous) {
+        const sameRequest =
+          previous.userId === databaseUser.id &&
+          previous.venueId === venueId &&
+          previous.reservationDate.toISOString().slice(0, 10) === date &&
+          previous.startsAt.getTime() === startsAt.getTime() &&
+          previous.endsAt.getTime() === endsAt.getTime() &&
+          previous.partySize === partySize &&
+          previous.customerNote === customerNote &&
+          (!tableId || previous.tableId === tableId);
+        return sameRequest
+          ? { kind: "replay" as const, reservation: previous }
+          : { kind: "error" as const, code: "IDEMPOTENCY_CONFLICT", message: "Idempotency-Key fərqli rezervasiya məlumatları ilə təkrar istifadə edilib.", status: 409 };
+      }
+
+      const venue = await tx.venue.findFirst({
+        where: { id: venueId, status: "APPROVED", category: "RESTAURANT" },
+        select: { id: true },
+      });
+      if (!venue) {
+        return { kind: "error" as const, code: "VENUE_NOT_FOUND", message: "Təsdiqlənmiş restoran tapılmadı.", status: 404 };
+      }
+
+      const dateValue = new Date(`${date}T00:00:00.000Z`);
+      const specialHours = await tx.specialOpeningHour.findUnique({
+        where: { venueId_date: { venueId, date: dateValue } },
+      });
+      const weekday = dateValue.getUTCDay();
+      const hours = specialHours ?? await tx.openingHour.findUnique({
+        where: { venueId_weekday: { venueId, weekday } },
+      });
+      if (!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) {
+        return { kind: "error" as const, code: "VENUE_CLOSED", message: "Restoran seçilmiş tarixdə bağlıdır və ya iş saatları təyin edilməyib.", status: 409 };
+      }
+
+      const localStart = localTimeInBaku(startsAt);
+      const localEnd = localTimeInBaku(endsAt);
+      if (!TIME_RE.test(localStart) || !TIME_RE.test(localEnd) || localStart < hours.opensAt || localEnd > hours.closesAt || localEnd <= localStart) {
+        return { kind: "error" as const, code: "OUTSIDE_OPENING_HOURS", message: "Rezervasiya restoranın iş saatlarına uyğun deyil.", status: 422 };
+      }
+
+      const now = new Date();
+      await tx.tableReservation.updateMany({
+        where: { venueId, status: "HELD", expiresAt: { lte: now } },
+        data: { status: "EXPIRED" },
+      });
+
+      const candidates = await tx.restaurantTable.findMany({
+        where: {
+          venueId,
+          isActive: true,
+          minCapacity: { lte: partySize },
+          capacity: { gte: partySize },
+          ...(tableId ? { id: tableId } : {}),
+          reservations: {
+            none: {
+              status: { in: [...ACTIVE_STATUSES] },
+              startsAt: { lt: endsAt },
+              endsAt: { gt: startsAt },
+            },
+          },
+        },
+        orderBy: [{ capacity: "asc" }, { name: "asc" }],
+        take: 1,
+      });
+      const table = candidates[0];
+      if (!table) {
+        return { kind: "error" as const, code: "NO_TABLE_AVAILABLE", message: "Bu vaxt və qonaq sayı üçün boş masa yoxdur.", status: 409 };
+      }
+
+      const qrToken = randomBytes(32).toString("hex");
+      const tokenHash = createHash("sha256").update(qrToken).digest("hex");
+      const reservation = await tx.tableReservation.create({
         data: {
           bookingCode: `IST-${Date.now().toString(36).toUpperCase()}-${randomBytes(3).toString("hex").toUpperCase()}`,
           userId: databaseUser.id,
@@ -186,8 +198,8 @@ export async function POST(request: NextRequest) {
           userId: databaseUser.id,
           type: "BOOKING_UPDATE",
           title: "Rezervasiyanız təsdiqləndi",
-          body: `${created.venue.name} restoranında ${created.table.name} masası üçün rezervasiyanız təsdiqləndi.`,
-          data: { tableReservationId: created.id, bookingCode: created.bookingCode },
+          body: `${reservation.venue.name} restoranında ${reservation.table.name} masası üçün rezervasiyanız təsdiqləndi.`,
+          data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
         },
       });
       await tx.loyaltyAccount.upsert({
@@ -195,15 +207,19 @@ export async function POST(request: NextRequest) {
         create: { userId: databaseUser.id },
         update: {},
       });
-      return created;
+      return { kind: "created" as const, reservation, qrToken };
     });
+
+    if (result.kind === "error") return apiError(result.code, result.message, result.status);
+    if (result.kind === "replay") {
+      return NextResponse.json({ ...result.reservation, qrTokenRequired: true }, { status: 200 });
+    }
     // The raw token is returned once. Only its SHA-256 hash is stored in PostgreSQL.
-    return NextResponse.json({ ...reservation, qrToken }, { status: 201 });
+    return NextResponse.json({ ...result.reservation, qrToken: result.qrToken }, { status: 201 });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
 
-    // A concurrent request with the same key may win the unique-index race after
-    // both requests pass the initial lookup. Resolve that race as an idempotent replay.
+    // Retain safe replay handling for a writer that does not use the advisory lock.
     if (code === "P2002") {
       const racedReservation = await prisma.tableReservation.findUnique({ where: { idempotencyKey } });
       if (racedReservation) {
@@ -216,26 +232,16 @@ export async function POST(request: NextRequest) {
           racedReservation.partySize === partySize &&
           racedReservation.customerNote === customerNote &&
           (!tableId || racedReservation.tableId === tableId);
-
-        if (!sameRequest) {
-          return apiError("IDEMPOTENCY_CONFLICT", "Idempotency-Key fərqli rezervasiya məlumatları ilə təkrar istifadə edilib.", 409);
-        }
+        if (!sameRequest) return apiError("IDEMPOTENCY_CONFLICT", "Idempotency-Key fərqli rezervasiya məlumatları ilə təkrar istifadə edilib.", 409);
         return NextResponse.json({ ...racedReservation, qrTokenRequired: true }, { status: 200 });
       }
-      // A different unique constraint (for example booking-code collision) is not
-      // an availability conflict and must remain visible to error handling.
       throw error;
     }
 
-    const isTableOverlap =
-      code === "P2004" &&
-      error instanceof Error &&
-      /table_reservations_no_overlap/i.test(error.message);
     const isPostgresExclusion =
       error instanceof Error &&
       /table_reservations_no_overlap|23P01|exclusion.*overlap/i.test(error.message);
-
-    if (isTableOverlap || isPostgresExclusion) {
+    if (isPostgresExclusion) {
       return apiError("NO_TABLE_AVAILABLE", "Bu masa artıq başqa rezervasiya tərəfindən tutulub. Başqa vaxt seçin.", 409);
     }
     throw error;
