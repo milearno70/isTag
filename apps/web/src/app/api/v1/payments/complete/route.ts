@@ -63,14 +63,6 @@ export async function POST(request: NextRequest) {
     if (res.status !== 204) {
       return NextResponse.json({ code: "ERROR", message: res.message, details: [] }, { status: res.status });
     }
-    shouldExtendLock = outcome === "PAID";
-  }
-
-  if (shouldExtendLock) {
-    const lock = getReservationLockContext(reservationId);
-    if (lock) {
-      await extendReservationLock({ hallId: lock.hallId, date: lock.date, slot: "FULL_DAY" }, lock.token, 24 * 60 * 60);
-    }
   }
 
   const after = isPrismaPersistenceEnabled()
@@ -80,6 +72,14 @@ export async function POST(request: NextRequest) {
     bookingStatus = after.status === 200 ? after.reservation.status : undefined;
     refundQueued = outcome === "PAID" && after.status === 200 &&
       (after.reservation.status === "EXPIRED" || after.reservation.status === "CANCELLED");
+    shouldExtendLock = outcome === "PAID" && after.status === 200 && after.reservation.status === "CONFIRMED";
+  }
+
+  if (shouldExtendLock) {
+    const lock = getReservationLockContext(reservationId);
+    if (lock) {
+      await extendReservationLock({ hallId: lock.hallId, date: lock.date, slot: "FULL_DAY" }, lock.token, 24 * 60 * 60);
+    }
   }
 
   return NextResponse.json({ ok: true, refundQueued, lateRefundQueued: refundQueued, bookingStatus }, { status: 200 });
