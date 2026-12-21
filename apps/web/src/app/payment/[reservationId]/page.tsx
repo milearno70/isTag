@@ -103,21 +103,22 @@ export default function PaymentGatewayPage() {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken());
 
-      let res: Response | null = null;
-      let data: {
+      type VerifyReturnResponse = {
         verified?: boolean;
         outcome?: string;
         message?: string;
         refundQueued?: boolean;
         bookingStatus?: string;
-      } | null = null;
+      };
+      let res: Response | null = null;
+      let data: VerifyReturnResponse | null = null;
       for (let attempt = 0; attempt < 5; attempt += 1) {
         res = await fetch("/api/v1/payments/verify-return", {
           method: "POST",
           headers,
           body: JSON.stringify({ reservationId, gateway: returnedGateway, sessionId, attemptId }),
         });
-        data = (await res.json().catch(() => null)) as typeof data;
+        data = (await res.json().catch(() => null)) as VerifyReturnResponse | null;
         if (cancelled || res.status !== 202 || data?.outcome !== "PENDING") break;
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
