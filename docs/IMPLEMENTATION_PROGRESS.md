@@ -40,6 +40,15 @@
 - [x] Keep an expired offer as a retry marker when another active reservation temporarily occupies its table; maintenance can retry promotion after that reservation clears.
 - [x] Exclude waitlist holds from the global HELD-expiry update so maintenance and customer acceptance follow the same waitlist-row-then-reservation lock order.
 - [x] Extend the PostgreSQL-backed browser scenario to verify a conflicting reservation delays promotion, then cancellation allows FIFO promotion under concurrent maintenance.
+- [x] Add explicit SMS consent preferences; opt-in requires a verified phone number and records consent timestamp/source.
+- [x] Add a PostgreSQL transactional outbox trigger so eligible booking, payment and waitlist notifications enqueue SMS delivery only when the user has opted in.
+- [x] Add a leased, bounded SMS dispatcher using `FOR UPDATE SKIP LOCKED`, Twilio and HTTPS webhook adapters, request timeouts, retry backoff and DEAD-letter state after five failed attempts.
+- [x] Cancel pending SMS deliveries transactionally when a customer opts out; already PROCESSING sends cannot be recalled.
+- [x] Add customer API and PostgreSQL E2E coverage for opt-in, outbox creation, opt-out cancellation and suppression of later deliveries.
+- [x] Document SMS provider configuration, consent requirements, retry semantics, at-least-once delivery limitations and operational monitoring in `docs/NOTIFICATION_DELIVERY.md`.
+- [ ] Add automated worker tests for provider timeouts, 4xx/5xx handling, lease reclamation and DEAD-letter transitions.
+- [ ] Add a customer-facing settings UI explaining SMS purpose, frequency, charges and opt-in/opt-out controls.
+- [ ] Add verified email identity and explicit email consent before enabling email delivery.
 - [ ] Add and pass PostgreSQL concurrency/integration coverage for simultaneous maintenance runs, multiple waiters, and conflicting reservations; do not treat the promotion feature as fully verified until these tests pass.
 - [x] Optimize availability calculation to avoid one database count query per time slot; one bounded relation query now feeds all 30-minute slot calculations.
 - [ ] Define overnight opening hours, turnover buffers and no-show grace with restaurant operators.
