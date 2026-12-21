@@ -7,7 +7,8 @@ import { pickLang } from "@/lib/i18n";
 import { useApp } from "./AppProvider";
 
 type AdminVenue = components["schemas"]["AdminVenue"];
-type AdminVenueView = AdminVenue & { profileCompleteness?: { percent: number; completeFields: number; totalFields: number; missingFields: string[] } };
+type AdminVenueView = AdminVenue & { profileCompleteness?: { percent: number; completeFields: number; totalFields: number; missingFields: string[] }; coverUrl?: string | null; coverImageStatus?: "PENDING" | "APPROVED" | "REJECTED"; coverImageRejectionReason?: string | null };
+type VenueMediaAudit = { id: string; imageUrl: string; previousStatus: string; newStatus: string; reason: string | null; createdAt: string; actor: { id: string; name: string } };
 type VenueVerificationAudit = { id: string; previousStatus: string; newStatus: string; reason: string | null; createdAt: string; actor: { id: string; name: string } };
 type Payment = components["schemas"]["Payment"] & { refundableAmount?: number };
 type Refund = components["schemas"]["Refund"] & {
@@ -86,6 +87,11 @@ export function AdminDashboard() {
   const [verificationAuditItems, setVerificationAuditItems] = useState<VenueVerificationAudit[]>([]);
   const [verificationAuditBusy, setVerificationAuditBusy] = useState(false);
   const [verificationAuditError, setVerificationAuditError] = useState("");
+  const [mediaReviewVenue, setMediaReviewVenue] = useState<AdminVenueView | null>(null);
+  const [mediaReviewHistory, setMediaReviewHistory] = useState<VenueMediaAudit[]>([]);
+  const [mediaReviewReason, setMediaReviewReason] = useState("");
+  const [mediaReviewBusy, setMediaReviewBusy] = useState(false);
+  const [mediaReviewError, setMediaReviewError] = useState("");
   const [venuesTotal, setVenuesTotal] = useState(0);
   const [commissionDrafts, setCommissionDrafts] = useState<Record<string, string>>({});
 
@@ -140,6 +146,54 @@ export function AdminDashboard() {
       setVerificationAuditBusy(false);
     }
   }, []);
+
+  const openCoverImageReview = useCallback(async (venue: AdminVenueView) => {
+    setMediaReviewVenue(venue);
+    setMediaReviewHistory([]);
+    setMediaReviewReason("");
+    setMediaReviewError("");
+    setMediaReviewBusy(true);
+    try {
+      const response = await fetch(`/api/v1/admin/venues/${encodeURIComponent(venue.id)}/cover-image-review`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({})) as { items?: VenueMediaAudit[]; message?: string };
+      if (!response.ok) throw new Error(data.message || "Şəkil audit tarixçəsi yüklənmədi.");
+      setMediaReviewHistory(data.items ?? []);
+    } catch (error) {
+      setMediaReviewError(error instanceof Error ? error.message : "Şəkil audit tarixçəsi yüklənmədi.");
+    } finally {
+      setMediaReviewBusy(false);
+    }
+  }, []);
+
+  const submitCoverImageDecision = useCallback(async (decision: "APPROVE" | "REJECT") => {
+    if (!mediaReviewVenue) return;
+    if (decision === "REJECT" && !mediaReviewReason.trim()) {
+      setMediaReviewError(pickLang(lang, { az: "Rədd qərarı üçün səbəb yazılmalıdır.", en: "A rejection reason is required.", ru: "Для отклонения укажите причину." }));
+      return;
+    }
+    setMediaReviewBusy(true);
+    setMediaReviewError("");
+    try {
+      const response = await fetch(`/api/v1/admin/venues/${encodeURIComponent(mediaReviewVenue.id)}/cover-image-review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, reason: mediaReviewReason.trim() || undefined }),
+      });
+      const data = await response.json().catch(() => ({})) as { venue?: AdminVenueView; message?: string };
+      if (!response.ok || !data.venue) throw new Error(data.message || "Şəkil qərarı saxlanmadı.");
+      setVenues((current) => current.map((venue) => venue.id === mediaReviewVenue.id ? { ...venue, ...data.venue } : venue));
+      setMediaReviewVenue((current) => current ? { ...current, ...data.venue } : current);
+      setMediaReviewReason("");
+      const historyResponse = await fetch(`/api/v1/admin/venues/${encodeURIComponent(mediaReviewVenue.id)}/cover-image-review`, { cache: "no-store" });
+      const historyData = await historyResponse.json().catch(() => ({})) as { items?: VenueMediaAudit[] };
+      if (historyResponse.ok) setMediaReviewHistory(historyData.items ?? []);
+      setRefreshTick((value) => value + 1);
+    } catch (error) {
+      setMediaReviewError(error instanceof Error ? error.message : "Şəkil qərarı saxlanmadı.");
+    } finally {
+      setMediaReviewBusy(false);
+    }
+  }, [mediaReviewVenue, mediaReviewReason, lang]);
 
   // Fetch admin venues
   useEffect(() => {
@@ -671,6 +725,7 @@ export function AdminDashboard() {
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Kateqoriya", en: "Category", ru: "Категория" })}</th>
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Status", en: "Status", ru: "Статус" })}</th>
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Profil tamlığı", en: "Profile completeness", ru: "Полнота профиля" })}</th>
+                  <th className="py-2.5 pr-4">{pickLang(lang, { az: "Örtük şəkli", en: "Cover image", ru: "Обложка" })}</th>
                   <th className="py-2.5 pr-4">{pickLang(lang, { az: "Komissiya (%)", en: "Commission (%)", ru: "Комиссия (%)" })}</th>
                   <th className="py-2.5 text-right">{pickLang(lang, { az: "Əməliyyatlar", en: "Actions", ru: "Действия" })}</th>
                 </tr>
@@ -705,6 +760,14 @@ export function AdminDashboard() {
                                 {pickLang(lang, { az: "Çatışmır: ", en: "Missing: ", ru: "Не заполнено: " })}{v.profileCompleteness.missingFields.join(", ")}
                               </p>
                             )}
+                          </div>
+                        ) : <span className="text-slate-400">—</span>}
+                      </td>
+                      <td className="py-3 pr-4">
+                        {v.coverImageStatus ? (
+                          <div className="min-w-[110px]">
+                            <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${v.coverImageStatus === "APPROVED" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : v.coverImageStatus === "PENDING" ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" : "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"}`}>{v.coverImageStatus}</span>
+                            {v.coverImageStatus === "REJECTED" && v.coverImageRejectionReason && <p className="mt-1 max-w-[150px] text-[10px] text-rose-600">{v.coverImageRejectionReason}</p>}
                           </div>
                         ) : <span className="text-slate-400">—</span>}
                       </td>
@@ -747,6 +810,15 @@ export function AdminDashboard() {
                       </td>
                       <td className="py-3 text-right">
                         <div className="inline-flex items-center gap-2">
+                          {v.coverUrl && v.coverImageStatus && (
+                            <button
+                              type="button"
+                              onClick={() => void openCoverImageReview(v)}
+                              className={`rounded-lg border px-2.5 py-1 font-semibold ${v.coverImageStatus === "PENDING" ? "border-amber-300 text-amber-700 hover:bg-amber-50" : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"}`}
+                            >
+                              {pickLang(lang, { az: v.coverImageStatus === "PENDING" ? "Şəkli yoxla" : "Şəkil auditi", en: v.coverImageStatus === "PENDING" ? "Review image" : "Image history", ru: v.coverImageStatus === "PENDING" ? "Проверить" : "История фото" })}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => void openVerificationAudit(v)}
@@ -1303,6 +1375,52 @@ export function AdminDashboard() {
           </form>
         </div>
       )}
+      {mediaReviewVenue && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <section role="dialog" aria-modal="true" aria-label="Cover image moderation" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">{pickLang(lang, { az: "Örtük şəklinin yoxlanması", en: "Cover image review", ru: "Проверка обложки" })}</h2>
+                <p className="mt-1 text-sm text-slate-500">{mediaReviewVenue.name}</p>
+              </div>
+              <button type="button" onClick={() => setMediaReviewVenue(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold dark:border-slate-700">{pickLang(lang, { az: "Bağla", en: "Close", ru: "Закрыть" })}</button>
+            </div>
+            {mediaReviewVenue.coverUrl ? (
+              <div className="mt-4 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                <a href={mediaReviewVenue.coverUrl} target="_blank" rel="noreferrer" className="text-xs font-semibold text-blue-700 underline dark:text-blue-300">{pickLang(lang, { az: "Şəkli yeni pəncərədə aç", en: "Open image in new tab", ru: "Открыть изображение" })}</a>
+                <p className="mt-2 break-all text-[10px] text-slate-500">{mediaReviewVenue.coverUrl}</p>
+              </div>
+            ) : <p className="mt-4 text-sm text-slate-500">{pickLang(lang, { az: "Örtük şəkli əlavə edilməyib.", en: "No cover image uploaded.", ru: "Обложка не загружена." })}</p>}
+            <p className="mt-3 text-xs text-slate-500">{pickLang(lang, { az: "Yalnız PENDING şəkillər üçün qərar verilə bilər. Rədd qərarı səbəb tələb edir.", en: "Only pending images can be decided. Rejection requires a reason.", ru: "Решение можно принять только по ожидающим фото. Для отклонения нужна причина." })}</p>
+            {mediaReviewVenue.coverImageStatus === "PENDING" && (
+              <div className="mt-4 space-y-3">
+                <textarea value={mediaReviewReason} onChange={(event) => setMediaReviewReason(event.target.value)} maxLength={500} rows={3} placeholder={pickLang(lang, { az: "Rədd səbəbi (yalnız rədd zamanı tələb olunur)", en: "Rejection reason (required only when rejecting)", ru: "Причина отклонения (обязательна при отказе)" })} className="w-full rounded-xl border border-slate-200 bg-transparent p-3 text-sm dark:border-slate-700" />
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={mediaReviewBusy} onClick={() => void submitCoverImageDecision("APPROVE")} className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{pickLang(lang, { az: "Təsdiqlə", en: "Approve", ru: "Одобрить" })}</button>
+                  <button type="button" disabled={mediaReviewBusy || !mediaReviewReason.trim()} onClick={() => void submitCoverImageDecision("REJECT")} className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{pickLang(lang, { az: "Rədd et", en: "Reject", ru: "Отклонить" })}</button>
+                </div>
+              </div>
+            )}
+            {mediaReviewError && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/40 dark:text-rose-200">{mediaReviewError}</p>}
+            <div className="mt-6 border-t border-slate-200 pt-4 dark:border-slate-800">
+              <h3 className="text-sm font-bold">{pickLang(lang, { az: "Şəkil qərarlarının tarixçəsi", en: "Image decision history", ru: "История решений по фото" })}</h3>
+              {mediaReviewBusy && <p className="mt-2 text-xs text-slate-500">{pickLang(lang, { az: "Yüklənir...", en: "Loading...", ru: "Загрузка..." })}</p>}
+              {!mediaReviewBusy && mediaReviewHistory.length === 0 && <p className="mt-2 text-xs text-slate-500">{pickLang(lang, { az: "Qərar tarixçəsi yoxdur.", en: "No image decisions recorded.", ru: "История решений пуста." })}</p>}
+              <ol className="mt-2 space-y-2">
+                {mediaReviewHistory.map((event) => (
+                  <li key={event.id} className="rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800">
+                    <p className="font-bold">{event.previousStatus} → {event.newStatus}</p>
+                    <p className="mt-1 text-slate-500">{event.actor.name} · {new Date(event.createdAt).toLocaleString()}</p>
+                    {event.reason && <p className="mt-1 whitespace-pre-wrap">{event.reason}</p>}
+                    <a href={event.imageUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-blue-700 underline dark:text-blue-300">{pickLang(lang, { az: "Yoxlanmış şəkli aç", en: "Open reviewed image", ru: "Открыть проверенное фото" })}</a>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+        </div>
+      )}
+
       {verificationAuditVenue && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <section role="dialog" aria-modal="true" aria-label="Venue verification audit history" className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
