@@ -53,9 +53,12 @@
 - [x] Add PostgreSQL-backed admin E2E coverage for masked monitoring, duplicate-risk acknowledgement and audit persistence.
 - [ ] Add operator role separation (read-only support vs replay-capable super-admin) before delegating access to support staff.
 - [ ] Add audit retention/export policy and alerting for DEAD count, oldest PENDING age and repeated provider failures.
-- [x] Add automated worker tests for provider misconfiguration, successful webhook delivery, provider failure/backoff and DEAD-letter transition.
-- [ ] Add automated coverage for network timeouts, 4xx classification and stale PROCESSING lease reclamation.
-- [ ] Add a customer-facing settings UI explaining SMS purpose, frequency, charges and opt-in/opt-out controls.
+- [x] Add automated worker tests for provider misconfiguration, successful webhook delivery, transient provider failure/backoff and DEAD-letter transition.
+- [x] Classify provider HTTP failures: permanent 4xx responses dead-letter immediately; 408/409/425/429 and 5xx remain retryable.
+- [x] Fence worker completion/failure updates with the claimed lease timestamp so a stale worker cannot overwrite a reclaimed delivery.
+- [x] Add unit tests for timeout retry, permanent 4xx, 429 rate-limit retry, expired PROCESSING lease reclamation and stale-worker update rejection.
+- [x] Add automated coverage for network timeouts, 4xx classification and stale PROCESSING lease reclamation.
+- [x] Add a customer-facing settings UI explaining SMS purpose, frequency, charges and opt-in/opt-out controls.
 - [ ] Add verified email identity and explicit email consent before enabling email delivery.
 - [ ] Add and pass PostgreSQL concurrency/integration coverage for simultaneous maintenance runs, multiple waiters, and conflicting reservations; do not treat the promotion feature as fully verified until these tests pass.
 - [x] Optimize availability calculation to avoid one database count query per time slot; one bounded relation query now feeds all 30-minute slot calculations.
@@ -89,3 +92,11 @@ The maintenance handler now processes expired waitlist offers individually. The 
 - [x] Expose phone-verification state from the notification preferences API and add customer-facing SMS consent controls in Profile → Account Settings.
 - [x] Explain service-message scope, carrier charges and the limits of opt-out in the customer settings UI.
 - [x] Extend the PostgreSQL-backed customer E2E test to toggle SMS consent through the actual settings UI and verify persistence.
+
+
+## SMS worker hardening — 2026-12-21
+
+- Added provider error classification. Permanent HTTP 4xx failures are sent to DEAD immediately for operator review; HTTP 408, 409, 425, 429 and 5xx remain retryable. Network errors and AbortSignal timeouts remain retryable and continue through bounded exponential backoff.
+- Added lease fencing to both success and failure state updates using the `locked_at` value returned by the claim query. A late response from a worker whose lease was reclaimed now affects zero rows and is not counted as a delivery/retry/dead transition.
+- Expanded unit tests for timeout, permanent 400, retryable 429, expired PROCESSING lease reclamation and stale-worker update rejection.
+- The latest changes are on the Draft PR branch. Fresh CI for the current head is required; mocked unit tests are not a substitute for a real provider sandbox or PostgreSQL multi-worker integration test.
