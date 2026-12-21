@@ -104,6 +104,7 @@ enum NotificationDeliveryStatus {
   PROCESSING
   DELIVERED
   DEAD
+  CANCELLED
 }
 
 enum LoyaltyTransactionType {
