@@ -728,6 +728,8 @@ test("customer SMS opt-in creates transactional outbox jobs and opt-out suppress
   const db = new PrismaClient();
   const phone = "+994501234567";
   const createdNotificationIds: string[] = [];
+  const consentAuditStartedAt = new Date();
+  let createdConsentAuditIds: string[] = [];
   let previousPreference: { smsEnabled: boolean; smsConsentAt: Date | null; smsConsentSource: string | null } | null = null;
   let userId: string | null = null;
 
@@ -744,6 +746,16 @@ test("customer SMS opt-in creates transactional outbox jobs and opt-out suppress
       select: { smsEnabled: true, smsConsentAt: true, smsConsentSource: true },
     });
 
+    const resetOptOut = await page.evaluate(async () => {
+      const response = await fetch("/api/v1/notifications/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ smsEnabled: false }),
+      });
+      return { status: response.status };
+    });
+    expect(resetOptOut.status).toBe(200);
+
     const enable = await page.evaluate(async () => {
       const response = await fetch("/api/v1/notifications/preferences", {
         method: "PATCH",
@@ -755,6 +767,11 @@ test("customer SMS opt-in creates transactional outbox jobs and opt-out suppress
     expect(enable.status).toBe(200);
     expect(enable.body.smsEnabled).toBe(true);
     expect(enable.body.smsConsentAt).toBeTruthy();
+    const grantAudit = await db.notificationConsentAudit.findFirst({
+      where: { userId: user.id, action: "GRANTED", createdAt: { gte: consentAuditStartedAt } },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(grantAudit).toBeTruthy();
 
     const optedInNotification = await db.notification.create({
       data: {
@@ -782,6 +799,11 @@ test("customer SMS opt-in creates transactional outbox jobs and opt-out suppress
     expect(disable.status).toBe(200);
     expect(disable.body.smsEnabled).toBe(false);
     expect(disable.body.smsConsentAt).toBeNull();
+    const revokeAudit = await db.notificationConsentAudit.findFirst({
+      where: { userId: user.id, action: "REVOKED", createdAt: { gte: consentAuditStartedAt } },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(revokeAudit).toBeTruthy();
     const cancelledQueuedDelivery = await db.notificationDelivery.findUnique({
       where: { notificationId_channel: { notificationId: optedInNotification.id, channel: "SMS" } },
     });
@@ -812,8 +834,18 @@ test("customer SMS opt-in creates transactional outbox jobs and opt-out suppress
     expect(persistedPreference.smsEnabled).toBe(true);
     await smsSwitch.click();
     await expect(smsSwitch).toHaveAttribute("aria-checked", "false");
+    const consentAudits = await db.notificationConsentAudit.findMany({
+      where: { userId: user.id, createdAt: { gte: consentAuditStartedAt } },
+      select: { id: true, action: true },
+    });
+    createdConsentAuditIds = consentAudits.map((event) => event.id);
+    expect(consentAudits.filter((event) => event.action === "GRANTED").length).toBeGreaterThanOrEqual(2);
+    expect(consentAudits.filter((event) => event.action === "REVOKED").length).toBeGreaterThanOrEqual(2);
   } finally {
     if (userId) {
+      if (createdConsentAuditIds.length) {
+        await db.notificationConsentAudit.deleteMany({ where: { id: { in: createdConsentAuditIds } } });
+      }
       await db.notification.deleteMany({ where: { id: { in: createdNotificationIds } } });
       if (previousPreference) {
         await db.notificationPreference.upsert({
