@@ -10,13 +10,14 @@ export async function GET(request: NextRequest) {
   const user = await getRequestAppUser(request);
   if (!user) return error("UNAUTHORIZED", "Bildiriş seçimlərini görmək üçün daxil olun.", 401);
   if (!isPrismaPersistenceEnabled()) return error("PERSISTENCE_DISABLED", "Bildiriş seçimləri üçün PostgreSQL aktiv olmalıdır.", 503);
-  const dbUser = await prisma.user.findUnique({ where: { phone: user.phone }, select: { id: true } });
+  const dbUser = await prisma.user.findUnique({ where: { phone: user.phone }, select: { id: true, isVerified: true } });
   if (!dbUser) return error("USER_NOT_FOUND", "İstifadəçi tapılmadı.", 404);
   const preference = await prisma.notificationPreference.findUnique({
     where: { userId: dbUser.id },
     select: { smsEnabled: true, smsConsentAt: true, smsConsentSource: true },
   });
   return NextResponse.json({
+    phoneVerified: dbUser.isVerified,
     smsEnabled: preference?.smsEnabled ?? false,
     smsConsentAt: preference?.smsConsentAt?.toISOString() ?? null,
     smsConsentSource: preference?.smsConsentSource ?? null,
