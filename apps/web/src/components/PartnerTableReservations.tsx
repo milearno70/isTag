@@ -29,6 +29,7 @@ export function PartnerTableReservations() {
   const [editEnd, setEditEnd] = useState("");
   const [editPartySize, setEditPartySize] = useState("2");
   const [editBusy, setEditBusy] = useState(false);
+  const [statusBusyId, setStatusBusyId] = useState("");
   const [from, setFrom] = useState(bakuToday());
   const [to, setTo] = useState("");
   const [token, setToken] = useState("");
@@ -106,6 +107,26 @@ export function PartnerTableReservations() {
     finally { setEditBusy(false); }
   }
 
+  async function changeStatus(id: string, action: "SEAT" | "COMPLETE") {
+    setStatusBusyId(id);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/v1/partner/table-reservations/${encodeURIComponent(id)}/status`, {
+        method: "POST", headers: await headers(), body: JSON.stringify({ action }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) setMessage(data?.message || "Status dəyişdirilə bilmədi.");
+      else {
+        setMessage(action === "SEAT" ? "Qonaq əyləşdirildi və əməliyyat audit jurnalına yazıldı." : "Ziyarət tamamlandı və audit jurnalına yazıldı.");
+        await load();
+      }
+    } catch {
+      setMessage("Şəbəkə xətası: status dəyişiklik təsdiqlənmədi. Siyahını yeniləyin.");
+    } finally {
+      setStatusBusyId("");
+    }
+  }
+
   async function checkIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
@@ -176,13 +197,15 @@ export function PartnerTableReservations() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="font-bold text-slate-900 dark:text-white">{item.venue.name} · {item.table.name}</p>
-                <p className="mt-1 text-xs text-slate-500">{item.reservationDate} · {new Date(item.startsAt).toLocaleTimeString("az-AZ", { timeZone: item.venue.timeZone, hour: "2-digit", minute: "2-digit" })}–{new Date(item.endsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })} · {item.partySize} nəfər</p>
+                <p className="mt-1 text-xs text-slate-500">{item.reservationDate} · {new Date(item.startsAt).toLocaleTimeString("az-AZ", { timeZone: item.venue.timeZone, hour: "2-digit", minute: "2-digit" })}–{new Date(item.endsAt).toLocaleTimeString("az-AZ", { timeZone: item.venue.timeZone, hour: "2-digit", minute: "2-digit" })} · {item.partySize} nəfər</p>
                 <p className="mt-1 text-xs text-slate-500">{item.user?.name ?? item.customerName ?? "Walk-in"} · {item.user?.phone ?? item.customerPhone ?? "Telefon yoxdur"} · {item.bookingCode}</p>
               </div>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{item.status}</span>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {["CONFIRMED", "HELD"].includes(item.status) && new Date(item.startsAt) > new Date() && <button type="button" onClick={() => editingId === item.id ? setEditingId("") : openEdit(item)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold">Dəyişdir</button>}
+              {item.status === "CONFIRMED" && <button type="button" disabled={statusBusyId === item.id} onClick={() => void changeStatus(item.id, "SEAT")} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700">{statusBusyId === item.id ? "Yenilənir..." : "Əyləşdir"}</button>}
+              {item.status === "SEATED" && <button type="button" disabled={statusBusyId === item.id} onClick={() => void changeStatus(item.id, "COMPLETE")} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700">{statusBusyId === item.id ? "Yenilənir..." : "Tamamla"}</button>}
               {item.status === "CONFIRMED" && <button type="button" onClick={() => void action(item.id, "cancel")} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700">Ləğv et</button>}
               {item.status === "CONFIRMED" && new Date(item.endsAt) <= new Date() && <button type="button" onClick={() => void action(item.id, "no-show")} className="rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-700">No-show qeyd et</button>}
             </div>

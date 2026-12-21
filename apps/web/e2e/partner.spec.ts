@@ -160,6 +160,43 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     }, booking.body.qrToken);
     expect(replay.status).toBe(409);
     expect(replay.body.code).toBe("ALREADY_CHECKED_IN");
+
+    const completedAfterQr = await page.evaluate(async (reservationId) => {
+      const response = await fetch(`/api/v1/partner/table-reservations/${reservationId}/status`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "COMPLETE" }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, booking.body.id);
+    expect(completedAfterQr.status).toBe(200);
+    expect(completedAfterQr.body.status).toBe("COMPLETED");
+
+    const manualDateValue = new Date(future.getTime() + 3 * 24 * 60 * 60 * 1000);
+    const manualParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(manualDateValue);
+    const manualDate = [manualParts.find((part) => part.type === "year")?.value, manualParts.find((part) => part.type === "month")?.value, manualParts.find((part) => part.type === "day")?.value].join("-");
+    const manualBooking = await customerPage.evaluate(async ({ venueId, date }) => {
+      const response = await fetch("/api/v1/table-reservations", {
+        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": `manual-seat-${Date.now()}` },
+        body: JSON.stringify({ venueId, date, startsAt: new Date(`${date}T18:00:00+04:00`).toISOString(), endsAt: new Date(`${date}T19:00:00+04:00`).toISOString(), partySize: 2 }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, { venueId, date: manualDate });
+    expect(manualBooking.status).toBe(201);
+    const manualSeat = await page.evaluate(async (reservationId) => {
+      const response = await fetch(`/api/v1/partner/table-reservations/${reservationId}/status`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "SEAT" }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, manualBooking.body.id);
+    expect(manualSeat.status).toBe(200);
+    expect(manualSeat.body.status).toBe("SEATED");
+    const manualComplete = await page.evaluate(async (reservationId) => {
+      const response = await fetch(`/api/v1/partner/table-reservations/${reservationId}/status`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "COMPLETE" }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, manualBooking.body.id);
+    expect(manualComplete.status).toBe(200);
+    expect(manualComplete.body.status).toBe("COMPLETED");
   } finally {
     await customerContext.close();
     await outsiderContext.close();
