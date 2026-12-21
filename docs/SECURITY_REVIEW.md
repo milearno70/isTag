@@ -1,0 +1,92 @@
+# IS-TAG Security Review
+
+**Review date:** 2026-12-21  
+**Reviewed ref:** `main` at `8d94f54530a145018ff575b127f82964ba0129c4`  
+**Review type:** source-level security review plus CI evidence review. Not a penetration test or legal compliance certification.
+
+## Executive conclusion
+
+The repository has meaningful security controls: role-aware API handlers, tenant ownership predicates on inspected partner routes, OTP attempt/expiry controls, hashed session/QR tokens, payment webhook signature checks, PostgreSQL constraints, a static route-authorization CI check, production fail-closed persistence, private database networking and protected backup scripts.
+
+The platform is **not security-cleared for production**. The static authorization scanner is a regression tripwire, not proof of every resource-level predicate. Live provider configuration and staging attack testing remain open. The reservation idempotency race described below is also a reliability/integrity issue with security relevance because duplicate requests are not handled according to the API contract.
+
+## Controls observed
+
+| Area | Evidence | Assessment |
+|---|---|---|
+| Production persistence | `apps/web/src/lib/prisma.ts` requires `DATABASE_URL` and `PRISMA_PERSISTENCE=true` in production and throws rather than falling back to mock storage. | Good fail-closed control. Verify deployed environment. |
+| Authentication | `firebaseServerAuth.ts`, `authSession.ts`, Redis OTP state; database roles are mapped from persisted user records when persistence is enabled. | Source controls exist. Review token revocation, provider outage and role synchronization in staging. |
+| Authorization | `partnerAuth.ts`, per-venue owner/staff predicates, `docs/API_AUTHORIZATION_MATRIX.md`, `scripts/check-api-authorization.mjs`. | CI static scan plus selected E2E. Must keep resource-specific tests for every new route. |
+| OTP abuse | Redis resend claims, bounded attempts and one-time challenge operations have unit coverage per project reports. | Good baseline; live SMS fraud controls and provider outage tests remain. |
+| Payment callbacks | Stripe timestamp/HMAC signature validation; Epoint signed payload validation; generic HMAC path; provider event/idempotency records. | Good baseline; verify sandbox transactions, replay and amount/currency mismatch end to end. |
+| Session and QR secrets | PostgreSQL session token hashes and one-time QR token hashes are documented/implemented. | Good; ensure logs never contain raw values. |
+| Database integrity | Foreign keys, checks, unique keys, exclusion/trigger/function protections and PostgreSQL concurrency suites. | Strong database boundary; continue testing new state transitions. |
+| Production network | `docker-compose.production.yml` keeps PostgreSQL/Redis on an internal network without published host ports. | Good Compose topology; host firewall and actual deployed network remain unverified. |
+| Backup | Encrypted backup scripts and restore runbook; CI encrypted round-trip. | Real off-host backup and restore drill remain unverified. |
+
+## Findings and required actions
+
+### SEC-001 — Idempotency race does not replay original reservation
+- **Severity:** High.
+- **Location:** `apps/web/src/app/api/v1/table-reservations/route.ts`, POST idempotency lookup and Prisma create catch.
+- **Evidence:** A request first queries `tableReservation.findUnique({ where: { idempotencyKey } })`; on no row, it later inserts. The catch maps Prisma `P2002` to `NO_TABLE_AVAILABLE` and does not re-query the idempotency key. Two concurrent identical requests can therefore yield one success and one false availability conflict.
+- **Impact:** Client retries can be misreported as unavailable and may encourage duplicate attempts under a different key.
+- **Fix:** On unique-key race, re-read by idempotency key and compare the canonical payload. Return the existing reservation for a true replay; return 409 for payload mismatch. Do not collapse unrelated unique/constraint errors.
+- **Test:** Parallel identical POST requests and same-key/different-payload POST requests against PostgreSQL.
+
+### SEC-002 — Waitlist active-entry deduplication is not race-safe
+- **Severity:** Medium/High.
+- **Location:** `apps/web/src/app/api/v1/waitlist/route.ts`; `WaitlistEntry` model in `prisma/schema.prisma`.
+- **Evidence:** Existing-entry lookup is followed by insert. The model has indexes but no unique constraint for an equivalent active request.
+- **Impact:** Simultaneous requests can create duplicate active waitlist entries.
+- **Fix:** Add a migration with a safe active-entry uniqueness strategy; clean existing duplicates deterministically before enforcing it.
+- **Test:** Concurrent join requests return one logical active entry.
+
+### SEC-003 — Authorization scanner is not a substitute for tenant-level review
+- **Severity:** Medium.
+- **Location:** `scripts/check-api-authorization.mjs`, `docs/API_AUTHORIZATION_MATRIX.md`.
+- **Evidence:** The matrix itself states that source guard matching does not prove the correct ownership predicate. Runtime E2E covers selected customer ownership, partner cross-tenant denial, QR check-in and admin operations.
+- **Impact:** New routes or mutations can contain a recognized role guard but still access another tenant's record if the query is not scoped correctly.
+- **Fix:** Require a negative cross-tenant test for every tenant-scoped route and review ownership in the database query/update predicate.
+- **Test:** Customer A cannot access customer B's reservations; partner A cannot read/update partner B's venue, table, booking, menu, analytics or staff records.
+
+### SEC-004 — Live provider callback and refund lifecycle not externally verified
+- **Severity:** High.
+- **Location:** `apps/web/src/app/api/v1/payments/webhook/route.ts`, `apps/web/src/lib/paymentGateway.ts`, `docs/EXTERNAL_PRODUCTION_SETUP.md`.
+- **Evidence:** Signature validation code and automated tests exist, but no live provider transaction is evidenced. Epoint refund processing remains manual; Stripe refund flow requires staging sandbox reconciliation.
+- **Impact:** A source-correct adapter can still fail due to provider configuration, event semantics, merchant settings or callback delivery.
+- **Fix:** Run provider sandbox success, decline, duplicate callback, stale/invalid signature, amount/currency mismatch, timeout and full/partial refund tests.
+- **Test:** Persisted provider transaction IDs, idempotent event replay and reconciliation state verified in PostgreSQL.
+
+### SEC-005 — Notification persistence is not delivery assurance
+- **Severity:** Medium.
+- **Location:** `apps/web/src/app/api/v1/notifications/route.ts`, cancellation/booking handlers, `docs/RESTAURANT_PLATFORM_UPGRADE_STATUS.md`.
+- **Evidence:** In-app notification records are persisted. Live email/SMS/push delivery, retries and dead-letter processing are not evidenced as configured.
+- **Impact:** Customers may not receive timely confirmation/waitlist messages despite the in-app record existing.
+- **Fix:** Use a transactional outbox and idempotent provider workers. Do not roll back a committed reservation when delivery fails.
+- **Test:** Provider outage, retry, duplicate delivery and delivery-status tests.
+
+### SEC-006 — Operational restore and alerting are not proven in production
+- **Severity:** Medium/High.
+- **Location:** `scripts/backup-postgres.sh`, `scripts/restore-postgres.sh`, `docs/EXTERNAL_PRODUCTION_SETUP.md`.
+- **Evidence:** CI checks encryption round-trip and Redis AOF restart recovery; documentation requires real off-site copies and restore on a separate host. No production restore drill is evidenced.
+- **Impact:** Backups may exist but still be unusable or incomplete in a disaster.
+- **Fix:** Run scheduled encrypted off-site backup and restore into disposable PostgreSQL; measure RPO/RTO and retain evidence.
+- **Test:** Restore database, run SQL integrity checks and customer/partner/admin smoke flows.
+
+## Security test checklist before pilot
+
+- [ ] Cross-tenant IDOR tests for all customer and partner resources.
+- [ ] CSRF/cookie-origin review for session-authenticated mutations.
+- [ ] XSS review of restaurant content, customer notes, review text and AI assistant output.
+- [ ] Rate-limit tests for OTP, login/session and expensive discovery/assistant endpoints.
+- [ ] Provider callback replay, timestamp, signature, amount and currency mismatch tests.
+- [ ] Secret and PII scan of source, logs, CI artifacts and error reporting.
+- [ ] Dependency audit with remediation of reachable high/critical advisories.
+- [ ] Production CORS, cookie flags, TLS, trusted origin and security-header verification.
+- [ ] Backup restore drill and restricted access verification.
+- [ ] Incident response and credential rotation procedure.
+
+## Residual risk statement
+
+No known source evidence in this review proves an exploitable SQL injection, SSRF, plaintext password storage or public PostgreSQL/Redis port in the production Compose file. This must not be interpreted as proof that such vulnerabilities are absent. A dedicated penetration test and staging configuration review remain necessary. Do not claim OWASP compliance or legal compliance from this document.
