@@ -14,7 +14,7 @@ describe.skipIf(!databaseAvailable)("venue verification audit persistence", () =
     const suffix = crypto.randomUUID().slice(0, 8);
     const digits = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
     const [admin, venue] = await Promise.all([
-      prisma.user.create({ data: { phone: `+99450${digits}1`, name: "Verification Admin", role: "ADMIN" } }),
+      prisma.user.create({ data: { phone: `+99450${digits}1`, name: "Verification Admin", role: "SUPER_ADMIN" } }),
       prisma.venue.create({
         data: {
           name: `Verification Audit Fixture ${suffix}`,
