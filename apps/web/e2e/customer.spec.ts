@@ -667,6 +667,18 @@ test("customer SMS opt-in creates transactional outbox jobs and opt-out suppress
       where: { notificationId_channel: { notificationId: optedOutNotification.id, channel: "SMS" } },
     });
     expect(suppressedDelivery).toBeNull();
+
+    await page.goto("/profile");
+    await page.getByRole("button", { name: /Account Settings|Hesab tənzimləmələri/i }).click();
+    const smsSwitch = page.getByRole("switch");
+    await expect(smsSwitch).toBeVisible();
+    await expect(smsSwitch).toHaveAttribute("aria-checked", "false");
+    await smsSwitch.click();
+    await expect(smsSwitch).toHaveAttribute("aria-checked", "true");
+    const persistedPreference = await db.notificationPreference.findUniqueOrThrow({ where: { userId: user.id } });
+    expect(persistedPreference.smsEnabled).toBe(true);
+    await smsSwitch.click();
+    await expect(smsSwitch).toHaveAttribute("aria-checked", "false");
   } finally {
     if (userId) {
       await db.notification.deleteMany({ where: { id: { in: createdNotificationIds } } });
