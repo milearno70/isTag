@@ -22,7 +22,7 @@ export default defineConfig({
   projects: [
     { name: "customer", testMatch: /customer\.spec\.ts/ },
     { name: "partner", testMatch: /partner\.spec\.ts/ },
-    { name: "admin", testMatch: /admin\.spec\.ts/ },
+    { name: "admin", testMatch: /admin.*\.spec\.ts/ },
   ],
   webServer: {
     command: "npm run dev",
