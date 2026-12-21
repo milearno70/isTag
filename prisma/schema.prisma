@@ -95,6 +95,17 @@ enum NotificationType {
   SYSTEM
 }
 
+enum NotificationChannel {
+  SMS
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  DEAD
+}
+
 enum LoyaltyTransactionType {
   EARN
   REDEEM
@@ -126,6 +137,7 @@ model User {
   tableReservations TableReservation[]
   favorites Favorite[]
   notifications Notification[]
+  notificationPreference NotificationPreference?
   waitlistEntries WaitlistEntry[]
   loyaltyAccount LoyaltyAccount?
   qrCheckIns QRCheckIn[] @relation("QRCheckedInBy")
@@ -468,6 +480,38 @@ model Favorite {
   @@map("favorites")
 }
 
+model NotificationPreference {
+  userId        String   @id @map("user_id") @db.Uuid
+  smsEnabled    Boolean  @default(false) @map("sms_enabled")
+  smsConsentAt  DateTime? @map("sms_consent_at") @db.Timestamptz(3)
+  smsConsentSource String? @map("sms_consent_source") @db.VarChar(40)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+model NotificationDelivery {
+  id                String   @id @default(uuid()) @db.Uuid
+  notificationId    String   @map("notification_id") @db.Uuid
+  channel           NotificationChannel
+  recipient         String   @db.VarChar(255)
+  status            NotificationDeliveryStatus @default(PENDING)
+  attempts          Int      @default(0)
+  availableAt       DateTime @default(now()) @map("available_at") @db.Timestamptz(3)
+  lockedAt          DateTime? @map("locked_at") @db.Timestamptz(3)
+  deliveredAt       DateTime? @map("delivered_at") @db.Timestamptz(3)
+  providerMessageId String?  @map("provider_message_id") @db.VarChar(180)
+  lastError         String?  @map("last_error") @db.VarChar(1000)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  notification      Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, channel])
+  @@index([status, availableAt, createdAt])
+  @@map("notification_deliveries")
+}
+
 model Notification {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @map("user_id") @db.Uuid
@@ -478,6 +522,7 @@ model Notification {
   readAt    DateTime? @map("read_at") @db.Timestamptz(3)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
 
   @@index([userId, readAt, createdAt])
   @@map("notifications")
