@@ -26,8 +26,14 @@ export async function POST(request: NextRequest) {
   const expired = await prisma.$queryRaw<Array<{ count: number }>>`SELECT istag_expire_held_bookings() AS count`;
   const completed = await prisma.$queryRaw<Array<{ count: number }>>`SELECT istag_complete_past_bookings() AS count`;
   const expiredTableHolds = await prisma.tableReservation.updateMany({
-    where: { status: "HELD", expiresAt: { lte: now } },
-    data: { status: "EXPIRED" },
+    // Waitlist holds are expired under their waitlist-row lock below. Excluding
+    // them here keeps lock order consistent with the customer accept endpoint.
+    where: {
+      status: "HELD",
+      expiresAt: { lte: now },
+      NOT: { idempotencyKey: { startsWith: "waitlist:" } },
+    },
+    data: { status: "EXPIRED", expiresAt: null },
   });
   // Expire offers and pass the released table to the next compatible waiter.
   // Row locks make overlapping maintenance invocations safe: an offer and a waiter
