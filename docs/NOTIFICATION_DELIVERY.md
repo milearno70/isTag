@@ -40,4 +40,4 @@ If the provider is unset or unsupported, dispatch is skipped and queued rows rem
 - SMS consent is opt-in by default. Existing users are not silently subscribed.
 - Email is intentionally not enabled yet: the current User model has no verified email identity or email-consent record. Add those before introducing email delivery.
 - No real provider credentials are included in the repository. Provider integration must be validated in a sandbox/test account before a production launch.
-- Maintenance currently dispatches up to 25 SMS deliveries per run. Production scheduling frequency and throughput should be sized against provider quotas and the expected notification rate.
+- Maintenance currently dispatches up to 10 SMS deliveries per run, with at most five provider requests in flight at once. Production scheduling frequency and throughput should be sized against provider quotas and the expected notification rate.
