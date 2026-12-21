@@ -50,6 +50,7 @@ async function main() {
       latitude: meta.lat,
       longitude: meta.lng,
       coverUrl: card.coverUrl,
+      coverImageStatus: "APPROVED",
       description: meta.description,
     };
     await prisma.venue.upsert({
