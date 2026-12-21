@@ -71,12 +71,12 @@ export async function POST(request: NextRequest) {
     if (outcome === "PAID") {
       const amountQepik = event.data?.object?.amount_total;
       const intent = event.data?.object?.payment_intent;
-      const providerTransactionId = typeof intent === "string" ? intent : intent?.id ?? event.id ?? "";
+      const providerTransactionId = typeof intent === "string" ? intent : intent?.id ?? "";
       if (!Number.isSafeInteger(amountQepik) || !providerTransactionId || !event.id || event.data?.object?.currency?.toLowerCase() !== "azn") {
         return NextResponse.json({ code: "BAD_REQUEST", message: "Stripe ödəniş məbləği və identifikatoru yoxdur.", details: [] }, { status: 400 });
       }
       try {
-        const shouldExtendLock = await processVerifiedPayment({ reservationId, outcome, provider: "stripe", providerTransactionId, idempotencyKey: `stripe:${event.id}`, amountQepik: amountQepik as number, rawPayload: event as Record<string, unknown> });
+        const shouldExtendLock = await processVerifiedPayment({ reservationId, outcome, provider: "stripe", providerTransactionId, idempotencyKey: `stripe:${providerTransactionId}`, amountQepik: amountQepik as number, rawPayload: event as Record<string, unknown> });
         if (shouldExtendLock) await extendConfirmedReservationLock(reservationId);
       } catch (error) {
         const status = Number((error as { status?: number })?.status) || 422;

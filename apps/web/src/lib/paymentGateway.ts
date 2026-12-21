@@ -370,10 +370,13 @@ export async function verifyHostedPaymentStatus(input: {
 
     if (!res || !res.ok) return { verified: false, outcome: "FAILED" };
     const json = (await res.json().catch(() => null)) as { status?: string; amount?: number | string; transaction?: string | number; transaction_id?: string | number; currency?: string } | null;
-    const paid = json?.status === "success" && (!json.currency || json.currency.toLowerCase() === "azn");
+    const paid = json?.status === "success" && json.currency?.toLowerCase() === "azn";
     const amountAzn = Number(json?.amount);
-    if (paid && (!Number.isFinite(amountAzn) || amountAzn <= 0)) return { verified: false, outcome: "FAILED" };
-    return { verified: paid, outcome: paid ? "PAID" : "FAILED", ...(paid ? { amountQepik: Math.round(amountAzn * 100), providerTransactionId: String(json?.transaction_id ?? json?.transaction ?? input.reservationId), rawPayload: json as Record<string, unknown> } : {}) };
+    const rawTransactionId = json?.transaction_id ?? json?.transaction;
+    if (paid && (!Number.isFinite(amountAzn) || amountAzn <= 0 || rawTransactionId === undefined || rawTransactionId === null || String(rawTransactionId).trim() === "")) {
+      return { verified: false, outcome: "FAILED" };
+    }
+    return { verified: paid, outcome: paid ? "PAID" : "FAILED", ...(paid ? { amountQepik: Math.round(amountAzn * 100), providerTransactionId: String(rawTransactionId), rawPayload: json as Record<string, unknown> } : {}) };
   }
 
   // Stripe session lookup
@@ -405,5 +408,6 @@ export async function verifyHostedPaymentStatus(input: {
     Number.isSafeInteger(json?.amount_total) && (json?.amount_total ?? 0) > 0;
   const intent = json?.payment_intent;
   const providerTransactionId = typeof intent === "string" ? intent : intent?.id;
-  return { verified: paid, outcome: paid ? "PAID" : "FAILED", ...(paid ? { amountQepik: json!.amount_total!, providerTransactionId: providerTransactionId ?? input.sessionId!, rawPayload: json as Record<string, unknown> } : {}) };
+  const validPaidSession = paid && Boolean(providerTransactionId?.trim());
+  return { verified: validPaidSession, outcome: validPaidSession ? "PAID" : "FAILED", ...(validPaidSession ? { amountQepik: json!.amount_total!, providerTransactionId: providerTransactionId!, rawPayload: json as Record<string, unknown> } : {}) };
 }
