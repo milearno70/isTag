@@ -108,7 +108,7 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
   }
 
   const safeBatchSize = Math.max(1, Math.min(100, Math.trunc(batchSize)));
-  const deliveries = await prisma.$queryRaw<ClaimedDelivery[]>\` 
+  const deliveries = await prisma.$queryRaw<ClaimedDelivery[]>` 
     WITH candidates AS (
       SELECT d.id
       FROM notification_deliveries d
@@ -119,7 +119,7 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
       )
       AND d.attempts < 5
       ORDER BY d.available_at ASC, d.created_at ASC
-      LIMIT \${safeBatchSize}
+      LIMIT ${safeBatchSize}
       FOR UPDATE SKIP LOCKED
     )
     UPDATE notification_deliveries d
@@ -131,7 +131,7 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
     WHERE d.id = c.id
       AND n.id = d.notification_id
     RETURNING d.id, d.notification_id, d.recipient, n.title, n.body, d.attempts
-  \`;
+  `;
 
   const result: DeliveryResult = {
     attempted: deliveries.length,
