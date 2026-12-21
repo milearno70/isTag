@@ -6,6 +6,7 @@ import {
   verifyGenericHmacWebhookSignature,
   verifyStripeWebhookSignature,
   verifyHostedPaymentStatus,
+  createHostedCheckoutSession,
 } from "./paymentGateway";
 
 afterEach(() => {
@@ -69,6 +70,41 @@ describe("payment webhook signature verification", () => {
     expect(verifyEpointWebhook(missingTransactionB64, missingTransactionSignature, privateKey)).toEqual({ ok: false });
   });
 });
+
+
+  it("persists the Epoint transaction identity and binds the return URL to its attempt", async () => {
+    vi.stubEnv("PAYMENT_PROVIDER", "epoint");
+    vi.stubEnv("EPOINT_PUBLIC_KEY", "epoint-public-test");
+    vi.stubEnv("EPOINT_PRIVATE_KEY", "epoint-private-test");
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "success",
+      redirect_url: "https://epoint.az/checkout/session-test",
+      transaction: "epoint-created-tx",
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const session = await createHostedCheckoutSession({
+      reservationId: "booking-1",
+      amountQepik: 2550,
+      venueName: "Test venue",
+      date: "2026-12-22",
+      lang: "az",
+      origin: "https://istag.example",
+      attemptId: "123e4567-e89b-42d3-a456-426614174000",
+    });
+
+    expect(session).toMatchObject({
+      provider: "epoint",
+      mode: "live",
+      providerTransactionId: "epoint-created-tx",
+      redirectUrl: "https://epoint.az/checkout/session-test",
+    });
+    const requestBody = String(fetchMock.mock.calls[0][1]?.body);
+    const data = new URLSearchParams(requestBody).get("data");
+    const decoded = JSON.parse(Buffer.from(data!, "base64").toString("utf8"));
+    expect(decoded.currency).toBe("AZN");
+    expect(decoded.success_redirect_url).toContain("attempt_id=123e4567-e89b-42d3-a456-426614174000");
+  });
 
 describe("hosted payment status verification", () => {
   it("queries Epoint by its transaction identifier and verifies the returned transaction and amount", async () => {
