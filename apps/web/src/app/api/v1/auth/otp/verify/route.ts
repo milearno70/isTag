@@ -6,6 +6,7 @@ import { isPrismaPersistenceEnabled } from "@/lib/prisma";
 import { getUserBySessionAsync } from "@/lib/authSession";
 import {
   consumeOtpState,
+  consumeRateLimit,
   getOtpState,
   incrementOtpAttempts,
   saveSession,
@@ -35,6 +36,23 @@ export async function POST(request: NextRequest) {
       { code: "INVALID_INPUT", message: "Telefon və ya 6 rəqəmli kod formatı yanlışdır.", details: [] },
       { status: 400 },
     );
+  }
+
+  const clientIp = request.headers.get("cf-connecting-ip")?.trim() || "unknown";
+  const ipKey = crypto.createHash("sha256").update(clientIp).digest("hex");
+  const phoneKey = crypto.createHash("sha256").update(phone).digest("hex");
+  let allowed: boolean;
+  try {
+    const [ipAllowed, phoneAllowed] = await Promise.all([
+      consumeRateLimit(`otp:verify:ip:${ipKey}`, 30, 15 * 60),
+      consumeRateLimit(`otp:verify:phone:${phoneKey}`, 15, 60 * 60),
+    ]);
+    allowed = ipAllowed && phoneAllowed;
+  } catch {
+    return NextResponse.json({ code: "AUTH_STORAGE_UNAVAILABLE", message: "Təsdiq xidməti hazırda əlçatan deyil.", details: [] }, { status: 503 });
+  }
+  if (!allowed) {
+    return NextResponse.json({ code: "TOO_MANY_ATTEMPTS", message: "OTP yoxlama limitinə çatmısınız. Bir az sonra yenidən cəhd edin.", details: [] }, { status: 429 });
   }
 
   let challenge: Awaited<ReturnType<typeof getOtpState>>;
