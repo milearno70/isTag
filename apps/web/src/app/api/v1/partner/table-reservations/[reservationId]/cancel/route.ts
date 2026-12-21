@@ -28,20 +28,24 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!["HELD", "CONFIRMED"].includes(reservation.status) || reservation.startsAt <= new Date()) {
     return error("INVALID_STATE", "Rezervasiya yalnız başlanğıc vaxtından əvvəl ləğv edilə bilər.", 409);
   }
-  const changed = await prisma.tableReservation.updateMany({
-    where: { id: reservation.id, status: reservation.status, startsAt: { gt: new Date() } },
-    data: { status: "CANCELLED" },
+  const cancelled = await prisma.$transaction(async (tx) => {
+    const changed = await tx.tableReservation.updateMany({
+      where: { id: reservation.id, status: reservation.status, startsAt: { gt: new Date() } },
+      data: { status: "CANCELLED" },
+    });
+    if (!changed.count) return false;
+    await tx.notification.create({
+      data: {
+        userId: reservation.userId,
+        type: "BOOKING_UPDATE",
+        title: "Restoran rezervasiyanı ləğv etdi",
+        body: `${reservation.venue.name} restoranı ${reservation.bookingCode} kodlu masa rezervasiyasını ləğv etdi.`,
+        data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
+      },
+    });
+    return true;
   });
-  if (!changed.count) return error("INVALID_STATE", "Rezervasiya statusu dəyişib.", 409);
-  await prisma.notification.create({
-    data: {
-      userId: reservation.userId,
-      type: "BOOKING_UPDATE",
-      title: "Restoran rezervasiyanı ləğv etdi",
-      body: `${reservation.venue.name} restoranı ${reservation.bookingCode} kodlu masa rezervasiyasını ləğv etdi.`,
-      data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
-    },
-  });
+  if (!cancelled) return error("INVALID_STATE", "Rezervasiya statusu dəyişib.", 409);
 
   let offered = false;
   if (reservation.table.isActive) {
