@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { isTableReservationDurationAllowed } from "@/lib/tableReservationPolicy";
 
 const ACTIVE_STATUSES = ["HELD", "CONFIRMED", "SEATED"] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -131,8 +132,10 @@ export async function POST(request: NextRequest) {
       const durationMinutes = Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000);
       const minimumDuration = tablePolicy?.minimumDurationMinutes ?? 60;
       const maximumDuration = tablePolicy?.maximumDurationMinutes ?? 240;
-      if (!Number.isInteger(durationMinutes) || durationMinutes % 30 !== 0 ||
-          durationMinutes < minimumDuration || durationMinutes > maximumDuration) {
+      if (!isTableReservationDurationAllowed(durationMinutes, {
+        minimumDurationMinutes: minimumDuration,
+        maximumDurationMinutes: maximumDuration,
+      })) {
         return {
           kind: "error" as const,
           code: "DURATION_POLICY_VIOLATION",
