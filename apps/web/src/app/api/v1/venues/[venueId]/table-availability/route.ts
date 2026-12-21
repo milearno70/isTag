@@ -43,7 +43,19 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     minimumDurationMinutes: minimumDuration,
     maximumDurationMinutes: maximumDuration,
   })) {
-    return NextResponse.json({ code: "DURATION_POLICY_VIOLATION", message: `Bu restoran üçün müddət ${minimumDuration}-${maximumDuration} dəqiqə aralığında, 30 dəqiqəlik addımlarla olmalıdır.`, details: [] }, { status: 422 });
+    return NextResponse.json({
+      code: "DURATION_POLICY_VIOLATION",
+      message: `Bu restoran üçün müddət ${minimumDuration}-${maximumDuration} dəqiqə aralığında, 30 dəqiqəlik addımlarla olmalıdır.`,
+      policy: {
+        minimumDurationMinutes: minimumDuration,
+        maximumDurationMinutes: maximumDuration,
+        defaultDurationMinutes: tablePolicy?.defaultDurationMinutes ?? 120,
+        noShowGraceMinutes: tablePolicy?.noShowGraceMinutes ?? 15,
+        customerCancellationCutoffMinutes: tablePolicy?.customerCancellationCutoffMinutes ?? 60,
+        turnoverBufferMinutes: tablePolicy?.turnoverBufferMinutes ?? 0,
+      },
+      details: [],
+    }, { status: 422 });
   }
 
   const dateValue = new Date(`${date}T00:00:00.000Z`);
