@@ -40,20 +40,37 @@ export async function PATCH(request: NextRequest) {
     return error("PHONE_NOT_VERIFIED", "SMS bildirişlərini aktivləşdirmək üçün telefon nömrəniz təsdiqlənməlidir.", 409);
   }
 
-  const preference = await prisma.notificationPreference.upsert({
-    where: { userId: dbUser.id },
-    create: {
-      userId: dbUser.id,
-      smsEnabled: enabled,
-      smsConsentAt: enabled ? new Date() : null,
-      smsConsentSource: enabled ? "account_settings" : null,
-    },
-    update: {
-      smsEnabled: enabled,
-      smsConsentAt: enabled ? new Date() : null,
-      smsConsentSource: enabled ? "account_settings" : null,
-    },
-    select: { smsEnabled: true, smsConsentAt: true, smsConsentSource: true },
+  const preference = await prisma.$transaction(async (tx) => {
+    const updated = await tx.notificationPreference.upsert({
+      where: { userId: dbUser.id },
+      create: {
+        userId: dbUser.id,
+        smsEnabled: enabled,
+        smsConsentAt: enabled ? new Date() : null,
+        smsConsentSource: enabled ? "account_settings" : null,
+      },
+      update: {
+        smsEnabled: enabled,
+        smsConsentAt: enabled ? new Date() : null,
+        smsConsentSource: enabled ? "account_settings" : null,
+      },
+      select: { smsEnabled: true, smsConsentAt: true, smsConsentSource: true },
+    });
+    if (!enabled) {
+      await tx.notificationDelivery.updateMany({
+        where: {
+          channel: "SMS",
+          status: "PENDING",
+          notification: { userId: dbUser.id },
+        },
+        data: {
+          status: "CANCELLED",
+          lockedAt: null,
+          lastError: "RECIPIENT_OPTED_OUT",
+        },
+      });
+    }
+    return updated;
   });
   return NextResponse.json({
     smsEnabled: preference.smsEnabled,
