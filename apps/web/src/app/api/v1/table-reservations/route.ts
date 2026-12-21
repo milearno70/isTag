@@ -24,30 +24,51 @@ export async function GET(request: NextRequest) {
   if (!isPrismaPersistenceEnabled()) return apiError("PERSISTENCE_DISABLED", "Masa rezervasiyası üçün PostgreSQL aktiv olmalıdır.", 503);
 
   const databaseUser = await prisma.user.findUnique({ where: { phone: user.phone }, select: { id: true } });
-  if (!databaseUser) return NextResponse.json({ items: [] });
+  if (!databaseUser) return NextResponse.json({ items: [], nextCursor: null, hasMore: false });
   const params = request.nextUrl.searchParams;
-  const limitValue = Number(params.get("limit") ?? "20");
-  if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 50) return apiError("INVALID_LIMIT", "Səhifə ölçüsü 1-50 aralığında olmalıdır.", 400);
-  const cursor = params.get("cursor");
-  if (cursor && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cursor)) return apiError("INVALID_CURSOR", "Səhifə göstəricisi düzgün deyil.", 400);
-  if (cursor) {
-    const cursorReservation = await prisma.tableReservation.findFirst({ where: { id: cursor, userId: databaseUser.id }, select: { id: true } });
-    if (!cursorReservation) return apiError("INVALID_CURSOR", "Səhifə göstəricisi hesabınıza aid deyil.", 400);
-  }
-  const fetched = await prisma.tableReservation.findMany({
-    where: { userId: databaseUser.id },
+  const fromRaw = params.get("from");
+  const toRaw = params.get("to");
+  const parseFilterDate = (value: string | null) => {
+    if (!value) return undefined;
+    if (!DATE_RE.test(value)) return null;
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? null : date;
+  };
+  const from = parseFilterDate(fromRaw);
+  const to = parseFilterDate(toRaw);
+  if (from === null || to === null || (from && to && from > to)) return apiError("INVALID_DATE_RANGE", "Tarix aralığı YYYY-MM-DD formatında olmalıdır.", 400);
+  const status = params.get("status");
+  const validStatuses = ["HELD", "CONFIRMED", "SEATED", "COMPLETED", "CANCELLED", "EXPIRED", "NO_SHOW"];
+  if (status && !validStatuses.includes(status)) return apiError("INVALID_STATUS", "Rezervasiya statusu düzgün deyil.", 400);
+  const pageSizeRaw = params.get("pageSize");
+  const pageSize = pageSizeRaw === null ? 25 : Number(pageSizeRaw);
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) return apiError("INVALID_PAGE_SIZE", "pageSize 1-100 aralığında olmalıdır.", 400);
+  const cursor = decodeReservationCursor(params.get("cursor"));
+  if (cursor === undefined) return apiError("INVALID_CURSOR", "Səhifələmə göstəricisi düzgün deyil. Siyahını yenidən yükləyin.", 400);
+  const rows = await prisma.tableReservation.findMany({
+    where: {
+      userId: databaseUser.id,
+      ...(from || to ? { reservationDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
+      ...(status ? { status: status as "HELD" | "CONFIRMED" | "SEATED" | "COMPLETED" | "CANCELLED" | "EXPIRED" | "NO_SHOW" } : {}),
+      ...(cursor ? { AND: [reservationCursorWhere(cursor, "desc")] } : {}),
+    },
     include: {
       venue: { select: { id: true, name: true, slug: true, coverUrl: true, timeZone: true } },
       table: { select: { name: true, area: true } },
       qrCheckIn: { select: { checkedInAt: true } },
     },
     orderBy: [{ reservationDate: "desc" }, { startsAt: "desc" }, { id: "desc" }],
-    take: limitValue + 1,
-    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    take: pageSize + 1,
   });
-  const hasMore = fetched.length > limitValue;
-  const items = hasMore ? fetched.slice(0, limitValue) : fetched;
-  return NextResponse.json({ items, nextCursor: hasMore ? items[items.length - 1]?.id ?? null : null });
+  const hasMore = rows.length > pageSize;
+  const items = hasMore ? rows.slice(0, pageSize) : rows;
+  const last = items.at(-1);
+  const nextCursor = hasMore && last ? encodeReservationCursor({
+    reservationDate: last.reservationDate.toISOString().slice(0, 10),
+    startsAt: last.startsAt.toISOString(),
+    id: last.id,
+  }) : null;
+  return NextResponse.json({ items, nextCursor, hasMore, pageSize });
 }
 
 export async function POST(request: NextRequest) {
