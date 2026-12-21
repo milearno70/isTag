@@ -111,3 +111,15 @@ The maintenance handler now processes expired waitlist offers individually. The 
 - The consent history is separate from delivery replay audits. It does not claim legal compliance by itself; retention, privacy notice wording and jurisdiction-specific review remain release gates.
 
 - Added real-PostgreSQL integration coverage for consent revocation while a delivery is pending or has an expired PROCESSING lease, and for a phone becoming unverified before dispatch.
+
+## Reservation, payment and admin operations hardening — 2026-12-21
+
+- Fixed a waitlist expiry race: maintenance now waits for a concurrent customer acceptance transaction to release the offered-entry row instead of skipping it and leaving an expired offer in `OFFERED` until the next cron invocation. The next-waiter selection still uses `SKIP LOCKED` to avoid duplicate promotion.
+- Serialized QR check-in against reservation cancellation and competing scans by locking the reservation row first, re-reading current reservation and QR state inside the transaction, and committing QR consumption with the `SEATED` transition. A QR cannot check in a reservation that is no longer `CONFIRMED` or whose reservation end time has passed.
+- Added a concurrent-scan Playwright scenario proving exactly one request consumes a QR token.
+- Customer and partner table-reservation cancellations now commit the status transition and customer notification in one PostgreSQL transaction; notification failure can no longer leave a silent successful cancellation.
+- Added stable Stripe Checkout idempotency per reservation, bounded the outbound request to 15 seconds, and reject malformed reservation IDs or non-positive amounts before provider calls.
+- Replaced unbounded admin payment/refund reads with database-side pagination, deterministic ordering, count queries and strict page/pageSize validation.
+- Added unit coverage for Stripe Checkout idempotency, trusted redirect validation, amount validation and sandbox isolation, plus E2E coverage for admin pagination boundaries.
+
+**Validation caveat:** the previous head's Playwright run exposed the waitlist expiry race. The current head includes the fix and additional coverage; its fresh CI result is still required before closing the finding. Live Stripe/Epoint sandbox tests remain outstanding.
