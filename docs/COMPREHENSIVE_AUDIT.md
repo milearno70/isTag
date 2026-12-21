@@ -107,6 +107,16 @@ The E2E job reports successful customer, partner and admin browser tests. The da
 7. Execute staging provider tests, backup restore drill, mobile/accessibility QA and legal review.
 8. Run a controlled pilot with at least one authorized restaurant; record actual operational feedback.
 
-## 8. Audit limitations
+## 8. Branch remediation since the audited main commit
+
+The following changes were implemented on `audit/product-transformation-2026-12` and validated by GitHub Actions on code commit `8a51de6f4d1b8ccbf212c73093f53ae93d0c04b4` (the subsequent progress-document commit did not change application code):
+
+- **IS-P0-001:** Same-key table reservation requests are serialized with a PostgreSQL transaction-scoped advisory lock; identical requests replay the winning reservation, while payload mismatch returns 409. Concurrent Playwright regression passed.
+- **IS-P1-003 (partial):** A partial unique index prevents duplicate active waitlist requests; the migration fails safely if pre-existing duplicates need operator resolution. The POST handler re-reads the winning row after a uniqueness race. A customer-owned cancellation endpoint was added; cancelling an OFFERED entry releases its HELD table reservation in the same transaction. Concurrent join/leave E2E passed.
+- **IS-P1-001:** Table availability now fetches eligible tables and date-overlapping reservations in one bounded relation query, then calculates each 30-minute slot in memory. Unit interval tests and a PostgreSQL-backed before/after reservation E2E passed.
+
+The remaining waitlist promotion-after-expiry gap, overnight hours, buffers, full seating optimization, live providers, production infrastructure and real-world validation remain open.
+
+## 9. Audit limitations
 
 This report uses the audited commit and repository evidence available on 2026-12-21. It does not claim a live penetration test, full source-code proof of every route, independent legal opinion, provider sandbox transaction, live database migration on production, production restore drill, load test against a deployed system, or customer/restaurant market validation. Findings are classified as confirmed source/documentation gaps where directly evidenced; policy choices are explicitly identified as decisions requiring product-owner input.
