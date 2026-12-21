@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 
 type InternalNote = { id: string; body: string; createdAt: string; author: { id: string; name: string } };
@@ -41,7 +41,7 @@ export function PartnerTableReservations() {
   const [statusFilter, setStatusFilter] = useState("");
   const [partySizeFilter, setPartySizeFilter] = useState("");
   const [venueFilter, setVenueFilter] = useState("");
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const nextCursorRef = useRef<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,18 +65,18 @@ export function PartnerTableReservations() {
     if (partySizeFilter) params.set("partySize", partySizeFilter);
     if (venueFilter) params.set("venueId", venueFilter);
     params.set("pageSize", "50");
-    if (!reset && nextCursor) params.set("cursor", nextCursor);
+    if (!reset && nextCursorRef.current) params.set("cursor", nextCursorRef.current);
     const response = await fetch(`/api/v1/partner/table-reservations?${params.toString()}`, { cache: "no-store", headers: await headers() });
     const data = await response.json().catch(() => null);
     if (response.ok) {
       setItems((current) => reset ? (data.items ?? []) : [...current, ...(data.items ?? [])]);
-      setNextCursor(data.nextCursor ?? null);
+      nextCursorRef.current = data.nextCursor ?? null;
       setHasMore(Boolean(data.hasMore));
       setVenues(data.venues ?? []);
       setWalkInVenueId((current) => current || data.venues?.[0]?.id || "");
     } else setMessage(data?.message || "Rezervasiyalar yüklənmədi.");
     setBusy(false);
-  }, [from, to, statusFilter, partySizeFilter, venueFilter, nextCursor, headers]);
+  }, [from, to, statusFilter, partySizeFilter, venueFilter, headers]);
 
   useEffect(() => { if (user?.role === "PARTNER") void Promise.resolve().then(load); }, [user, load]);
 
