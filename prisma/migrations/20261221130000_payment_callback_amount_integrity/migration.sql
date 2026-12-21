@@ -55,7 +55,7 @@ BEGIN
        OR v_existing_pay.provider_tx_id IS DISTINCT FROM p_provider_tx_id
        OR v_existing_pay.idempotency_key <> p_idempotency_key
        OR v_existing_pay.gross_amount <> p_gross_amount THEN
-      RAISE EXCEPTION 'Payment callback identity or amount mismatch' USING ERRCODE = 'P0001';
+      RAISE EXCEPTION 'Payment callback identity or amount mismatch' USING ERRCODE = 'IST01';
     END IF;
     RETURN QUERY SELECT v_existing_pay.id, v_existing_pay.status,
       v_existing_pay.commission_amount, v_existing_pay.net_venue_amount, TRUE;
