@@ -56,6 +56,7 @@
 - [x] Add automated worker tests for provider misconfiguration, successful webhook delivery, transient provider failure/backoff and DEAD-letter transition.
 - [x] Classify provider HTTP failures: permanent 4xx responses dead-letter immediately; 408/425/429 and 5xx remain retryable.
 - [x] Fence worker completion/failure updates with the claimed lease timestamp so a stale worker cannot overwrite a reclaimed delivery.
+- [x] Revalidate verified-phone state and explicit SMS consent in the PostgreSQL claim query; cancel pending and expired-lease jobs when eligibility has been revoked.
 - [x] Add unit tests for timeout retry, permanent 4xx, 429 rate-limit retry, expired PROCESSING lease reclamation and stale-worker update rejection.
 - [x] Add automated coverage for network timeouts, 4xx classification and stale PROCESSING lease reclamation.
 - [x] Add a customer-facing settings UI explaining SMS purpose, frequency, charges and opt-in/opt-out controls.
@@ -108,3 +109,5 @@ The maintenance handler now processes expired waitlist offers individually. The 
 - Repeated opt-in requests now preserve the original consent timestamp; a fresh timestamp is created only when consent is granted after a revocation.
 - Added E2E assertions for grant/revoke audit persistence, including the customer settings switch. Consent audit fixtures are cleaned up by the test.
 - The consent history is separate from delivery replay audits. It does not claim legal compliance by itself; retention, privacy notice wording and jurisdiction-specific review remain release gates.
+
+- Added real-PostgreSQL integration coverage for consent revocation while a delivery is pending or has an expired PROCESSING lease, and for a phone becoming unverified before dispatch.
