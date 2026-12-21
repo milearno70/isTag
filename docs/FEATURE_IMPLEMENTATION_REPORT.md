@@ -13,12 +13,12 @@
 | Separate event cancellation/refund policy | COMPLETED | `CancellationPolicy` is used by the event/hall booking cancellation path; refunds are linked to event `Payment` records. |
 | Separate restaurant table policy aggregate | COMPLETED | Added `TableReservationPolicy` with duration bounds/default, no-show grace and customer cancellation cutoff. Partner GET/PUT API and dedicated partner settings UI are implemented. Operational approval of defaults remains a release gate. |
 | Restaurant duration enforcement | COMPLETED | Availability defaults to the venue's configured duration; availability and creation enforce the same configured minimum/maximum and 30-minute increments. |
-| Restaurant no-show grace | COMPLETED | Partner no-show endpoint enforces the venue-specific grace measured from reservation start, with a conditional database state transition. Scheduled maintenance behaviour still requires alignment with the policy. |
+| Restaurant no-show grace | COMPLETED | Partner no-show endpoint and scheduled maintenance enforce the venue-specific grace measured from reservation start, with conditional database state transitions. |
 | Customer cancellation cutoff | COMPLETED | Customer cancellation is rejected inside the configured cutoff; authorized partner cancellation remains available before the reservation start. |
 | Event/hall pricing and deposit | COMPLETED | Event quote calculates hall rent/menu price and deposit; payment lifecycle remains attached to event `Booking`. |
 | Restaurant table deposits and payment lifecycle | NOT IMPLEMENTED | Table reservations currently confirm immediately and do not create a payment or deposit obligation. Do not enable deposits until a table-specific payment/attempt/refund lifecycle is built and sandbox-tested. |
 | Overnight restaurant opening hours | NOT IMPLEMENTED | Weekly and special hours currently model same-day intervals only. |
-| Restaurant turnover/cleaning buffer | NOT IMPLEMENTED | Reservation conflict intervals currently use the requested start/end interval; no separate occupancy-until field or database exclusion interval for turnover exists. |
+| Restaurant turnover/cleaning buffer | PARTIALLY COMPLETED | Added venue-specific buffer policy, a trigger-maintained `blocked_until` boundary and a PostgreSQL exclusion constraint over the extended interval. Availability and creation use the same interval semantics; migration/integration/E2E verification is pending on the final head. |
 | Walk-in management | NOT IMPLEMENTED | No dedicated staff-created walk-in workflow and audit model is present. |
 | Event and table policy UI separation | COMPLETED | Partner settings show event cancellation/refund policy separately from restaurant table policy; the customer table-booking form displays the restaurant cancellation cutoff and no-show grace. |
 
@@ -31,17 +31,17 @@
 - Added customer-facing disclosure and policy-driven duration choices to the table-booking form.
 - Applied the policy default duration to table availability when `durationMinutes` is omitted.
 - Enforced policy duration bounds on both availability and reservation creation.
-- Applied the configured no-show grace from reservation start in the partner no-show endpoint.
+- Applied the configured no-show grace from reservation start in both the partner no-show endpoint and scheduled maintenance.
 - Applied the customer cancellation cutoff while preserving partner cancellation override.
 - Added pure policy helpers and boundary unit tests in `tableReservationPolicy.ts` and `tableReservationPolicy.test.ts`.
+- Added a venue-specific turnover buffer. PostgreSQL maintains `table_reservations.blocked_until` through a trigger and enforces the extended interval with the exclusion constraint; availability and booking allocation account for both existing and candidate buffers.
 - Added partner E2E coverage for policy read/write, invalid policy rejection and the settings page; expanded cancellation route tests for the customer cutoff.
 
 ## Remaining verification and release gates
 
 - Run Prisma validation/generation, migration deployment against clean PostgreSQL, lint, typecheck, unit tests, database integration/concurrency tests, production build and all four CI workflows on the final Phase 3 application-code head.
 - Add partner UI for table-specific policy and customer-facing disclosure of cancellation/no-show terms.
-- Align scheduled no-show maintenance with the venue-specific grace policy.
-- Design and test turnover buffer using a database-enforced occupancy interval, not only an availability UI calculation.
+- Complete final CI verification for the scheduled no-show grace and database-enforced turnover buffer.
 - Define overnight-hour semantics and timezone boundary tests before enabling overnight bookings.
 - Build table-specific payment attempts, captured-payment reconciliation and refund linkage before enabling deposits.
 - Validate all policy defaults with pilot restaurant operators; defaults are technical fallbacks, not legal terms.
