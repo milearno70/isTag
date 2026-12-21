@@ -591,6 +591,139 @@ test("expired waitlist offer is promoted once to the oldest compatible waiter un
 });
 
 
+test("waitlist acceptance racing maintenance expiry leaves one valid owner of the table offer", async ({ browser }, testInfo) => {
+  const db = new PrismaClient();
+  const venueId = "00000000-0000-4000-8000-000000000005";
+  const waitlistContext = await browser.newContext({
+    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000",
+    storageState: "e2e/.auth/waitlist-customer.json",
+  });
+  const page = await waitlistContext.newPage();
+  const future = new Date(Date.now() + (21 + testInfo.retry) * 24 * 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(future);
+  const date = [
+    parts.find((part) => part.type === "year")?.value,
+    parts.find((part) => part.type === "month")?.value,
+    parts.find((part) => part.type === "day")?.value,
+  ].join("-");
+  const reservationDate = new Date(`${date}T00:00:00.000Z`);
+  const startsAt = new Date(`${date}T19:00:00+04:00`);
+  const endsAt = new Date(`${date}T20:00:00+04:00`);
+  const expiredAt = new Date(Date.now() - 60_000);
+  const holdExpiry = new Date(Date.now() + 5 * 60_000);
+  let offeredEntryId: string | null = null;
+  let nextEntryId: string | null = null;
+  let offeredReservationId: string | null = null;
+  let promotedReservationId: string | null = null;
+
+  try {
+    const [customer, nextCustomer, table] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { phone: "+994501112233" }, select: { id: true } }),
+      db.user.findUniqueOrThrow({ where: { phone: "+994501112244" }, select: { id: true } }),
+      db.restaurantTable.findFirst({
+        where: { venueId, isActive: true, capacity: { gte: 2 }, minCapacity: { lte: 2 } },
+        orderBy: [{ capacity: "asc" }, { id: "asc" }],
+        select: { id: true },
+      }),
+    ]);
+    expect(table).not.toBeNull();
+
+    const stale = await db.waitlistEntry.findMany({
+      where: { venueId, reservationDate, userId: { in: [customer.id, nextCustomer.id] } },
+      select: { id: true },
+    });
+    if (stale.length) {
+      await db.tableReservation.deleteMany({
+        where: { idempotencyKey: { in: stale.map((entry) => `waitlist:${entry.id}`) } },
+      });
+      await db.waitlistEntry.deleteMany({ where: { id: { in: stale.map((entry) => entry.id) } } });
+    }
+
+    const offered = await db.waitlistEntry.create({
+      data: {
+        userId: customer.id, venueId, offeredTableId: table!.id, reservationDate,
+        requestedStart: startsAt, requestedEnd: endsAt, partySize: 2,
+        status: "OFFERED", offerExpiresAt: expiredAt,
+      },
+    });
+    offeredEntryId = offered.id;
+    const waiting = await db.waitlistEntry.create({
+      data: {
+        userId: nextCustomer.id, venueId, reservationDate,
+        requestedStart: startsAt, requestedEnd: endsAt, partySize: 2,
+        status: "WAITING", createdAt: new Date(Date.now() - 1_000),
+      },
+    });
+    nextEntryId = waiting.id;
+
+    const held = await db.tableReservation.create({
+      data: {
+        bookingCode: `IST-RC-${offered.id.slice(0, 8).toUpperCase()}`,
+        userId: customer.id, venueId, tableId: table!.id, reservationDate,
+        startsAt, endsAt, partySize: 2, status: "HELD", expiresAt: holdExpiry,
+        idempotencyKey: `waitlist:${offered.id}`,
+      },
+    });
+    offeredReservationId = held.id;
+
+    await page.goto("/");
+    const secret = process.env.CRON_SECRET;
+    expect(secret).toBeTruthy();
+    const [acceptance, maintenance] = await Promise.all([
+      page.evaluate(async (waitlistId) => {
+        const response = await fetch(`/api/v1/waitlist/${waitlistId}/accept`, { method: "POST" });
+        return { status: response.status, body: await response.json() };
+      }, offered.id),
+      page.evaluate(async (cronSecret) => {
+        const response = await fetch("/api/v1/internal/maintenance", {
+          method: "POST", headers: { Authorization: `Bearer ${cronSecret}` },
+        });
+        return { status: response.status, body: await response.json() };
+      }, secret!),
+    ]);
+
+    expect(maintenance.status).toBe(200);
+    expect([200, 409]).toContain(acceptance.status);
+
+    const [finalOffered, finalWaiting, finalOldReservation, promoted] = await Promise.all([
+      db.waitlistEntry.findUniqueOrThrow({ where: { id: offered.id } }),
+      db.waitlistEntry.findUniqueOrThrow({ where: { id: waiting.id } }),
+      db.tableReservation.findUniqueOrThrow({ where: { id: held.id } }),
+      db.tableReservation.findUnique({ where: { idempotencyKey: `waitlist:${waiting.id}` } }),
+    ]);
+    promotedReservationId = promoted?.id ?? null;
+
+    if (acceptance.status === 200) {
+      expect(acceptance.body.accepted).toBe(true);
+      expect(finalOffered.status).toBe("ACCEPTED");
+      expect(finalOldReservation.status).toBe("CONFIRMED");
+      expect(finalWaiting.status).toBe("WAITING");
+      expect(promoted).toBeNull();
+    } else {
+      expect(acceptance.body.code).toBe("OFFER_EXPIRED");
+      expect(finalOffered.status).toBe("EXPIRED");
+      expect(finalOldReservation.status).toBe("EXPIRED");
+      expect(finalWaiting.status).toBe("OFFERED");
+      expect(promoted?.status).toBe("HELD");
+      expect(promoted?.tableId).toBe(table!.id);
+    }
+  } finally {
+    if (promotedReservationId) await db.tableReservation.deleteMany({ where: { id: promotedReservationId } });
+    if (offeredReservationId) await db.tableReservation.deleteMany({ where: { id: offeredReservationId } });
+    if (offeredEntryId) await db.waitlistEntry.deleteMany({ where: { id: offeredEntryId } });
+    if (nextEntryId) {
+      await db.notification.deleteMany({
+        where: { user: { phone: "+994501112244" }, title: "Yeni masa təklifi" },
+      });
+      await db.waitlistEntry.deleteMany({ where: { id: nextEntryId } });
+    }
+    await waitlistContext.close();
+    await db.$disconnect();
+  }
+});
+
 test("customer SMS opt-in creates transactional outbox jobs and opt-out suppresses future jobs", async ({ page }) => {
   const db = new PrismaClient();
   const phone = "+994501234567";
