@@ -353,7 +353,7 @@ export async function verifyHostedPaymentStatus(input: {
   reservationId: string;
   sessionId?: string;
   providerTransactionId?: string;
-}): Promise<{ verified: boolean; outcome: "PAID" | "FAILED"; amountQepik?: number; providerTransactionId?: string; rawPayload?: Record<string, unknown> }> {
+}): Promise<{ verified: boolean; outcome: "PAID" | "FAILED" | "PENDING"; amountQepik?: number; providerTransactionId?: string; rawPayload?: Record<string, unknown> }> {
   if (input.gateway === "epoint") {
     const publicKey = process.env.EPOINT_PUBLIC_KEY?.trim();
     const privateKey = process.env.EPOINT_PRIVATE_KEY?.trim();
@@ -377,6 +377,7 @@ export async function verifyHostedPaymentStatus(input: {
     const json = (await res.json().catch(() => null)) as { status?: string; amount?: number | string; transaction?: string | number; currency?: string } | null;
     const amountAzn = Number(json?.amount);
     const transactionId = json?.transaction === undefined || json?.transaction === null ? "" : String(json.transaction);
+    if (json?.status === "new") return { verified: false, outcome: "PENDING" };
     const paid = json?.status === "success" &&
       (!json.currency || json.currency.toLowerCase() === "azn") &&
       transactionId === input.providerTransactionId;
