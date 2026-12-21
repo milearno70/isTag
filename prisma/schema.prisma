@@ -139,6 +139,7 @@ model User {
   favorites Favorite[]
   notifications Notification[]
   notificationPreference NotificationPreference?
+  notificationDeliveryAudits NotificationDeliveryAudit[]
   waitlistEntries WaitlistEntry[]
   loyaltyAccount LoyaltyAccount?
   qrCheckIns QRCheckIn[] @relation("QRCheckedInBy")
@@ -507,10 +508,29 @@ model NotificationDelivery {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   notification      Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  auditEvents       NotificationDeliveryAudit[]
 
   @@unique([notificationId, channel])
   @@index([status, availableAt, createdAt])
   @@map("notification_deliveries")
+}
+
+model NotificationDeliveryAudit {
+  id               String   @id @default(uuid()) @db.Uuid
+  deliveryId       String   @map("delivery_id") @db.Uuid
+  actorUserId      String   @map("actor_user_id") @db.Uuid
+  action           String   @db.VarChar(40)
+  reason           String   @db.VarChar(300)
+  previousStatus   NotificationDeliveryStatus @map("previous_status")
+  previousAttempts Int      @map("previous_attempts")
+  previousError    String?  @map("previous_error") @db.VarChar(1000)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  delivery         NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
+  actor            User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([deliveryId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("notification_delivery_audits")
 }
 
 model Notification {
