@@ -120,7 +120,8 @@ test("partner check-in is single-use and another tenant cannot access the reserv
           body: JSON.stringify({ token: qrToken }),
         }),
       ]);
-      const notes = await fetch(`/api/v1/partner/table-reservations/${reservationId}/notes`);\n      return [tables.status, cancel.status, checkIn.status, notes.status];
+      const notes = await fetch(`/api/v1/partner/table-reservations/${reservationId}/notes`);
+      return [tables.status, cancel.status, checkIn.status, notes.status];
     }, { venueId, reservationId: booking.body.id, qrToken: booking.body.qrToken });
     expect(denied).toEqual([403, 403, 403, 403]);
 
