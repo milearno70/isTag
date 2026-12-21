@@ -126,6 +126,33 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     expect(denied).toEqual([403, 403, 403, 403]);
 
     await page.goto("/partner");
+    await expect(page.getByText("Xüsusi iş saatları, bayramlar və bağlanmalar")).toBeVisible();
+    const specialDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const specialParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(specialDate);
+    const specialDateValue = [specialParts.find((part) => part.type === "year")?.value, specialParts.find((part) => part.type === "month")?.value, specialParts.find((part) => part.type === "day")?.value].join("-");
+    await page.getByTestId("special-hours-date").fill(specialDateValue);
+    await page.getByTestId("special-hours-closed").check();
+    await page.getByTestId("special-hours-note").fill("E2E bayram bağlanması");
+    await page.getByTestId("special-hours-save").click();
+    const closureRow = page.getByTestId(`special-hours-row-${specialDateValue}`);
+    await expect(closureRow.getByText("Bağlıdır")).toBeVisible();
+    await closureRow.getByTestId("special-hours-delete").click();
+    await expect(closureRow).toHaveCount(0);
+
+    const overnightDate = new Date(specialDate);
+    overnightDate.setUTCDate(overnightDate.getUTCDate() + 1);
+    const overnightDateValue = overnightDate.toISOString().slice(0, 10);
+    await page.getByTestId("special-hours-date").fill(overnightDateValue);
+    await page.getByTestId("special-hours-closed").uncheck();
+    await page.getByLabel("Açılış vaxtı").fill("18:00");
+    await page.getByLabel("Bağlanış vaxtı").fill("02:00");
+    await page.getByTestId("special-hours-note").fill("E2E gecəyarısından sonrakı saatlar");
+    await page.getByTestId("special-hours-save").click();
+    const overnightRow = page.getByTestId(`special-hours-row-${overnightDateValue}`);
+    await expect(overnightRow.getByText("18:00–02:00")).toBeVisible();
+    await overnightRow.getByTestId("special-hours-delete").click();
+    await expect(overnightRow).toHaveCount(0);
+
     const internalNote = await page.evaluate(async (reservationId) => {
       const response = await fetch(`/api/v1/partner/table-reservations/${reservationId}/notes`, {
         method: "POST", headers: { "Content-Type": "application/json" },

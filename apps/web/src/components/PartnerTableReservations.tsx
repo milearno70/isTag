@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 
 type InternalNote = { id: string; body: string; createdAt: string; author: { id: string; name: string } };
+type SpecialHour = { id: string; date: string; isClosed: boolean; opensAt: string | null; closesAt: string | null; note: string | null };
 
 type Reservation = {
   id: string; bookingCode: string; reservationDate: string; startsAt: string; endsAt: string;
@@ -20,8 +21,17 @@ function bakuToday() {
 export function PartnerTableReservations() {
   const { user, firebaseUser } = useApp();
   const [items, setItems] = useState<Reservation[]>([]);
-  const [venues, setVenues] = useState<Array<{ id: string; name: string }>>([]);
+  const [venues, setVenues] = useState<Array<{ id: string; name: string; timeZone: string }>>([]);
   const [walkInVenueId, setWalkInVenueId] = useState("");
+  const [specialHoursVenueId, setSpecialHoursVenueId] = useState("");
+  const [specialHours, setSpecialHours] = useState<SpecialHour[]>([]);
+  const [specialDate, setSpecialDate] = useState(bakuToday());
+  const [specialClosed, setSpecialClosed] = useState(false);
+  const [specialOpensAt, setSpecialOpensAt] = useState("18:00");
+  const [specialClosesAt, setSpecialClosesAt] = useState("23:00");
+  const [specialNote, setSpecialNote] = useState("");
+  const [specialBusy, setSpecialBusy] = useState(false);
+  const [specialMessage, setSpecialMessage] = useState("");
   const [walkInName, setWalkInName] = useState("");
   const [walkInPhone, setWalkInPhone] = useState("");
   const [walkInPartySize, setWalkInPartySize] = useState("2");
@@ -58,6 +68,55 @@ export function PartnerTableReservations() {
     return result;
   }, [firebaseUser]);
 
+  const loadSpecialHours = useCallback(async () => {
+    if (!specialHoursVenueId) { setSpecialHours([]); return; }
+    setSpecialBusy(true);
+    const fromDate = bakuToday();
+    const toDate = new Date(fromDate + "T00:00:00.000Z");
+    toDate.setUTCDate(toDate.getUTCDate() + 365);
+    try {
+      const response = await fetch(`/api/v1/partner/venues/${encodeURIComponent(specialHoursVenueId)}/special-hours?from=${fromDate}&to=${toDate.toISOString().slice(0, 10)}`, { cache: "no-store", headers: await headers() });
+      const data = await response.json().catch(() => null);
+      if (response.ok) setSpecialHours(data.items ?? []);
+      else setSpecialMessage(data?.message || "Xüsusi iş saatları yüklənmədi.");
+    } catch { setSpecialMessage("Xüsusi iş saatları yüklənmədi. Şəbəkəni yoxlayın."); }
+    finally { setSpecialBusy(false); }
+  }, [specialHoursVenueId, headers]);
+
+  useEffect(() => { void loadSpecialHours(); }, [loadSpecialHours]);
+
+  async function saveSpecialHour(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!specialHoursVenueId) return;
+    setSpecialBusy(true); setSpecialMessage("");
+    try {
+      const response = await fetch(`/api/v1/partner/venues/${encodeURIComponent(specialHoursVenueId)}/special-hours`, {
+        method: "PUT", headers: await headers(),
+        body: JSON.stringify({ date: specialDate, isClosed: specialClosed, opensAt: specialClosed ? null : specialOpensAt, closesAt: specialClosed ? null : specialClosesAt, note: specialNote }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) setSpecialMessage(data?.message || "Xüsusi iş saatı saxlanmadı.");
+      else {
+        setSpecialHours((current) => [...current.filter((item) => item.date.slice(0, 10) !== specialDate), data.item].sort((a, b) => a.date.localeCompare(b.date)));
+        setSpecialMessage("Xüsusi iş saatı saxlanıldı. Bu tarixdə həftəlik qrafiki əvəz edir.");
+        setSpecialNote("");
+      }
+    } catch { setSpecialMessage("Şəbəkə xətası: xüsusi iş saatı saxlanmadı."); }
+    finally { setSpecialBusy(false); }
+  }
+
+  async function deleteSpecialHour(date: string) {
+    if (!specialHoursVenueId) return;
+    setSpecialBusy(true); setSpecialMessage("");
+    try {
+      const response = await fetch(`/api/v1/partner/venues/${encodeURIComponent(specialHoursVenueId)}/special-hours?date=${date}`, { method: "DELETE", headers: await headers() });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) setSpecialMessage(data?.message || "Xüsusi iş saatı silinmədi.");
+      else { setSpecialHours((current) => current.filter((item) => item.date.slice(0, 10) !== date)); setSpecialMessage("Xüsusi qrafik silindi; həftəlik qrafik yenidən tətbiq olunur."); }
+    } catch { setSpecialMessage("Şəbəkə xətası: xüsusi iş saatı silinmədi."); }
+    finally { setSpecialBusy(false); }
+  }
+
   const load = useCallback(async (reset = true) => {
     setBusy(true);
     const params = new URLSearchParams();
@@ -78,6 +137,7 @@ export function PartnerTableReservations() {
       setHasMore(Boolean(data.hasMore));
       setVenues(data.venues ?? []);
       setWalkInVenueId((current) => current || data.venues?.[0]?.id || "");
+      setSpecialHoursVenueId((current) => current || data.venues?.[0]?.id || "");
     } else setMessage(data?.message || "Rezervasiyalar yüklənmədi.");
     setBusy(false);
   }, [from, to, statusFilter, partySizeFilter, venueFilter, startsAfter, startsBefore, headers]);
@@ -218,6 +278,47 @@ export function PartnerTableReservations() {
         <label className="grid gap-1 text-xs">Qonaq sayı<input type="number" min={1} max={30} value={partySizeFilter} onChange={(e) => setPartySizeFilter(e.target.value)} placeholder="Hamısı" className="w-24 rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /></label>
         <button type="submit" disabled={busy} className="rounded-lg bg-[#142D63] px-4 py-2.5 text-sm font-semibold text-white">Yenilə</button>
       </form>
+
+      <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-3">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Xüsusi iş saatları, bayramlar və bağlanmalar</h2>
+          <p className="mt-1 text-xs text-slate-500">Tarixə aid qrafik həftəlik iş saatlarını əvəz edir. Bağlanma və gecəyarısından sonrakı saatlar dəstəklənir. Bağlanma mövcud rezervasiyaları avtomatik ləğv etmir.</p>
+        </div>
+        <div className="mb-3 grid gap-2 sm:grid-cols-2">
+          <label className="grid gap-1 text-xs">Restoran
+            <select value={specialHoursVenueId} onChange={(event) => setSpecialHoursVenueId(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700">
+              <option value="">Restoran seçin</option>{venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name} ({venue.timeZone})</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs">Tarix ({venues.find((venue) => venue.id === specialHoursVenueId)?.timeZone ?? "restoranın yerli vaxtı"})
+            <input data-testid="special-hours-date" type="date" required value={specialDate} onChange={(event) => setSpecialDate(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" />
+          </label>
+        </div>
+        <form onSubmit={saveSpecialHour} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="flex items-center gap-2 text-sm sm:col-span-2 lg:col-span-4">
+            <input data-testid="special-hours-closed" type="checkbox" checked={specialClosed} onChange={(event) => setSpecialClosed(event.target.checked)} />
+            Bütün gün bağlıdır (bayram, təmir və ya istirahət)
+          </label>
+          {!specialClosed && <>
+            <label className="grid gap-1 text-xs">Açılış vaxtı<input type="time" required value={specialOpensAt} onChange={(event) => setSpecialOpensAt(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /></label>
+            <label className="grid gap-1 text-xs">Bağlanış vaxtı<input type="time" required value={specialClosesAt} onChange={(event) => setSpecialClosesAt(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /></label>
+          </>}
+          <label className="grid gap-1 text-xs sm:col-span-2">Qeyd (istəyə bağlı)<input data-testid="special-hours-note" maxLength={250} value={specialNote} onChange={(event) => setSpecialNote(event.target.value)} placeholder="Məsələn: Novruz bayramı" className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /></label>
+          <div className="flex items-end"><button data-testid="special-hours-save" type="submit" disabled={specialBusy || !specialHoursVenueId} className="rounded-lg bg-[#142D63] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{specialBusy ? "Saxlanılır..." : "Xüsusi qrafiki saxla"}</button></div>
+        </form>
+        {specialMessage && <p role="status" className="mt-2 text-xs text-slate-600 dark:text-slate-300">{specialMessage}</p>}
+        <div className="mt-4 space-y-2">
+          {specialBusy && <p className="text-xs text-slate-500">Xüsusi qrafik yüklənir...</p>}
+          {!specialBusy && specialHours.length === 0 && <p className="text-xs text-slate-500">Növbəti 365 gün üçün xüsusi qrafik yoxdur.</p>}
+          {specialHours.map((item) => <div key={item.id} data-testid={`special-hours-row-${item.date.slice(0, 10)}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs dark:border-slate-700">
+            <div><strong>{item.date.slice(0, 10)}</strong><span className="ml-2">{item.isClosed ? "Bağlıdır" : `${item.opensAt}–${item.closesAt}`}</span>{item.note && <span className="ml-2 text-slate-500">{item.note}</span>}</div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => { setSpecialDate(item.date.slice(0, 10)); setSpecialClosed(item.isClosed); setSpecialOpensAt(item.opensAt ?? "18:00"); setSpecialClosesAt(item.closesAt ?? "23:00"); setSpecialNote(item.note ?? ""); }} className="rounded-lg border border-slate-300 px-2 py-1">Düzəlt</button>
+              <button data-testid="special-hours-delete" type="button" disabled={specialBusy} onClick={() => void deleteSpecialHour(item.date.slice(0, 10))} className="rounded-lg border border-rose-200 px-2 py-1 text-rose-700 disabled:opacity-50">Sil</button>
+            </div>
+          </div>)}
+        </div>
+      </section>
 
       <form onSubmit={registerWalkIn} className="mb-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-2">
         <div className="sm:col-span-2">
