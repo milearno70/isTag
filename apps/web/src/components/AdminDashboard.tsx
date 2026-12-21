@@ -22,6 +22,24 @@ interface PartnerApplication {
   createdAt: string;
 }
 
+type DeliveryStatus = "PENDING" | "PROCESSING" | "DELIVERED" | "DEAD" | "CANCELLED";
+
+interface NotificationDelivery {
+  id: string;
+  channel: "SMS";
+  recipient: string;
+  status: DeliveryStatus;
+  attempts: number;
+  availableAt: string;
+  lockedAt: string | null;
+  deliveredAt: string | null;
+  providerMessageId: string | null;
+  lastError: string | null;
+  createdAt: string;
+  notification: { id: string; type: string; title: string; createdAt: string };
+  auditEvents: Array<{ id: string; action: string; reason: string; previousStatus: DeliveryStatus; previousAttempts: number; createdAt: string; actor: { name: string } }>;
+}
+
 const VENUE_STATUS_BADGE: Record<AdminVenue["status"], string> = {
   PENDING: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-800",
   APPROVED: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-800",
@@ -55,7 +73,7 @@ type DangerModal =
 export function AdminDashboard() {
   const { lang, user, authChecked, openOtpModal, logout, notify } = useApp();
 
-  const [tab, setTab] = useState<"venues" | "payments" | "refunds" | "applications">("venues");
+  const [tab, setTab] = useState<"venues" | "payments" | "refunds" | "applications" | "deliveries">("venues");
 
   // Venues state
   const [venueStatus, setVenueStatus] = useState<"" | AdminVenue["status"]>("");
@@ -79,6 +97,14 @@ export function AdminDashboard() {
   // Partner Applications state
   const [applications, setApplications] = useState<PartnerApplication[]>([]);
   const [applicationsTotal, setApplicationsTotal] = useState(0);
+
+  // SMS delivery operations
+  const [deliveryStatusFilter, setDeliveryStatusFilter] = useState<"ALL" | DeliveryStatus>("DEAD");
+  const [deliveries, setDeliveries] = useState<NotificationDelivery[]>([]);
+  const [deliveryCounts, setDeliveryCounts] = useState<Record<DeliveryStatus, number>>({
+    PENDING: 0, PROCESSING: 0, DELIVERED: 0, DEAD: 0, CANCELLED: 0,
+  });
+  const [deliveriesTotal, setDeliveriesTotal] = useState(0);
 
   // Modals & action state
   const [dangerModal, setDangerModal] = useState<DangerModal | null>(null);
@@ -204,6 +230,33 @@ export function AdminDashboard() {
       cancelled = true;
     };
   }, [authChecked, isAdmin, refreshTick]);
+
+  // Fetch SMS delivery queue and recent audit events
+  useEffect(() => {
+    if (!authChecked || !isAdmin || tab !== "deliveries") return;
+    let cancelled = false;
+    const query = new URLSearchParams({ page: "1", pageSize: "25" });
+    if (deliveryStatusFilter !== "ALL") query.set("status", deliveryStatusFilter);
+    fetch(`/api/v1/admin/notification-deliveries?${query.toString()}`, { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Delivery monitor request failed");
+        return res.json() as Promise<{ items: NotificationDelivery[]; counts: Record<DeliveryStatus, number>; total: number }>;
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setDeliveries(data.items ?? []);
+          setDeliveryCounts(data.counts ?? { PENDING: 0, PROCESSING: 0, DELIVERED: 0, DEAD: 0, CANCELLED: 0 });
+          setDeliveriesTotal(data.total ?? 0);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDeliveries([]);
+          setDeliveriesTotal(0);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [authChecked, isAdmin, tab, deliveryStatusFilter, refreshTick]);
 
   const filteredPayments = useMemo(
     () =>
@@ -390,6 +443,40 @@ export function AdminDashboard() {
     [dangerModal, lang, notify, refundAmountAzn, refundIdempotencyKey, rejectReason],
   );
 
+  const handleReplayDelivery = useCallback(async (delivery: NotificationDelivery) => {
+    const reason = window.prompt(pickLang(lang, {
+      az: "Təkrar göndəriş səbəbini daxil edin (10-300 simvol):",
+      en: "Enter the reason for replay (10-300 characters):",
+      ru: "Укажите причину повтора (10-300 символов):",
+    }));
+    if (!reason || reason.trim().length < 10 || reason.trim().length > 300) return;
+    const confirmed = window.confirm(pickLang(lang, {
+      az: "SMS provayderə çatmış, lakin cavab itmiş ola bilər. Təkrar göndəriş müştəriyə ikinci SMS göndərə bilər. Davam edilsin?",
+      en: "The provider may already have accepted this SMS. Replaying can send a duplicate message. Continue?",
+      ru: "Провайдер мог уже принять SMS. Повтор может отправить дубликат. Продолжить?",
+    }));
+    if (!confirmed) return;
+    setActionBusy(true);
+    try {
+      const response = await fetch(`/api/v1/admin/notification-deliveries/${encodeURIComponent(delivery.id)}/retry`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason.trim(), acknowledgePossibleDuplicate: true }),
+      });
+      const result = await response.json().catch(() => ({})) as { message?: string; code?: string };
+      if (!response.ok) {
+        notify(result.message ?? pickLang(lang, { az: "Təkrar göndəriş baş tutmadı.", en: "Replay failed.", ru: "Не удалось повторить отправку." }));
+        return;
+      }
+      notify(pickLang(lang, { az: "Göndəriş növbəyə qaytarıldı.", en: "Delivery returned to the queue.", ru: "Отправка возвращена в очередь." }));
+      setRefreshTick((tick) => tick + 1);
+    } catch {
+      notify(pickLang(lang, { az: "Serverlə əlaqə qurulmadı.", en: "Could not reach the server.", ru: "Не удалось связаться с сервером." }));
+    } finally {
+      setActionBusy(false);
+    }
+  }, [lang, notify]);
+
   if (!authChecked) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-slate-500">
@@ -495,6 +582,7 @@ export function AdminDashboard() {
               ["payments", pickLang(lang, { az: `Ödənişlər (${paymentsTotal})`, en: `Payments (${paymentsTotal})`, ru: `Платежи (${paymentsTotal})` })],
               ["refunds", pickLang(lang, { az: `Refund-lar (${refundsTotal})`, en: `Refunds (${refundsTotal})`, ru: `Возвраты (${refundsTotal})` })],
               ["applications", pickLang(lang, { az: `Müraciətlər (${applicationsTotal})`, en: `Requests (${applicationsTotal})`, ru: `Заявки (${applicationsTotal})` })],
+              ["deliveries", pickLang(lang, { az: `SMS Növbəsi (${deliveryCounts.DEAD})`, en: `SMS Queue (${deliveryCounts.DEAD})`, ru: `Очередь SMS (${deliveryCounts.DEAD})` })],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -894,6 +982,99 @@ export function AdminDashboard() {
               >
                 {nextLabel}
               </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === "deliveries" && (
+        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                {pickLang(lang, { az: "SMS çatdırılma monitorinqi", en: "SMS delivery monitoring", ru: "Мониторинг доставки SMS" })}
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {pickLang(lang, { az: `Cəmi ${deliveriesTotal} göndəriş · telefon nömrələri maskalanır`, en: `${deliveriesTotal} deliveries · recipient numbers are masked`, ru: `Всего ${deliveriesTotal} отправок · номера скрыты` })}
+              </p>
+            </div>
+            <button type="button" disabled={actionBusy} onClick={() => setRefreshTick((tick) => tick + 1)}
+              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold dark:border-slate-700">
+              {pickLang(lang, { az: "Yenilə", en: "Refresh", ru: "Обновить" })}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {(["PENDING", "PROCESSING", "DELIVERED", "DEAD", "CANCELLED"] as DeliveryStatus[]).map((status) => (
+              <button key={status} type="button" onClick={() => setDeliveryStatusFilter(status)}
+                className={`rounded-xl border p-3 text-left transition ${deliveryStatusFilter === status ? "border-[#153375] bg-[#EEF3FC] dark:bg-slate-800" : "border-slate-200 dark:border-slate-700"}`}>
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500">{status}</span>
+                <span className="mt-1 block text-xl font-extrabold text-slate-900 dark:text-white">{deliveryCounts[status]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => setDeliveryStatusFilter("ALL")}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${deliveryStatusFilter === "ALL" ? "border-[#153375] bg-[#153375] text-white" : "border-slate-200 dark:border-slate-700"}`}>
+              {pickLang(lang, { az: "Hamısı", en: "All", ru: "Все" })}
+            </button>
+            <span className="self-center text-xs text-slate-500">
+              {pickLang(lang, { az: "Təkrar göndəriş yalnız DEAD statusunda mümkündür.", en: "Manual replay is available only for DEAD deliveries.", ru: "Повторная отправка доступна только для DEAD." })}
+            </span>
+          </div>
+
+          {deliveries.length === 0 ? (
+            <p className="py-10 text-center text-sm text-slate-500">
+              {pickLang(lang, { az: "Bu filtr üzrə göndəriş yoxdur.", en: "No deliveries match this filter.", ru: "Нет отправок по этому фильтру." })}
+            </p>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-xs">
+                <thead className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-400 dark:border-slate-800">
+                  <tr>
+                    <th className="py-2.5 pr-3">ID / Recipient</th>
+                    <th className="py-2.5 pr-3">Notification</th>
+                    <th className="py-2.5 pr-3">Status</th>
+                    <th className="py-2.5 pr-3">Attempts</th>
+                    <th className="py-2.5 pr-3">Last error</th>
+                    <th className="py-2.5 pr-3">Updated</th>
+                    <th className="py-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {deliveries.map((delivery) => (
+                    <tr key={delivery.id}>
+                      <td className="py-3 pr-3">
+                        <span className="block font-mono text-[10px] text-slate-600 dark:text-slate-300">{delivery.id.slice(0, 8)}…</span>
+                        <span className="mt-1 block font-mono text-[10px] text-slate-500">{delivery.recipient}</span>
+                      </td>
+                      <td className="py-3 pr-3">
+                        <span className="block max-w-[220px] truncate font-semibold text-slate-900 dark:text-white">{delivery.notification.title}</span>
+                        <span className="text-[10px] text-slate-500">{delivery.notification.type}</span>
+                      </td>
+                      <td className="py-3 pr-3">
+                        <span className={`rounded-full border px-2 py-1 text-[10px] font-bold ${delivery.status === "DELIVERED" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : delivery.status === "DEAD" ? "border-rose-200 bg-rose-50 text-rose-700" : "border-slate-200 bg-slate-50 text-slate-700"}`}>{delivery.status}</span>
+                      </td>
+                      <td className="py-3 pr-3 tabular-nums">{delivery.attempts}/5</td>
+                      <td className="max-w-[220px] truncate py-3 pr-3 text-slate-500" title={delivery.lastError ?? ""}>{delivery.lastError ?? "—"}</td>
+                      <td className="py-3 pr-3 text-slate-500">{new Date(delivery.updatedAt).toLocaleString()}</td>
+                      <td className="py-3 text-right">
+                        {delivery.status === "DEAD" ? (
+                          <button type="button" disabled={actionBusy} onClick={() => void handleReplayDelivery(delivery)}
+                            className="rounded-lg bg-rose-600 px-3 py-1.5 text-[10px] font-bold text-white disabled:opacity-50">
+                            {pickLang(lang, { az: "Təkrar növbəyə sal", en: "Replay", ru: "Повторить" })}
+                          </button>
+                        ) : <span className="text-slate-400">—</span>}
+                        {delivery.auditEvents.length > 0 && (
+                          <span className="mt-1 block text-[10px] text-slate-400">
+                            {pickLang(lang, { az: `Audit: ${delivery.auditEvents.length}`, en: `Audit: ${delivery.auditEvents.length}`, ru: `Аудит: ${delivery.auditEvents.length}` })}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </section>
