@@ -181,10 +181,7 @@ export async function cancelPrismaReservation(user: User, reservationId: string)
   const databaseUser = await ensureDatabaseUser(user);
   const booking = await prisma.booking.findUnique({
     where: { id: reservationId },
-    include: {
-      venue: { select: { name: true, cancellationPolicy: true } },
-      payments: { where: { status: { in: ["SUCCEEDED", "PARTIALLY_REFUNDED"] } }, include: { refunds: true }, orderBy: { createdAt: "asc" } },
-    },
+    include: { venue: { select: { name: true, cancellationPolicy: true } } },
   });
   if (!booking) throw new Error("P0002: booking not found");
   if (booking.userId !== databaseUser.id) throw new Error("P0002: booking not found");
@@ -204,17 +201,26 @@ export async function cancelPrismaReservation(user: User, reservationId: string)
   const refundPct = daysBeforeEvent >= policy.freeCancellationDays
     ? policy.refundBeforeDeadlinePct
     : policy.refundAfterDeadlinePct;
-  const paidQepik = booking.payments.reduce((sum, payment) => sum + Math.round(Number(payment.grossAmount) * 100), 0);
-  const alreadyReservedQepik = booking.payments.reduce((sum, payment) => sum + payment.refunds
-    .filter((refund) => refund.status !== "REJECTED")
-    .reduce((refundSum, refund) => refundSum + Math.round(Number(refund.amount) * 100), 0), 0);
-  let refundRemainingQepik = Math.max(0, Math.floor(paidQepik * refundPct / 100) - alreadyReservedQepik);
   const refundIds: string[] = [];
   const reason = `Cancellation policy: ${refundPct}% refund; ${daysBeforeEvent} day(s) before event.`;
 
   await prisma.$transaction(async (tx) => {
+    // This SQL function locks the hall and booking. Read captured payments only
+    // after that lock so a webhook cannot commit between the payment snapshot
+    // and cancellation/refund reservation.
     await tx.$queryRaw`SELECT istag_cancel_booking(${reservationId}::uuid, ${databaseUser.id}::uuid)`;
-    for (const payment of booking.payments) {
+    const payments = await tx.payment.findMany({
+      where: { bookingId: booking.id, status: { in: ["SUCCEEDED", "PARTIALLY_REFUNDED"] } },
+      include: { refunds: true },
+      orderBy: { createdAt: "asc" },
+    });
+    const paidQepik = payments.reduce((sum, payment) => sum + Math.round(Number(payment.grossAmount) * 100), 0);
+    const alreadyReservedQepik = payments.reduce((sum, payment) => sum + payment.refunds
+      .filter((refund) => refund.status !== "REJECTED")
+      .reduce((refundSum, refund) => refundSum + Math.round(Number(refund.amount) * 100), 0), 0);
+    let refundRemainingQepik = Math.max(0, Math.floor(paidQepik * refundPct / 100) - alreadyReservedQepik);
+
+    for (const payment of payments) {
       if (refundRemainingQepik <= 0) break;
       const paymentPaidQepik = Math.round(Number(payment.grossAmount) * 100);
       const paymentRefundedQepik = payment.refunds
