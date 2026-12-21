@@ -17,7 +17,7 @@ Authenticated customer endpoint:
 - `PATCH /api/v1/notifications/preferences` with `{ "smsEnabled": true }` to opt in.
 - `PATCH /api/v1/notifications/preferences` with `{ "smsEnabled": false }` to opt out.
 
-Opt-in requires a verified phone number. The preference stores consent time and source. Opting out suppresses future SMS outbox rows; it does not delete in-app notifications or revoke already queued messages. A production UX should clearly explain message purpose, frequency, carrier charges and how to opt out. For strict suppression of already queued rows after opt-out, operators should cancel pending deliveries for that user before the next dispatch cycle.
+Opt-in requires a verified phone number. The preference stores consent time and source. Opting out suppresses future SMS outbox rows and atomically cancels that user's PENDING SMS deliveries. A delivery already in PROCESSING may have reached the provider and cannot be reliably recalled. In-app notifications are unaffected. A production UX should clearly explain message purpose, frequency, carrier charges and how to opt out.
 
 ## Provider configuration
 
