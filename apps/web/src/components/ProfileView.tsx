@@ -57,6 +57,8 @@ export function ProfileView() {
   useEffect(() => {
     if (!user || drawer !== "settings") return;
     let cancelled = false;
+    setSmsPreferenceLoading(true);
+    setSmsPreference(null);
     void (async () => {
       const headers: Record<string, string> = {};
       if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
@@ -904,7 +906,7 @@ export function ProfileView() {
                     </p>
                   </div>
                   {smsPreferenceLoading ? <span className="text-xs text-slate-400">{pickLang(lang, { az: "Yüklənir…", en: "Loading…", ru: "Загрузка…" })}</span> : (
-                    <button type="button" role="switch" aria-checked={Boolean(smsPreference?.smsEnabled)} disabled={!smsPreference?.phoneVerified || smsPreferenceSaving}
+                    <button type="button" role="switch" aria-label={pickLang(lang, { az: "SMS bildirişləri", en: "SMS notifications", ru: "SMS-уведомления" })} aria-checked={Boolean(smsPreference?.smsEnabled)} disabled={!smsPreference?.phoneVerified || smsPreferenceSaving}
                       onClick={() => void updateSmsPreference(!smsPreference?.smsEnabled)}
                       className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-40 ${smsPreference?.smsEnabled ? "bg-[#153375]" : "bg-slate-300 dark:bg-slate-600"}`}>
                       <span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition ${smsPreference?.smsEnabled ? "left-6" : "left-1"}`} />
