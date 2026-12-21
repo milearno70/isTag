@@ -53,7 +53,7 @@ The backend is a modular monolith implemented with Next.js Route Handlers and sh
 - `RestaurantTable`, `OpeningHour`, `SpecialOpeningHour`, `TableReservation` and `QRCheckIn`.
 - Availability checks venue approval, opening schedule, date override, party size, active table capacity and overlapping reservations.
 - Booking chooses the smallest-capacity eligible single table and sorts deterministically.
-- PostgreSQL uniqueness/exclusion constraints are the final integrity boundary against conflicting active reservations.
+- PostgreSQL uniqueness/exclusion constraints are the final integrity boundary against conflicting active reservations. Same-key API requests are serialized with a transaction-scoped advisory lock before idempotency lookup and availability calculation; identical retries replay the winning reservation.
 - Table bookings currently confirm immediately; table deposits, overnight hours, turnover buffers, table combinations and staff reassignment audit flow are not complete.
 - QR tokens are random, returned once and stored as SHA-256 hashes; check-in is single-use.
 
