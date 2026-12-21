@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { decodeReservationCursor, encodeReservationCursor, reservationCursorWhere } from "@/lib/reservationPagination";
 import { isTableReservationDurationAllowed } from "../../../../lib/tableReservationPolicy";
 import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone } from "@/lib/openingHours";
 
