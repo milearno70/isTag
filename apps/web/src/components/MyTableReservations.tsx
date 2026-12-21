@@ -26,6 +26,9 @@ export function MyTableReservations() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [partySizeFilter, setPartySizeFilter] = useState("");
+  const [startsAfter, setStartsAfter] = useState("");
+  const [startsBefore, setStartsBefore] = useState("");
   const nextCursorRef = useRef<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
 
@@ -45,6 +48,9 @@ export function MyTableReservations() {
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     if (statusFilter) params.set("status", statusFilter);
+    if (partySizeFilter) params.set("partySize", partySizeFilter);
+    if (startsAfter) params.set("startsAfter", new Date(startsAfter).toISOString());
+    if (startsBefore) params.set("startsBefore", new Date(startsBefore).toISOString());
     params.set("pageSize", "25");
     if (!reset && nextCursorRef.current) params.set("cursor", nextCursorRef.current);
     const response = await fetch(`/api/v1/table-reservations?${params.toString()}`, { cache: "no-store", headers: await headers() });
@@ -55,7 +61,7 @@ export function MyTableReservations() {
       setHasMore(Boolean(data.hasMore));
     } else setMessage(data?.message || "Rezervasiyalar yüklənmədi.");
     setBusy(false);
-  }, [user, headers, from, to, statusFilter]);
+  }, [user, headers, from, to, statusFilter, partySizeFilter, startsAfter, startsBefore]);
 
   useEffect(() => { if (user) void Promise.resolve().then(load); }, [user, load]);
 
@@ -102,6 +108,9 @@ export function MyTableReservations() {
         <label className="grid gap-1 text-xs">Başlanğıc<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /></label>
         <label className="grid gap-1 text-xs">Son tarix<input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /></label>
         <label className="grid gap-1 text-xs">Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"><option value="">Bütün statuslar</option>{["HELD","CONFIRMED","SEATED","COMPLETED","CANCELLED","EXPIRED","NO_SHOW"].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+        <label className="grid gap-1 text-xs">Başlama vaxtı (sonra)<input type="datetime-local" value={startsAfter} onChange={(event) => setStartsAfter(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /></label>
+        <label className="grid gap-1 text-xs">Başlama vaxtı (əvvəl)<input type="datetime-local" value={startsBefore} onChange={(event) => setStartsBefore(event.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /></label>
+        <label className="grid gap-1 text-xs">Qonaq sayı<input type="number" min={1} max={30} value={partySizeFilter} onChange={(event) => setPartySizeFilter(event.target.value)} placeholder="Hamısı" className="w-24 rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /></label>
         <button type="submit" disabled={busy} className="rounded-lg bg-[#142D63] px-4 py-2.5 text-sm font-semibold text-white">Filtrlə</button>
       </form>
       <div className="mt-6 space-y-5">
