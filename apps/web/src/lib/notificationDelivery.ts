@@ -174,9 +174,10 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
         if (prismaResult.count > 0) result.delivered += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message : "UNKNOWN_DELIVERY_ERROR";
-        const terminal = delivery.attempts >= 5;
-        await prisma.notificationDelivery.updateMany({
-          where: { id: delivery.id, status: "PROCESSING" },
+        const retryable = !(error instanceof ProviderError) || error.retryable;
+        const terminal = delivery.attempts >= 5 || !retryable;
+        const prismaResult = await prisma.notificationDelivery.updateMany({
+          where: { id: delivery.id, status: "PROCESSING", lockedAt: delivery.locked_at },
           data: {
             status: terminal ? "DEAD" : "PENDING",
             availableAt: new Date(Date.now() + retryDelayMs(delivery.attempts)),
