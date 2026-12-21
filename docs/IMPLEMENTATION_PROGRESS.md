@@ -15,14 +15,15 @@
 - [x] Created `docs/PRODUCTION_READINESS.md`.
 - [x] Created `docs/SYSTEM_ARCHITECTURE.md`.
 - [x] Recorded this progress file.
-- [x] Updated table reservation POST conflict handling to re-read a winning idempotency row after a concurrent unique-key race.
+- [x] Serialized same-key table reservation attempts with a PostgreSQL transaction-scoped advisory lock before reading idempotency state or availability.
+- [x] Re-read a winning idempotency row after a unique-key race from any non-cooperating writer.
 - [x] Added customer-note equality to idempotency payload comparison.
 - [x] Stopped classifying unrelated P2002 unique violations as table availability conflicts.
 - [x] Added a Playwright regression test that submits two identical table reservation requests concurrently and expects one creation plus one replay.
 
 ## Verified priority defect
 
-- [~] **IS-P0-001 — Same-key concurrent table reservation replay.** Fix and concurrent Playwright regression test are implemented on this branch. Not complete until PR CI passes and the test is observed against PostgreSQL/Redis in the disposable E2E environment.
+- [~] **IS-P0-001 — Same-key concurrent table reservation replay.** PostgreSQL advisory-lock serialization, canonical payload replay checks and the concurrent Playwright regression test are implemented on this branch. Not complete until PR CI passes and the test is observed against PostgreSQL/Redis in the disposable E2E environment.
 
 ## Additional implementation work still open
 
