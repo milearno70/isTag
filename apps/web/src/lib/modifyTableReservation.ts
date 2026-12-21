@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone, localDateTimeToUtc } from "@/lib/openingHours";
+import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone, localDateTimeToUtc } from "./openingHours";
 import { isTableReservationDurationAllowed } from "./tableReservationPolicy";
 
 export type ReservationModification = { date: string; startTime: string; endTime: string; partySize: number };
