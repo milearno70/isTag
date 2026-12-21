@@ -1,6 +1,6 @@
 export type ReservationCursor = { reservationDate: string; startsAt: string; id: string };
 
-const DATE_PATTERN = /^\\d{4}-\\d{2}-\\d{2}$/;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function encodeReservationCursor(value: ReservationCursor): string {
   return Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
