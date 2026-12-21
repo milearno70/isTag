@@ -22,7 +22,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   return NextResponse.json({ items: result.items });
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ reservationId: string }> }) {
-  const actor = await getAuthorizedPartnerActor(request);
+  const user = await getRequestAppUser(request);
+  if (!user) return error("UNAUTHORIZED", "Daxili qeydlər üçün partnyor hesabına daxil olun.", 401);
+  const actor = await getAuthorizedPartnerActor(user);
   if ("response" in actor) return actor.response;
   let body: unknown;
   try { body = await request.json(); } catch { return error("BAD_REQUEST", "Yanlış JSON.", 400); }
