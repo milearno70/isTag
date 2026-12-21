@@ -470,7 +470,7 @@ model TableReservation {
   reservationDate DateTime @map("reservation_date") @db.Date
   startsAt       DateTime @map("starts_at") @db.Timestamptz(3)
   endsAt         DateTime @map("ends_at") @db.Timestamptz(3)
-  blockedUntil   DateTime? @map("blocked_until") @db.Timestamptz(3)
+  blockedUntil   DateTime  @default(dbgenerated("CURRENT_TIMESTAMP")) @map("blocked_until") @db.Timestamptz(3)
   partySize      Int      @map("party_size")
   status         TableReservationStatus @default(HELD)
   idempotencyKey String?  @unique @map("idempotency_key") @db.VarChar(128)
