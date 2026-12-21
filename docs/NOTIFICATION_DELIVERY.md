@@ -41,3 +41,15 @@ If the provider is unset or unsupported, dispatch is skipped and queued rows rem
 - Email is intentionally not enabled yet: the current User model has no verified email identity or email-consent record. Add those before introducing email delivery.
 - No real provider credentials are included in the repository. Provider integration must be validated in a sandbox/test account before a production launch.
 - Maintenance currently dispatches up to 10 SMS deliveries per run, with at most five provider requests in flight at once. Production scheduling frequency and throughput should be sized against provider quotas and the expected notification rate.
+
+## Admin monitoring and controlled replay
+
+Admin-only endpoints:
+
+- `GET /api/v1/admin/notification-deliveries?status=DEAD&page=1&pageSize=25` returns a paginated queue, status counters, masked recipients and the three most recent replay audit events.
+- `POST /api/v1/admin/notification-deliveries/{deliveryId}/retry` can requeue a `DEAD` SMS delivery only. It requires a 10-300 character operator reason and `acknowledgePossibleDuplicate: true`.
+- Every replay writes an append-only `notification_delivery_audits` row in the same transaction as the state reset. The audit captures the operator, reason, prior status, attempt count and prior error.
+- Replayed deliveries return to `PENDING` with the attempt counter reset. Other statuses, including `CANCELLED`, cannot be replayed through this endpoint.
+- The admin dashboard shows queue counts, masked recipients, recent provider errors and a replay action for `DEAD` rows.
+
+Manual replay is an at-least-once operation. A provider may have accepted an SMS before a timeout or lost response; a replay can therefore send a duplicate. The endpoint forces an explicit operator acknowledgement and reason. This does not provide exactly-once delivery.
