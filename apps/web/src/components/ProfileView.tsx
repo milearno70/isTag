@@ -57,7 +57,6 @@ export function ProfileView() {
   useEffect(() => {
     if (!user || drawer !== "settings") return;
     let cancelled = false;
-    setSmsPreferenceLoading(true);
     void (async () => {
       const headers: Record<string, string> = {};
       if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
@@ -167,6 +166,12 @@ export function ProfileView() {
   const initials = getInitials(displayName);
   const favoriteVenues = venues.filter((v) => favoriteIds.includes(v.id));
   const activeReservations = user ? liveReservations : [];
+
+  const openSettingsDrawer = () => {
+    setSmsPreference(null);
+    setSmsPreferenceLoading(Boolean(user));
+    setDrawer("settings");
+  };
 
   const openEditDrawer = () => {
     setEditName(user?.name || profileMeta.name);
@@ -375,7 +380,7 @@ export function ProfileView() {
     {
       id: "settings",
       label: pickLang(lang, { az: "Hesab tənzimləmələri", en: "Account Settings", ru: "Настройки аккаунта" }),
-      action: () => setDrawer("settings"),
+      action: openSettingsDrawer,
       icon: (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
           <circle cx="12" cy="12" r="3" />
@@ -417,7 +422,7 @@ export function ProfileView() {
         </h1>
         <button
           type="button"
-          onClick={() => setDrawer("settings")}
+          onClick={openSettingsDrawer}
           aria-label={pickLang(lang, { az: "Tənzimləmələr", en: "Settings", ru: "Настройки" })}
           className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
         >
