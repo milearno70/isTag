@@ -128,7 +128,7 @@ The original readiness findings above describe the earlier audited baseline. On 
 
 ## Latest branch verification addendum — 2026-12-21
 
-The application-code commit `2d2c1a76fc29a6d49244bfbd50d4af4ce427d138` passed all four GitHub Actions workflows. Three subsequent documentation-only commits bring the current branch head to `51ab6afe431e617d70cc9def22c4464bd2d04078`; re-run CI on the final head before merge:
+The application-code commit `2d2c1a76fc29a6d49244bfbd50d4af4ce427d138` passed all four GitHub Actions workflows. Subsequent documentation-only commits do not change application code or workflow configuration; re-run CI on the final branch head before merge:
 - Database integration checks — run `50814973625`.
 - Production configuration validation — run `50814973531`.
 - Restaurant Platform Validation — run `50814973535`.
