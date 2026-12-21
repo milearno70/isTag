@@ -471,6 +471,9 @@ export async function listPrismaAdminVenues(status?: "PENDING" | "APPROVED" | "R
     category: venue.category,
     status: venue.status as "PENDING" | "APPROVED" | "REJECTED",
     commissionBps: Math.round(Number(venue.commissionRate) * 100),
+    coverUrl: venue.coverUrl,
+    coverImageStatus: venue.coverImageStatus,
+    coverImageRejectionReason: venue.coverImageRejectionReason,
     profileCompleteness: getVenueProfileCompleteness({
       name: venue.name,
       description: venue.description,
@@ -597,6 +600,71 @@ export async function listPrismaVenueVerificationAudits(venueId: string) {
   }));
 }
 
+
+export async function reviewPrismaVenueCoverImage(
+  venueId: string,
+  decision: "APPROVE" | "REJECT",
+  reason: string | undefined,
+  actorUserId: string,
+) {
+  if (decision === "REJECT" && !reason?.trim()) return { status: 400 as const, code: "REASON_REQUIRED", message: "Şəkli rədd etmək üçün səbəb yazılmalıdır." };
+  if (reason && reason.trim().length > 500) return { status: 400 as const, code: "REASON_TOO_LONG", message: "Qərar qeydi maksimum 500 simvol ola bilər." };
+
+  return prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "venues" WHERE "id" = ${venueId}::uuid FOR UPDATE`;
+    if (!locked.length) return { status: 404 as const, code: "NOT_FOUND", message: "Məkan tapılmadı." };
+    const existing = await tx.venue.findUnique({
+      where: { id: venueId },
+      select: { id: true, coverUrl: true, coverImageStatus: true },
+    });
+    if (!existing) return { status: 404 as const, code: "NOT_FOUND", message: "Məkan tapılmadı." };
+    if (!existing.coverUrl) return { status: 409 as const, code: "NO_COVER_IMAGE", message: "Yoxlanılacaq örtük şəkli yoxdur." };
+    const nextStatus = decision === "APPROVE" ? "APPROVED" as const : "REJECTED" as const;
+    if (existing.coverImageStatus === nextStatus) return { status: 409 as const, code: "ALREADY_DECIDED", message: `Şəkil artıq "${nextStatus}" statusundadır.` };
+
+    const updated = await tx.venue.update({
+      where: { id: venueId },
+      data: {
+        coverImageStatus: nextStatus,
+        coverImageRejectionReason: decision === "REJECT" ? reason!.trim() : null,
+        coverImageReviewedAt: new Date(),
+        coverImageReviewer: { connect: { id: actorUserId } },
+      },
+      select: { id: true, coverUrl: true, coverImageStatus: true, coverImageRejectionReason: true },
+    });
+    await tx.venueMediaAudit.create({
+      data: {
+        venueId,
+        actorUserId,
+        imageUrl: existing.coverUrl,
+        previousStatus: existing.coverImageStatus,
+        newStatus: nextStatus,
+        reason: reason?.trim() || null,
+      },
+    });
+    return { status: 200 as const, venue: updated };
+  });
+}
+
+export async function listPrismaVenueMediaAudits(venueId: string) {
+  const venue = await prisma.venue.findUnique({ where: { id: venueId }, select: { id: true } });
+  if (!venue) return null;
+  const rows = await prisma.venueMediaAudit.findMany({
+    where: { venueId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 50,
+    include: { actor: { select: { id: true, name: true } } },
+  });
+  return rows.map((event) => ({
+    id: event.id,
+    imageUrl: event.imageUrl,
+    previousStatus: event.previousStatus,
+    newStatus: event.newStatus,
+    reason: event.reason,
+    createdAt: event.createdAt.toISOString(),
+    actor: { id: event.actor.id, name: event.actor.name },
+  }));
+}
 
 export async function listPrismaVenueReviews(venueId: string) {
   const rows = await prisma.review.findMany({
