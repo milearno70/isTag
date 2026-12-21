@@ -25,17 +25,29 @@ export async function GET(request: NextRequest) {
 
   const databaseUser = await prisma.user.findUnique({ where: { phone: user.phone }, select: { id: true } });
   if (!databaseUser) return NextResponse.json({ items: [] });
-  const items = await prisma.tableReservation.findMany({
+  const params = request.nextUrl.searchParams;
+  const limitValue = Number(params.get("limit") ?? "20");
+  if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 50) return apiError("INVALID_LIMIT", "Səhifə ölçüsü 1-50 aralığında olmalıdır.", 400);
+  const cursor = params.get("cursor");
+  if (cursor && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cursor)) return apiError("INVALID_CURSOR", "Səhifə göstəricisi düzgün deyil.", 400);
+  if (cursor) {
+    const cursorReservation = await prisma.tableReservation.findFirst({ where: { id: cursor, userId: databaseUser.id }, select: { id: true } });
+    if (!cursorReservation) return apiError("INVALID_CURSOR", "Səhifə göstəricisi hesabınıza aid deyil.", 400);
+  }
+  const fetched = await prisma.tableReservation.findMany({
     where: { userId: databaseUser.id },
     include: {
       venue: { select: { id: true, name: true, slug: true, coverUrl: true, timeZone: true } },
       table: { select: { name: true, area: true } },
       qrCheckIn: { select: { checkedInAt: true } },
     },
-    orderBy: [{ reservationDate: "desc" }, { startsAt: "desc" }],
-    take: 50,
+    orderBy: [{ reservationDate: "desc" }, { startsAt: "desc" }, { id: "desc" }],
+    take: limitValue + 1,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });
-  return NextResponse.json({ items });
+  const hasMore = fetched.length > limitValue;
+  const items = hasMore ? fetched.slice(0, limitValue) : fetched;
+  return NextResponse.json({ items, nextCursor: hasMore ? items[items.length - 1]?.id ?? null : null });
 }
 
 export async function POST(request: NextRequest) {
