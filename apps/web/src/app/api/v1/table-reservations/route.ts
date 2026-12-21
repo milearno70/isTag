@@ -40,6 +40,14 @@ export async function GET(request: NextRequest) {
   const status = params.get("status");
   const validStatuses = ["HELD", "CONFIRMED", "SEATED", "COMPLETED", "CANCELLED", "EXPIRED", "NO_SHOW"];
   if (status && !validStatuses.includes(status)) return apiError("INVALID_STATUS", "Rezervasiya statusu düzgün deyil.", 400);
+  const partySizeRaw = params.get("partySize");
+  const partySize = partySizeRaw === null ? undefined : Number(partySizeRaw);
+  if (partySizeRaw !== null && (!Number.isInteger(partySize) || partySize! < 1 || partySize! > 30)) return apiError("INVALID_PARTY_SIZE", "Qonaq sayı 1-30 aralığında tam ədəd olmalıdır.", 400);
+  const startsAfterRaw = params.get("startsAfter");
+  const startsBeforeRaw = params.get("startsBefore");
+  const startsAfter = startsAfterRaw ? new Date(startsAfterRaw) : undefined;
+  const startsBefore = startsBeforeRaw ? new Date(startsBeforeRaw) : undefined;
+  if ((startsAfterRaw && Number.isNaN(startsAfter?.getTime())) || (startsBeforeRaw && Number.isNaN(startsBefore?.getTime())) || (startsAfter && startsBefore && startsAfter > startsBefore)) return apiError("INVALID_TIME_RANGE", "Başlama vaxtı aralığı düzgün deyil.", 400);
   const pageSizeRaw = params.get("pageSize");
   const pageSize = pageSizeRaw === null ? 25 : Number(pageSizeRaw);
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) return apiError("INVALID_PAGE_SIZE", "pageSize 1-100 aralığında olmalıdır.", 400);
@@ -50,6 +58,8 @@ export async function GET(request: NextRequest) {
       userId: databaseUser.id,
       ...(from || to ? { reservationDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
       ...(status ? { status: status as "HELD" | "CONFIRMED" | "SEATED" | "COMPLETED" | "CANCELLED" | "EXPIRED" | "NO_SHOW" } : {}),
+      ...(partySize ? { partySize } : {}),
+      ...(startsAfter || startsBefore ? { startsAt: { ...(startsAfter ? { gte: startsAfter } : {}), ...(startsBefore ? { lte: startsBefore } : {}) } } : {}),
       ...(cursor ? { AND: [reservationCursorWhere(cursor, "desc")] } : {}),
     },
     include: {
