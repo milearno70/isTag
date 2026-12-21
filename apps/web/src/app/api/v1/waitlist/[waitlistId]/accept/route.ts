@@ -14,44 +14,76 @@ export async function POST(
   const user = await getRequestAppUser(request);
   if (!user) return error("UNAUTHORIZED", "Təklifi qəbul etmək üçün daxil olun.", 401);
   if (!isPrismaPersistenceEnabled()) return error("PERSISTENCE_DISABLED", "Waitlist üçün PostgreSQL aktiv olmalıdır.", 503);
+
   const { waitlistId } = await params;
   const dbUser = await prisma.user.findUnique({ where: { phone: user.phone }, select: { id: true } });
   if (!dbUser) return error("USER_NOT_FOUND", "İstifadəçi tapılmadı.", 404);
-  const entry = await prisma.waitlistEntry.findUnique({ where: { id: waitlistId } });
-  if (!entry || entry.userId !== dbUser.id) return error("NOT_FOUND", "Gözləmə siyahısı təklifi tapılmadı.", 404);
-  if (entry.status !== "OFFERED" || !entry.offerExpiresAt || entry.offerExpiresAt <= new Date()) {
-    return error("OFFER_EXPIRED", "Masa təklifinin müddəti bitib.", 409);
-  }
-  const reservation = await prisma.tableReservation.findUnique({ where: { idempotencyKey: `waitlist:${entry.id}` } });
-  if (!reservation || reservation.status !== "HELD" || !reservation.expiresAt || reservation.expiresAt <= new Date()) {
-    await prisma.waitlistEntry.update({ where: { id: entry.id }, data: { status: "EXPIRED" } });
-    return error("OFFER_EXPIRED", "Masa artıq əlçatan deyil.", 409);
-  }
 
   const qrToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(qrToken).digest("hex");
   const confirmedAt = new Date();
-  try {
-    await prisma.$transaction(async (tx) => {
-      const changed = await tx.tableReservation.updateMany({
-        where: { id: reservation.id, status: "HELD", expiresAt: { gt: confirmedAt } },
-        data: { status: "CONFIRMED", expiresAt: null },
+
+  const result = await prisma.$transaction(async (tx) => {
+    // Acceptance and maintenance expiry must serialize on the same waitlist row.
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id
+      FROM waitlist_entries
+      WHERE id = ${waitlistId}::uuid
+        AND user_id = ${dbUser.id}::uuid
+        AND status = 'OFFERED'
+      FOR UPDATE
+    `;
+    if (!locked.length) return { kind: "expired" as const };
+
+    const entry = await tx.waitlistEntry.findUnique({ where: { id: waitlistId } });
+    if (!entry || entry.userId !== dbUser.id || !entry.offerExpiresAt || entry.offerExpiresAt <= confirmedAt) {
+      await tx.waitlistEntry.updateMany({
+        where: { id: waitlistId, userId: dbUser.id, status: "OFFERED" },
+        data: { status: "EXPIRED", offeredTableId: null, offerExpiresAt: null },
       });
-      if (!changed.count) throw new Error("OFFER_EXPIRED");
-      await tx.qRCheckIn.create({ data: { tableReservationId: reservation.id, tokenHash } });
-      await tx.waitlistEntry.update({ where: { id: entry.id }, data: { status: "ACCEPTED" } });
-      await tx.notification.create({
-        data: {
-          userId: dbUser.id,
-          type: "BOOKING_UPDATE",
-          title: "Masa rezervasiyası təsdiqləndi",
-          body: "Gözləmə siyahısı təklifini qəbul etdiniz. Rezervasiya təsdiqləndi.",
-          data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
-        },
+      await tx.tableReservation.updateMany({
+        where: { idempotencyKey: `waitlist:${waitlistId}`, status: "HELD" },
+        data: { status: "EXPIRED", expiresAt: null },
       });
+      return { kind: "expired" as const };
+    }
+
+    const reservation = await tx.tableReservation.findUnique({
+      where: { idempotencyKey: `waitlist:${entry.id}` },
     });
-  } catch {
-    return error("OFFER_EXPIRED", "Masa təklifi artıq qəbul edilə bilmir.", 409);
-  }
-  return NextResponse.json({ accepted: true, bookingCode: reservation.bookingCode, qrToken });
+    if (!reservation || reservation.status !== "HELD" || !reservation.expiresAt || reservation.expiresAt <= confirmedAt) {
+      await tx.waitlistEntry.update({
+        where: { id: entry.id },
+        data: { status: "EXPIRED", offeredTableId: null, offerExpiresAt: null },
+      });
+      return { kind: "expired" as const };
+    }
+
+    const changed = await tx.tableReservation.updateMany({
+      where: { id: reservation.id, status: "HELD", expiresAt: { gt: confirmedAt } },
+      data: { status: "CONFIRMED", expiresAt: null },
+    });
+    if (!changed.count) return { kind: "expired" as const };
+
+    await tx.qRCheckIn.create({ data: { tableReservationId: reservation.id, tokenHash } });
+    const accepted = await tx.waitlistEntry.updateMany({
+      where: { id: entry.id, userId: dbUser.id, status: "OFFERED" },
+      data: { status: "ACCEPTED", offerExpiresAt: null },
+    });
+    if (!accepted.count) throw new Error("WAITLIST_ACCEPT_STATE_CHANGED");
+
+    await tx.notification.create({
+      data: {
+        userId: dbUser.id,
+        type: "BOOKING_UPDATE",
+        title: "Masa rezervasiyası təsdiqləndi",
+        body: "Gözləmə siyahısı təklifini qəbul etdiniz. Rezervasiya təsdiqləndi.",
+        data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
+      },
+    });
+    return { kind: "accepted" as const, bookingCode: reservation.bookingCode };
+  });
+
+  if (result.kind === "expired") return error("OFFER_EXPIRED", "Masa təklifi artıq qəbul edilə bilmir.", 409);
+  return NextResponse.json({ accepted: true, bookingCode: result.bookingCode, qrToken });
 }
