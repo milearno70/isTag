@@ -58,6 +58,10 @@ BEGIN
     format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800)',b.booking_id,'x','tx1','different-key'));
   PERFORM pg_temp.check_('calendar BOOKED', (SELECT status='BOOKED' FROM availability_calendar WHERE hall_id=h AND date=d AND slot='DAY'));
   PERFORM pg_temp.rejects('refunds cannot exceed payment','23514', format('INSERT INTO refunds(id,payment_id,booking_id,amount,reason,updated_at) VALUES (gen_random_uuid(),%L,%L,1800.01,%L,now())',p.payment_id,b.booking_id,'r'));
+  RAISE NOTICE 'payment refund fixture: payment %, persisted gross %, existing refunds %',
+    p.payment_id,
+    (SELECT gross_amount FROM payments WHERE id=p.payment_id),
+    (SELECT COALESCE(SUM(amount),0) FROM refunds WHERE payment_id=p.payment_id AND status <> 'REJECTED');
   rid := gen_random_uuid();
   INSERT INTO refunds(id,payment_id,booking_id,amount,reason,updated_at) VALUES (rid,p.payment_id,b.booking_id,800,'r',now());
   UPDATE refunds SET status='PROCESSED' WHERE id=rid;
