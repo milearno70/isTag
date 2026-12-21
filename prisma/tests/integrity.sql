@@ -47,6 +47,9 @@ BEGIN
   PERFORM pg_temp.rejects('booking venue must own hall','23514', format('UPDATE bookings SET venue_id=%L WHERE id=%L',v2,b.booking_id));
   PERFORM pg_temp.rejects('underpayment rejected','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,0.01)',b.booking_id,'x','tx0','p0'));
   PERFORM pg_temp.rejects('overpayment rejected','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800.01)',b.booking_id,'x','tx0-over','p0-over'));
+  UPDATE bookings SET currency='USD' WHERE id=b.booking_id;
+  PERFORM pg_temp.rejects('non-AZN booking currency rejected','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800)',b.booking_id,'x','tx-currency','p-currency'));
+  UPDATE bookings SET currency='AZN' WHERE id=b.booking_id;
 
   SELECT * INTO p FROM istag_confirm_payment(b.booking_id,'x','tx1','p1',1800);
   PERFORM pg_temp.check_('payment confirms + 10% split', p.booking_status='CONFIRMED' AND p.commission_amount=180 AND p.net_venue_amount=1620);
@@ -58,10 +61,6 @@ BEGIN
     format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800)',b.booking_id,'x','tx1','different-key'));
   PERFORM pg_temp.check_('calendar BOOKED', (SELECT status='BOOKED' FROM availability_calendar WHERE hall_id=h AND date=d AND slot='DAY'));
   PERFORM pg_temp.rejects('refunds cannot exceed payment','23514', format('INSERT INTO refunds(id,payment_id,booking_id,amount,reason,updated_at) VALUES (gen_random_uuid(),%L,%L,1800.01,%L,now())',p.payment_id,b.booking_id,'r'));
-  RAISE NOTICE 'payment refund fixture: payment %, persisted gross %, existing refunds %',
-    p.payment_id,
-    (SELECT gross_amount FROM payments WHERE id=p.payment_id),
-    (SELECT COALESCE(SUM(amount),0) FROM refunds WHERE payment_id=p.payment_id AND status <> 'REJECTED');
   rid := gen_random_uuid();
   INSERT INTO refunds(id,payment_id,booking_id,amount,reason,updated_at) VALUES (rid,p.payment_id,b.booking_id,800,'r',now());
   UPDATE refunds SET status='PROCESSED' WHERE id=rid;
@@ -75,6 +74,9 @@ BEGIN
 
   PERFORM pg_temp.rejects('cannot cancel another user booking','P0002', format('SELECT istag_cancel_booking(%L,%L)',b.booking_id,u2));
   PERFORM istag_cancel_booking(b.booking_id,u);
+  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx-cancelled','p-cancelled',1800);
+  PERFORM pg_temp.check_('payment after cancellation is recorded for refund', p2.booking_status='CANCELLED'
+    AND EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id AND r.status='REQUESTED'));
   PERFORM pg_temp.check_('cancel frees calendar', (SELECT bool_and(status='FREE') FROM availability_calendar WHERE hall_id=h AND date=d));
   PERFORM pg_temp.rejects('cancelled cannot be revived','23514', format('UPDATE bookings SET status=%L WHERE id=%L','CONFIRMED',b.booking_id));
   SELECT * INTO b2 FROM istag_create_booking(u2,h,d,'FULL_DAY',10,ARRAY[m],'t-2');
