@@ -44,6 +44,10 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
   const [reservation, setReservation] = useState<CreatedReservation | null>(null);
 
   useEffect(() => {
+    setDuration("");
+  }, [venueId]);
+
+  useEffect(() => {
     let cancelled = false;
     void Promise.resolve().then(async () => {
       if (cancelled) return;
