@@ -63,8 +63,12 @@ describe.skipIf(!enabled)("PostgreSQL SMS worker concurrency", () => {
     await prisma.$disconnect();
   });
 
-  it("cancels queued work when SMS consent is revoked or the phone is unverified", async () => {
+  it("cancels pending and expired-lease work when consent is revoked or the phone is unverified", async () => {
     const optedOutDelivery = await createPendingDelivery();
+    await prisma.notificationDelivery.update({
+      where: { id: optedOutDelivery.id },
+      data: { status: "PROCESSING", attempts: 1, lockedAt: new Date(Date.now() - 6 * 60_000) },
+    });
     const optedOutNotification = await prisma.notification.findUniqueOrThrow({
       where: { id: optedOutDelivery.notificationId },
       select: { userId: true },
