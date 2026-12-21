@@ -156,8 +156,12 @@ Current-head CI at this update: Database integration checks success (50815902820
 
 ## Phase 2 — Critical fixes (in progress)
 
-- [x] **Payment callback trust-boundary hardening:** added migration `20261221130000_payment_callback_amount_integrity` to replace `istag_confirm_payment`. PostgreSQL now verifies callback identity (booking, provider, provider transaction ID, idempotency key and amount) on replay; verifies the booking is still HELD and its payment hold has not expired; and requires exact equality with the persisted AZN deposit before recording payment or confirming the booking.
-- [ ] Run and pass the migration on disposable PostgreSQL in CI; add regression tests for underpayment, overpayment, currency mismatch, expired/non-HELD booking and mismatched replay identity before closing this finding.
-- [ ] Continue critical auth/session, tenant isolation, refund state-machine and webhook failure-path review.
+- [x] **Payment callback identity and amount checks:** PostgreSQL migration validates immutable callback identity on replay, AZN booking currency, payable amounts, hold expiry and booking state. It records late captured payments with a refund request instead of silently discarding a real provider charge.
+- [x] **Deposit and balance settlement:** HELD bookings can settle the exact persisted deposit or total; confirmed bookings can settle the exact remaining balance. Remaining balance calculations account for processed refunds.
+- [x] **Provider callback hardening:** Epoint success callbacks require explicit AZN currency; Stripe callbacks require AZN and a valid integer amount. Callback results control whether a Redis reservation lock is extended, so expired/late payments do not recreate a stale hold.
+- [x] **Refund replay and mismatch coverage:** SQL regression suite covers underpayment, overpayment, replay identity conflicts, duplicate charges, late payment refund requests, and deposit-plus-balance settlement. CI is being used to validate these cases.
+- [x] **Authorization source review:** PostgreSQL-backed sessions already resolve the current role from the database in redisState.getSession; partner repository operations use owner/staff-scoped venue lookups. The redundant extra database lookup considered during review was removed.
+- [ ] **CI verification:** final-head database integration, Playwright, platform validation and production-configuration workflows must all pass before Phase 2 can be marked complete.
+- [ ] **Final refund state-machine review:** verify refund amount reservation, provider idempotency, retry/reconciliation and status transitions against the full PostgreSQL integration suite.
 
-Implementation commit: `1d6855f8c8d1cb8a21e67b19fe7b491a9529a807`. This is code added to the Draft PR branch; it is not yet verified by CI and is not deployed.
+No production migration, live payment, live refund or production deployment was performed. Draft PR #13 remains unmerged.
