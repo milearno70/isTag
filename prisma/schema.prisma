@@ -296,7 +296,6 @@ model Booking {
   @@index([hallId, eventDate, slot, status])
   @@index([venueId, eventDate, status])
   @@index([userId, createdAt])
-  @@index([userId, reservationDate, startsAt, id])
   @@map("bookings")
 }
 
@@ -506,6 +505,7 @@ model TableReservation {
   @@index([venueId, reservationDate, startsAt, id])
   @@index([tableId, startsAt, endsAt, status])
   @@index([userId, createdAt])
+  @@index([userId, reservationDate, startsAt, id])
   @@map("table_reservations")
 }
 
