@@ -4,6 +4,7 @@ export type TableReservationPolicyValues = {
   maximumDurationMinutes: number;
   noShowGraceMinutes: number;
   customerCancellationCutoffMinutes: number;
+  turnoverBufferMinutes: number;
 };
 
 export const DEFAULT_TABLE_RESERVATION_POLICY: TableReservationPolicyValues = {
@@ -12,6 +13,7 @@ export const DEFAULT_TABLE_RESERVATION_POLICY: TableReservationPolicyValues = {
   maximumDurationMinutes: 240,
   noShowGraceMinutes: 15,
   customerCancellationCutoffMinutes: 60,
+  turnoverBufferMinutes: 0,
 };
 
 export function isTableReservationDurationAllowed(
