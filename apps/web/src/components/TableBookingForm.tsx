@@ -58,6 +58,8 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
         if (cancelled) return;
         if (!response.ok) {
           if (data?.code === "DURATION_POLICY_VIOLATION" && Number.isInteger(data?.policy?.defaultDurationMinutes)) {
+            setSlots([]);
+            setTime("");
             setReservationPolicy(data.policy);
             setDuration(String(data.policy.defaultDurationMinutes));
             return;
