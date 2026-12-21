@@ -7,7 +7,21 @@ type ClaimedDelivery = {
   title: string;
   body: string;
   attempts: number;
+  locked_at: Date;
 };
+
+class ProviderError extends Error {
+  constructor(message: string, readonly retryable: boolean) {
+    super(message);
+    this.name = "ProviderError";
+  }
+}
+
+function isRetryableProviderStatus(status: number): boolean {
+  // Rate limits and request timeouts are transient; other 4xx responses
+  // indicate a rejected request/credential/recipient and need operator action.
+  return status === 408 || status === 409 || status === 425 || status === 429 || status >= 500;
+}
 
 type DeliveryResult = {
   attempted: number;
@@ -43,7 +57,7 @@ async function sendWithTwilio(delivery: ClaimedDelivery): Promise<string | null>
     signal: AbortSignal.timeout(10_000),
   });
   const payload = await response.json().catch(() => ({})) as { sid?: string; message?: string; code?: number };
-  if (!response.ok) throw new Error("TWILIO_" + (payload.code ?? response.status) + ": " + (payload.message ?? "SMS delivery failed"));
+  if (!response.ok) throw new ProviderError("TWILIO_" + (payload.code ?? response.status) + ": " + (payload.message ?? "SMS delivery failed"), isRetryableProviderStatus(response.status));
   return payload.sid ?? null;
 }
 
@@ -72,7 +86,7 @@ async function sendWithWebhook(delivery: ClaimedDelivery): Promise<string | null
     signal: AbortSignal.timeout(10_000),
   });
   const payload = await response.json().catch(() => ({})) as { messageId?: string; error?: string };
-  if (!response.ok) throw new Error("SMS_WEBHOOK_" + response.status + ": " + (payload.error ?? "SMS delivery failed"));
+  if (!response.ok) throw new ProviderError("SMS_WEBHOOK_" + response.status + ": " + (payload.error ?? "SMS delivery failed"), isRetryableProviderStatus(response.status));
   return payload.messageId ?? null;
 }
 
@@ -130,7 +144,7 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
     FROM candidates c, notifications n
     WHERE d.id = c.id
       AND n.id = d.notification_id
-    RETURNING d.id, d.notification_id, d.recipient, n.title, n.body, d.attempts
+    RETURNING d.id, d.notification_id, d.recipient, n.title, n.body, d.attempts, d.locked_at
   `;
 
   const result: DeliveryResult = {
@@ -147,8 +161,8 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
     await Promise.all(batch.map(async (delivery) => {
       try {
         const providerMessageId = await send(delivery);
-        await prisma.notificationDelivery.updateMany({
-          where: { id: delivery.id, status: "PROCESSING" },
+        const prismaResult = await prisma.notificationDelivery.updateMany({
+          where: { id: delivery.id, status: "PROCESSING", lockedAt: delivery.locked_at },
           data: {
             status: "DELIVERED",
             deliveredAt: new Date(),
@@ -157,7 +171,7 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
             lastError: null,
           },
         });
-        result.delivered += 1;
+        if (prismaResult.count > 0) result.delivered += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message : "UNKNOWN_DELIVERY_ERROR";
         const terminal = delivery.attempts >= 5;
@@ -170,8 +184,10 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
             lastError: message.slice(0, 1000),
           },
         });
-        if (terminal) result.dead += 1;
-        else result.retried += 1;
+        if (prismaResult.count > 0) {
+          if (terminal) result.dead += 1;
+          else result.retried += 1;
+        }
       }
     }));
   }
