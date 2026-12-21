@@ -132,6 +132,8 @@ export async function POST(request: NextRequest) {
       const durationMinutes = Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000);
       const minimumDuration = tablePolicy?.minimumDurationMinutes ?? 60;
       const maximumDuration = tablePolicy?.maximumDurationMinutes ?? 240;
+      const turnoverBufferMinutes = tablePolicy?.turnoverBufferMinutes ?? 0;
+      const candidateBlockedUntil = new Date(endsAt.getTime() + turnoverBufferMinutes * 60_000);
       if (!isTableReservationDurationAllowed(durationMinutes, {
         minimumDurationMinutes: minimumDuration,
         maximumDurationMinutes: maximumDuration,
@@ -178,8 +180,8 @@ export async function POST(request: NextRequest) {
           reservations: {
             none: {
               status: { in: [...ACTIVE_STATUSES] },
-              startsAt: { lt: endsAt },
-              endsAt: { gt: startsAt },
+              startsAt: { lt: candidateBlockedUntil },
+              blockedUntil: { gt: startsAt },
             },
           },
         },
