@@ -285,7 +285,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const notificationDeliveries = await processNotificationDeliveries(25);
+  const notificationDeliveries = await processNotificationDeliveries(10);
 
   return NextResponse.json({
     ok: true,
