@@ -48,7 +48,7 @@ Admin-only endpoints:
 
 - `GET /api/v1/admin/notification-deliveries?status=DEAD&page=1&pageSize=25` returns a paginated queue, status counters, masked recipients and the three most recent replay audit events.
 - `POST /api/v1/admin/notification-deliveries/{deliveryId}/retry` can requeue a `DEAD` SMS delivery only. It requires a 10-300 character operator reason and `acknowledgePossibleDuplicate: true`.
-- Every replay writes an append-only `notification_delivery_audits` row in the same transaction as the state reset. The audit captures the operator, reason, prior status, attempt count and prior error.
+- Every replay writes an append-only `notification_delivery_audits` row in the same transaction as the state reset. Consent transitions are separately recorded in `notification_consent_audits`; the API does not expose a user-editable history. The audit captures the operator, reason, prior status, attempt count and prior error.
 - Replayed deliveries return to `PENDING` with the attempt counter reset. Other statuses, including `CANCELLED`, cannot be replayed through this endpoint.
 - The admin dashboard shows queue counts, masked recipients, recent provider errors and a replay action for `DEAD` rows.
 
@@ -62,4 +62,4 @@ Customers can review and change SMS consent from Profile → Account Settings. T
 
 ## Automated worker regression coverage
 
-The worker unit suite covers provider misconfiguration, successful delivery, transient provider failure, timeout retry, permanent 4xx dead-lettering, 429 retry, fifth-attempt dead-lettering, expired PROCESSING lease reclamation and stale-worker fencing. The PostgreSQL integration suite additionally runs two real-database worker races: simultaneous workers competing for one pending delivery, and a delayed old worker completing after its lease has been reclaimed by a second worker. Provider HTTP remains mocked in these DB tests; they do not replace a live provider sandbox test. CI must pass on the latest PR head before these cases are considered verified.
+The worker unit suite covers provider misconfiguration, successful delivery, transient provider failure, timeout retry, permanent 4xx dead-lettering, 429 retry, fifth-attempt dead-lettering, expired PROCESSING lease reclamation and stale-worker fencing. The PostgreSQL integration suite additionally verifies consent grant/revoke audit events and runs two real-database worker races: simultaneous workers competing for one pending delivery, and a delayed old worker completing after its lease has been reclaimed by a second worker. Provider HTTP remains mocked in these DB tests; they do not replace a live provider sandbox test. CI must pass on the latest PR head before these cases are considered verified.
