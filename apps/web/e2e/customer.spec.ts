@@ -103,6 +103,61 @@ test("customer can create, replay, conflict and cancel a real table reservation"
 });
 
 
+test("concurrent identical table reservation requests replay the winning reservation", async ({ page }, testInfo) => {
+  await page.goto("/reservations");
+
+  const future = new Date(Date.now() + (11 + testInfo.retry) * 24 * 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Baku",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(future);
+  const date = [
+    parts.find((part) => part.type === "year")?.value,
+    parts.find((part) => part.type === "month")?.value,
+    parts.find((part) => part.type === "day")?.value,
+  ].join("-");
+  const startsAt = new Date(`${date}T19:00:00+04:00`).toISOString();
+  const endsAt = new Date(`${date}T20:00:00+04:00`).toISOString();
+  const idempotencyKey = `playwright-concurrent-booking-${testInfo.retry}-${Date.now()}`;
+  const payload = {
+    venueId: "00000000-0000-4000-8000-000000000005",
+    date,
+    startsAt,
+    endsAt,
+    partySize: 2,
+    customerNote: "Concurrent idempotency regression test",
+  };
+
+  const create = () => page.evaluate(async ({ key, body }) => {
+    const response = await fetch("/api/v1/table-reservations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+  }, { key: idempotencyKey, body: payload });
+
+  const [first, second] = await Promise.all([create(), create()]);
+  expect([first.status, second.status].sort()).toEqual([200, 201]);
+  expect(first.body.id).toBe(second.body.id);
+
+  const created = first.status === 201 ? first : second;
+  const replay = first.status === 200 ? first : second;
+  expect(created.body.status).toBe("CONFIRMED");
+  expect(typeof created.body.qrToken).toBe("string");
+  expect(replay.body.qrTokenRequired).toBe(true);
+
+  const cancelled = await page.evaluate(async (reservationId) => {
+    const response = await fetch(`/api/v1/table-reservations/${reservationId}/cancel`, { method: "POST" });
+    return { status: response.status, body: await response.json() };
+  }, created.body.id);
+  expect(cancelled.status).toBe(200);
+  expect(cancelled.body.cancelled).toBe(true);
+});
+
+
 test("customer waitlist offer is created after partner cancellation and can be accepted", async ({ page, browser }, testInfo) => {
   const venueId = "00000000-0000-4000-8000-000000000005";
   const future = new Date(Date.now() + (7 + testInfo.retry) * 24 * 60 * 60 * 1000);
