@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
       ...(cursor ? { AND: [reservationCursorWhere(cursor, "desc")] } : {}),
     },
     include: {
-      venue: { select: { id: true, name: true, slug: true, coverUrl: true, timeZone: true } },
+      venue: { select: { id: true, name: true, slug: true, coverUrl: true, coverImageStatus: true, timeZone: true } },
       table: { select: { name: true, area: true } },
       qrCheckIn: { select: { checkedInAt: true } },
     },
@@ -79,7 +79,15 @@ export async function GET(request: NextRequest) {
     startsAt: last.startsAt.toISOString(),
     id: last.id,
   }) : null;
-  return NextResponse.json({ items, nextCursor, hasMore, pageSize });
+  return NextResponse.json({
+    items: items.map(({ venue, ...reservation }) => ({
+      ...reservation,
+      venue: { ...venue, coverUrl: venue.coverImageStatus === "APPROVED" ? venue.coverUrl : null, coverImageStatus: undefined },
+    })),
+    nextCursor,
+    hasMore,
+    pageSize,
+  });
 }
 
 export async function POST(request: NextRequest) {
