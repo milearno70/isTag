@@ -63,7 +63,7 @@ The backend is a modular monolith implemented with Next.js Route Handlers and sh
 - Cancellation handlers attempt to create a 10-minute held reservation for the oldest compatible waiter.
 - Acceptance transitions the held reservation to confirmed, creates QR check-in state and an in-app notification.
 - Active waitlist request identity is protected by a partial unique index over customer/venue/date/interval/party size; a concurrent duplicate replays the winning entry. Customers can cancel their own WAITING/OFFERED entry; cancellation of an offer releases its HELD reservation transactionally.
-- Remaining gaps: automatic next-candidate promotion after expired offers and external delivery channels.
+- Expired-offer promotion locks the offered entry and next waiter; when customer acceptance holds the same entry lock, maintenance waits rather than skipping it and leaving an expired OFFERED row behind. Cancellation handlers also attempt a 10-minute offer for the oldest compatible waiter. A future enhancement is a durable promotion queue for every newly freed interval after a competing reservation wins.
 
 ## 4. Authentication and authorization
 
@@ -102,16 +102,18 @@ flowchart TD
 
 - Payment provider callback is authoritative; frontend return URLs are not sufficient to mark a payment successful.
 - Stripe webhook uses timestamped signature validation; Epoint uses its signed payload.
-- Stripe refunds have idempotency/reconciliation handling; Epoint refunds remain manual in the documented state.
+- Stripe Checkout creation uses a stable reservation-scoped idempotency key and bounded provider timeout, preventing duplicate Checkout Sessions on retry after an uncertain network response. Stripe refunds have idempotency/reconciliation handling; Epoint refunds remain manual in the documented state.
 - Live credentials, real transactions and provider-specific refund behaviour must be verified in staging.
 - Table reservations currently do not use the event/hall deposit flow.
 
 ## 7. Notification flow
 
-- Booking/payment/waitlist handlers create persistent in-app notification records in PostgreSQL.
-- Customer UI reads notification records through authenticated API.
-- Live email/SMS/push delivery, provider retries, dead-letter handling and preferences are not yet established as operational.
-- Notification delivery must be asynchronous and must never reverse a committed booking.
+- Booking/payment/waitlist handlers create persistent in-app notification records in PostgreSQL. Critical notifications can enqueue SMS transactionally when the recipient has a verified phone and explicit consent.
+- A bounded worker claims jobs with PostgreSQL `FOR UPDATE SKIP LOCKED`, five-minute leases and lease fencing. Retryable provider failures use bounded retries; permanent failures and exhausted attempts move to DEAD.
+- Customer preference changes are audited; worker claims re-check consent and phone verification. Admins can inspect masked delivery records and replay DEAD messages with a reason and duplicate-risk acknowledgement.
+- SMS is at-least-once, not exactly-once. An in-flight provider request cannot be recalled after opt-out, and live provider sandbox delivery remains an external release gate.
+- QR check-in locks the reservation row, revalidates reservation and QR state, then atomically consumes the token and transitions CONFIRMED → SEATED. Concurrent scans cannot both succeed.
+- Customer/partner cancellation commits the reservation status transition and customer notification together.
 
 ## 8. Deployment architecture
 
@@ -155,4 +157,11 @@ flowchart TB
 4. Make webhook and reservation transitions idempotent at the database boundary.
 5. Treat availability as a query over operating hours, table capacity and interval conflicts—not merely absence of a booking row.
 6. Do not add microservices or a generic AI layer without measurable operational need.
-7. Resolve the table reservation same-key race before production: concurrent identical retries currently can return a false availability conflict.
+7. Table reservation same-key retries serialize through a PostgreSQL advisory transaction lock and payload-aware replay; keep the concurrency regression tests as a release gate.
+
+
+## 11. Operational query boundaries
+
+- Admin payment and refund list endpoints use database-side `skip/take` pagination, stable `createdAt + id` ordering and independent count queries. Page size is capped at 50 and invalid page parameters return HTTP 400.
+- Do not reintroduce unbounded financial-record reads in API handlers. For large datasets, prefer cursor pagination over deep offset pagination after measuring real production volumes.
+- Provider calls remain outside database transactions. Persist the state/idempotency boundary first, then reconcile uncertain provider outcomes rather than holding database locks during network I/O.
