@@ -15,10 +15,14 @@
 - [x] Created `docs/PRODUCTION_READINESS.md`.
 - [x] Created `docs/SYSTEM_ARCHITECTURE.md`.
 - [x] Recorded this progress file.
+- [x] Updated table reservation POST conflict handling to re-read a winning idempotency row after a concurrent unique-key race.
+- [x] Added customer-note equality to idempotency payload comparison.
+- [x] Stopped classifying unrelated P2002 unique violations as table availability conflicts.
+- [x] Added a Playwright regression test that submits two identical table reservation requests concurrently and expects one creation plus one replay.
 
 ## Verified priority defect
 
-- [ ] **IS-P0-001 — Same-key concurrent table reservation replay.** The POST handler checks for an existing idempotency key, then inserts later. A simultaneous duplicate can lose on the unique constraint and is currently mapped to `NO_TABLE_AVAILABLE` without re-reading the original row. Fix and add PostgreSQL-backed concurrent HTTP/service regression tests before launch.
+- [~] **IS-P0-001 — Same-key concurrent table reservation replay.** Fix and concurrent Playwright regression test are implemented on this branch. Not complete until PR CI passes and the test is observed against PostgreSQL/Redis in the disposable E2E environment.
 
 ## Additional implementation work still open
 
@@ -43,9 +47,9 @@
   - Production configuration validation: run `50483737450`, success.
   - Restaurant Platform Validation: run `50483737437`, success.
   - Playwright E2E: run `50483737409`, success.
-- No code changes or runtime tests have been executed in this audit branch yet. The successful results above are evidence for the base commit only.
+- Code changes are present on this branch; local runtime tests have not been executed in this chat environment. The successful results above are evidence for the base commit only. The new regression test awaits PR CI.
 - No live payment, SMS, production deployment, off-host backup restore or restaurant pilot has been verified.
 
 ## Exact next action
 
-Implement `IS-P0-001` in `apps/web/src/app/api/v1/table-reservations/route.ts`: after a unique idempotency conflict, re-read the winning reservation by key, compare the full canonical request (including customer note and requested table semantics), return the existing reservation for an identical retry, and return a deterministic 409 for payload mismatch. Add a PostgreSQL-backed concurrent regression test, run the full database/unit/typecheck/lint/build/E2E workflows, and only then continue with waitlist integrity.
+Run the draft PR's Database integration, Restaurant Platform Validation, Production configuration validation and Playwright E2E workflows. If the new concurrency test fails, inspect the exact Prisma/PostgreSQL error and refine conflict classification. After CI passes, continue with waitlist uniqueness and leave/expiry-promotion workflows.
