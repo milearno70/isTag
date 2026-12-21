@@ -102,3 +102,12 @@ Customer reservations are immediately `CONFIRMED`, so a separate confirm/reject 
 **Status: IMPLEMENTED on Draft PR #13 branch; final production-configuration CI run pending.** Added additive migration `20261221250000_table_reservation_internal_notes` and append-only `TableReservationInternalNote` model. Partner-only GET/POST endpoints authorize database owner/staff association with the reservation venue. Note creation is row-locked and serializable; it writes the note and an audit event containing the note ID (never the note body). Note text is limited to 2,000 characters and list response is capped at 100 newest notes.
 
 Partner reservation cards expose a private note panel. Customer reservation responses do not select notes; E2E verifies no note content/field is exposed to customers and cross-venue partner access returns 403. Four service tests passed and Playwright E2E had 25 passing tests. Database and Platform workflows passed; Production configuration validation was pending at the time of this documentation update. Rollback must preserve note rows and audit history; no data rewrite or destructive migration was performed.
+
+
+## Reservation history and calendar — 2026-12-21
+
+Implemented bounded keyset pagination for customer and partner restaurant reservation history. Both APIs retain the existing `items` response field and expose an opaque next cursor, `hasMore`, and page size. Cursor ordering uses reservation date, start instant and reservation ID as a deterministic tie-breaker. Customer filters cover date, start-time range, status and party size; partner filters additionally scope venue selection to owned/assigned restaurants. Invalid cursor, page size, party size, date/time ranges and cross-tenant venue filters are rejected.
+
+Customer and partner reservation screens group results by the stored venue reservation date, expose filters and load additional pages without unbounded reads. Added composite cursor indexes and unit/Playwright regression coverage for cursor boundaries, filtering and tenant scoping. Migration: `20261221270000_reservation_history_pagination`.
+
+Implementation is on the Draft PR branch. Final CI must pass on one final branch head before this item is marked verified. No production migration or live restaurant pilot was performed.
