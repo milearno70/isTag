@@ -158,6 +158,68 @@ test("concurrent identical table reservation requests replay the winning reserva
 });
 
 
+test("concurrent waitlist joins deduplicate and customers can leave", async ({ page }, testInfo) => {
+  await page.goto("/waitlist");
+  const future = new Date(Date.now() + (19 + testInfo.retry) * 24 * 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Baku",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(future);
+  const date = [
+    parts.find((part) => part.type === "year")?.value,
+    parts.find((part) => part.type === "month")?.value,
+    parts.find((part) => part.type === "day")?.value,
+  ].join("-");
+  const startsAt = new Date(`${date}T19:00:00+04:00`).toISOString();
+  const endsAt = new Date(`${date}T20:00:00+04:00`).toISOString();
+  const payload = {
+    venueId: "00000000-0000-4000-8000-000000000005",
+    date,
+    startsAt,
+    endsAt,
+    partySize: 2,
+  };
+
+  const join = () => page.evaluate(async (body) => {
+    const response = await fetch("/api/v1/waitlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+  }, payload);
+
+  const [first, second] = await Promise.all([join(), join()]);
+  expect([first.status, second.status].sort()).toEqual([200, 201]);
+  expect(first.body.id).toBe(second.body.id);
+  const entryId = first.body.id as string;
+
+  const cancelled = await page.evaluate(async (id) => {
+    const response = await fetch(`/api/v1/waitlist/${id}/cancel`, { method: "POST" });
+    return { status: response.status, body: await response.json() };
+  }, entryId);
+  expect(cancelled.status).toBe(200);
+  expect(cancelled.body.cancelled).toBe(true);
+
+  const replayCancel = await page.evaluate(async (id) => {
+    const response = await fetch(`/api/v1/waitlist/${id}/cancel`, { method: "POST" });
+    return { status: response.status, body: await response.json() };
+  }, entryId);
+  expect(replayCancel.status).toBe(200);
+
+  const mine = await page.evaluate(async () => {
+    const response = await fetch("/api/v1/waitlist");
+    return { status: response.status, body: await response.json() };
+  });
+  expect(mine.status).toBe(200);
+  expect(mine.body.items.some((item: { id: string; status: string }) =>
+    item.id === entryId && item.status === "CANCELLED",
+  )).toBe(true);
+});
+
+
 test("customer waitlist offer is created after partner cancellation and can be accepted", async ({ page, browser }, testInfo) => {
   const venueId = "00000000-0000-4000-8000-000000000005";
   const future = new Date(Date.now() + (7 + testInfo.retry) * 24 * 60 * 60 * 1000);
