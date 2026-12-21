@@ -195,6 +195,7 @@ test("partner can configure a separate restaurant table reservation policy", asy
         maximumDurationMinutes: 240,
         noShowGraceMinutes: 20,
         customerCancellationCutoffMinutes: 90,
+        turnoverBufferMinutes: 15,
       }),
     });
     return { status: response.status, body: await response.json() };
@@ -202,4 +203,5 @@ test("partner can configure a separate restaurant table reservation policy", asy
   expect(saved.status).toBe(200);
   expect(saved.body.policy.noShowGraceMinutes).toBe(20);
   expect(saved.body.policy.customerCancellationCutoffMinutes).toBe(90);
+  expect(saved.body.policy.turnoverBufferMinutes).toBe(15);
 });
