@@ -1,10 +1,11 @@
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
-import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { getPrismaReservation } from "@/lib/prismaRepository";
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "node:crypto";
 import { getFirestoreReservationAsCaller, verifyFirebaseBearerToken } from "@/lib/firebaseServerAuth";
 import { getUserReservation } from "@/lib/mockStore";
-import { createHostedCheckoutSession, resolveSafeAppOrigin } from "@/lib/paymentGateway";
+import { createHostedCheckoutSession, getPaymentGatewayStatus, resolveSafeAppOrigin } from "@/lib/paymentGateway";
 import { getRemainingSeconds } from "@/lib/reservation";
 
 export async function POST(request: NextRequest) {
@@ -90,6 +91,32 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const gateway = getPaymentGatewayStatus();
+  if (gateway.mode === "live" && !isPrismaPersistenceEnabled()) {
+    return NextResponse.json({ code: "PERSISTENCE_REQUIRED", message: "Canlı ödəniş üçün PostgreSQL persistence aktiv olmalıdır.", details: [] }, { status: 503 });
+  }
+
+  let paymentAttemptId: string | undefined;
+  if (gateway.mode === "live" && gateway.provider === "epoint") {
+    try {
+      const attempt = await prisma.paymentAttempt.create({
+        data: {
+          id: crypto.randomUUID(),
+          bookingId: authoritativeReservation.id,
+          provider: "epoint",
+          grossAmount: (authoritativeReservation.deposit / 100).toFixed(2),
+          currency: "AZN",
+          status: "CREATED",
+          expiresAt: authoritativeReservation.expiresAt ? new Date(authoritativeReservation.expiresAt) : new Date(Date.now() + 15 * 60_000),
+        },
+        select: { id: true },
+      });
+      paymentAttemptId = attempt.id;
+    } catch {
+      return NextResponse.json({ code: "PAYMENT_ATTEMPT_UNAVAILABLE", message: "Ödəniş sessiyasını bazada qeyd etmək mümkün olmadı.", details: [] }, { status: 503 });
+    }
+  }
+
   try {
     const session = await createHostedCheckoutSession({
       reservationId: authoritativeReservation.id,
@@ -98,10 +125,21 @@ export async function POST(request: NextRequest) {
       date: authoritativeReservation.date,
       lang,
       origin: resolveSafeAppOrigin(request),
+      attemptId: paymentAttemptId,
     });
+    if (session.provider === "epoint" && paymentAttemptId) {
+      await prisma.paymentAttempt.update({
+        where: { id: paymentAttemptId },
+        data: { providerTxId: session.providerTransactionId, status: "PENDING" },
+      });
+      return NextResponse.json({ provider: session.provider, mode: session.mode, redirectUrl: session.redirectUrl }, { status: 200 });
+    }
 
     return NextResponse.json(session, { status: 200 });
   } catch (err) {
+    if (paymentAttemptId) {
+      await prisma.paymentAttempt.update({ where: { id: paymentAttemptId }, data: { status: "FAILED" } }).catch(() => undefined);
+    }
     return NextResponse.json(
       {
         code: "GATEWAY_ERROR",
