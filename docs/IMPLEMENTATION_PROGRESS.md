@@ -118,6 +118,8 @@ The maintenance handler now processes expired waitlist offers individually. The 
 - Serialized QR check-in against reservation cancellation and competing scans by locking the reservation row first, re-reading current reservation and QR state inside the transaction, and committing QR consumption with the `SEATED` transition. A QR cannot check in a reservation that is no longer `CONFIRMED` or whose reservation end time has passed.
 - Added a concurrent-scan Playwright scenario proving exactly one request consumes a QR token.
 - Customer and partner table-reservation cancellations now commit the status transition and customer notification in one PostgreSQL transaction; notification failure can no longer leave a silent successful cancellation.
+- Waitlist cancellation now locks the waitlist row before its temporary reservation, matching acceptance and expiry-maintenance lock order and reducing deadlock risk during simultaneous accept/cancel/expiry operations.
+- Checkout identifier validation preserves safe opaque Firebase document IDs as well as UUIDs, while rejecting path/control characters.
 - Added stable Stripe Checkout idempotency per reservation, bounded the outbound request to 15 seconds, and reject malformed reservation IDs or non-positive amounts before provider calls.
 - Replaced unbounded admin payment/refund reads with database-side pagination, deterministic ordering, count queries and strict page/pageSize validation.
 - Added unit coverage for Stripe Checkout idempotency, trusted redirect validation, amount validation and sandbox isolation, plus E2E coverage for admin pagination boundaries.
