@@ -152,6 +152,7 @@ model User {
   waitlistEntries WaitlistEntry[]
   loyaltyAccount LoyaltyAccount?
   qrCheckIns QRCheckIn[] @relation("QRCheckedInBy")
+  venueVerificationAudits VenueVerificationAudit[] @relation("VenueVerificationAuditActor")
 
   @@index([role])
   @@index([venueId])
@@ -200,6 +201,7 @@ model Venue {
   waitlistEntries WaitlistEntry[]
   cancellationPolicy CancellationPolicy?
   tableReservationPolicy TableReservationPolicy?
+  verificationAudits VenueVerificationAudit[]
 
   @@index([status, category])
   @@index([district])
@@ -730,4 +732,21 @@ model TableReservationPolicy {
   venue                           Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
   @@map("table_reservation_policies")
+}
+
+
+model VenueVerificationAudit {
+  id            String      @id @default(uuid()) @db.Uuid
+  venueId       String      @map("venue_id") @db.Uuid
+  actorUserId   String      @map("actor_user_id") @db.Uuid
+  previousStatus VenueStatus @map("previous_status")
+  newStatus     VenueStatus @map("new_status")
+  reason        String?     @db.VarChar(500)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  venue         Venue       @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  actor         User        @relation("VenueVerificationAuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([venueId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("venue_verification_audits")
 }
