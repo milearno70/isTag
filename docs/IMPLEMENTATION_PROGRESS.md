@@ -20,6 +20,10 @@
 - [x] Added customer-note equality to idempotency payload comparison.
 - [x] Stopped classifying unrelated P2002 unique violations as table availability conflicts.
 - [x] Added a Playwright regression test that submits two identical table reservation requests concurrently and expects one creation plus one replay.
+- [x] Added a PostgreSQL partial unique index for equivalent active waitlist requests; migration aborts rather than deleting/rewriting pre-existing duplicate customer records.
+- [x] Updated waitlist join to re-read the winning active entry after a unique-index race.
+- [x] Added customer-owned waitlist cancellation; cancelling an OFFERED entry releases its unaccepted HELD table reservation in the same transaction.
+- [x] Added Playwright coverage for concurrent waitlist joins, duplicate replay, customer leave and idempotent repeated cancellation.
 
 ## Verified priority defect
 
@@ -27,9 +31,9 @@
 
 ## Additional implementation work still open
 
-- [ ] Make waitlist join deduplication race-safe with a migration and safe duplicate cleanup.
-- [ ] Add customer waitlist leave/cancel endpoint.
-- [ ] Promote next eligible waitlist entry after an offer expires.
+- [x] Make waitlist join deduplication race-safe with a migration and safe duplicate handling.
+- [x] Add customer waitlist leave/cancel endpoint.
+- [ ] Promote the next eligible waitlist entry after an offer expires; current maintenance expires the old offer but does not yet re-offer the released interval.
 - [ ] Optimize availability calculation to avoid one database count query per time slot.
 - [ ] Define overnight opening hours, turnover buffers and no-show grace with restaurant operators.
 - [ ] Add allocation explanation and auditable staff reassignment only after domain policy is agreed.
@@ -43,15 +47,16 @@
 
 ## Tests and evidence
 
-- GitHub Actions on this branch head `113aba76bc0d38a5c04a0b458df96c5af982ec41`:
-  - Database integration checks: run `50768911893`, success.
-  - Production configuration validation: run `50768912039`, success.
-  - Restaurant Platform Validation: run `50768912021`, success.
-  - Playwright E2E: run `50768911966`, success; 15 tests passed, including `concurrent identical table reservation requests replay the winning reservation`.
-- The database/platform workflows completed lint, TypeScript, unit/route and PostgreSQL integration/concurrency checks plus production build as configured. Production configuration workflow completed route authorization audit, backup encryption round-trip, Redis AOF recovery, Compose validation and container image builds.
+- GitHub Actions for the idempotency-only commit `113aba76bc0d38a5c04a0b458df96c5af982ec41` passed all four workflows (runs `50768911893`, `50768912039`, `50768912021`, `50768911966`); Playwright reported 15 passed and explicitly passed the concurrent booking replay regression.
+- GitHub Actions for the waitlist integrity commit `f4487a1be7d0a0a82c517b8d03900fdb24f8da65` passed all four workflows:
+  - Database integration checks: run `50769715587`, success.
+  - Production configuration validation: run `50769715315`, success.
+  - Restaurant Platform Validation: run `50769715368`, success.
+  - Playwright E2E: run `50769715376`, success; 16 tests passed, including concurrent waitlist join and leave.
+- The new waitlist migration deployed successfully in disposable PostgreSQL CI. Lint, TypeScript, unit/route tests, PostgreSQL integration/concurrency checks, production build, API authorization scan, backup encryption round-trip, Redis AOF recovery, Compose validation and production image builds passed in the configured workflows.
 - Local runtime tests were not executed in this chat environment; validation evidence is from GitHub Actions disposable environments. No live provider or production environment was used.
 - No live payment, SMS, production deployment, off-host backup restore or restaurant pilot has been verified.
 
 ## Exact next action
 
-Continue with waitlist integrity: add a migration-backed uniqueness strategy for active duplicate requests, implement customer-owned leave/cancel, and promote the next eligible waiter after an offer expires. Preserve historical waitlist rows and test duplicate joins/offer expiry under concurrent PostgreSQL transactions.
+Optimize `GET /api/v1/venues/:venueId/table-availability`: replace the per-slot `restaurantTable.count` loop with one bounded query for eligible tables and their overlapping reservations, calculate slot counts in memory, and add pure interval-overlap tests plus a route-level regression. Then address waitlist offer re-promotion after expiry.
