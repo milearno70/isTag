@@ -106,7 +106,7 @@ export function verifyEpointWebhook(
       currency?: string;
     };
     const amountAzn = Number(decoded.amount);
-    if (!decoded.order_id || typeof decoded.order_id !== "string" || (decoded.status === "success" && (!Number.isFinite(amountAzn) || amountAzn <= 0 || decoded.currency?.toUpperCase() !== "AZN"))) {
+    if (!decoded.order_id || typeof decoded.order_id !== "string" || (decoded.status === "success" && (!Number.isFinite(amountAzn) || amountAzn <= 0 || (decoded.currency && decoded.currency.toUpperCase() !== "AZN")))) {
       return { ok: false };
     }
     const rawTransactionId = decoded.transaction_id ?? decoded.transaction;
@@ -174,9 +174,11 @@ export async function createHostedCheckoutSession(input: {
   date: string;
   lang: "az" | "en" | "ru";
   origin: string;
+  attemptId?: string;
 }): Promise<
   | { provider: "sandbox"; mode: "sandbox"; redirectUrl: null }
-  | { provider: "epoint" | "stripe"; mode: "live"; redirectUrl: string }
+  | { provider: "epoint"; mode: "live"; redirectUrl: string; providerTransactionId: string }
+  | { provider: "stripe"; mode: "live"; redirectUrl: string }
 > {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(input.reservationId) ||
       !Number.isSafeInteger(input.amountQepik) || input.amountQepik <= 0) {
@@ -190,6 +192,7 @@ export async function createHostedCheckoutSession(input: {
   if (gateway.provider === "epoint") {
     const publicKey = process.env.EPOINT_PUBLIC_KEY!.trim();
     const privateKey = process.env.EPOINT_PRIVATE_KEY!.trim();
+    if (!input.attemptId) throw new Error("Epoint payment attempt identifier is required.");
     const amountAzn = Number((Math.max(1, input.amountQepik) / 100).toFixed(2));
     const safeLang = input.lang === "en" || input.lang === "ru" ? input.lang : "az";
 
@@ -200,8 +203,8 @@ export async function createHostedCheckoutSession(input: {
       language: safeLang,
       order_id: input.reservationId,
       description: `İS-TAG Deposit: ${input.venueName} (${input.date})`.slice(0, 120),
-      success_redirect_url: `${input.origin}/payment/${encodeURIComponent(input.reservationId)}?gateway=epoint&status=success`,
-      error_redirect_url: `${input.origin}/payment/${encodeURIComponent(input.reservationId)}?gateway=epoint&status=error`,
+      success_redirect_url: `${input.origin}/payment/${encodeURIComponent(input.reservationId)}?gateway=epoint&status=success&attempt_id=${encodeURIComponent(input.attemptId)}`,
+      error_redirect_url: `${input.origin}/payment/${encodeURIComponent(input.reservationId)}?gateway=epoint&status=error&attempt_id=${encodeURIComponent(input.attemptId)}`,
     };
 
     const dataB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
@@ -219,13 +222,14 @@ export async function createHostedCheckoutSession(input: {
       status?: string;
       redirect_url?: string;
       message?: string;
+      transaction?: string | number;
     } | null;
 
-    if (!res.ok || json?.status !== "success" || !json.redirect_url || !isAllowedGatewayRedirect(json.redirect_url, "epoint")) {
+    if (!res.ok || json?.status !== "success" || !json.redirect_url || json.transaction === undefined || json.transaction === null || String(json.transaction).trim() === "" || !isAllowedGatewayRedirect(json.redirect_url, "epoint")) {
       throw new Error(json?.message ?? "Epoint ödəniş sessiyası yaradıla bilmədi.");
     }
 
-    return { provider: "epoint", mode: "live", redirectUrl: json.redirect_url };
+    return { provider: "epoint", mode: "live", redirectUrl: json.redirect_url, providerTransactionId: String(json.transaction) };
   }
 
   // Stripe Checkout
@@ -348,14 +352,15 @@ export async function verifyHostedPaymentStatus(input: {
   gateway: "epoint" | "stripe";
   reservationId: string;
   sessionId?: string;
+  providerTransactionId?: string;
 }): Promise<{ verified: boolean; outcome: "PAID" | "FAILED"; amountQepik?: number; providerTransactionId?: string; rawPayload?: Record<string, unknown> }> {
   if (input.gateway === "epoint") {
     const publicKey = process.env.EPOINT_PUBLIC_KEY?.trim();
     const privateKey = process.env.EPOINT_PRIVATE_KEY?.trim();
-    if (!publicKey || !privateKey) return { verified: false, outcome: "FAILED" };
+    if (!publicKey || !privateKey || !input.providerTransactionId) return { verified: false, outcome: "FAILED" };
 
     const dataB64 = Buffer.from(
-      JSON.stringify({ public_key: publicKey, order_id: input.reservationId }),
+      JSON.stringify({ public_key: publicKey, transaction: input.providerTransactionId }),
       "utf8",
     ).toString("base64");
     const signature = signEpointPayload(dataB64, privateKey);
@@ -369,14 +374,14 @@ export async function verifyHostedPaymentStatus(input: {
     }).catch(() => null);
 
     if (!res || !res.ok) return { verified: false, outcome: "FAILED" };
-    const json = (await res.json().catch(() => null)) as { status?: string; amount?: number | string; transaction?: string | number; transaction_id?: string | number; currency?: string } | null;
-    const paid = json?.status === "success" && json.currency?.toLowerCase() === "azn";
+    const json = (await res.json().catch(() => null)) as { status?: string; amount?: number | string; transaction?: string | number; currency?: string } | null;
     const amountAzn = Number(json?.amount);
-    const rawTransactionId = json?.transaction_id ?? json?.transaction;
-    if (paid && (!Number.isFinite(amountAzn) || amountAzn <= 0 || rawTransactionId === undefined || rawTransactionId === null || String(rawTransactionId).trim() === "")) {
-      return { verified: false, outcome: "FAILED" };
-    }
-    return { verified: paid, outcome: paid ? "PAID" : "FAILED", ...(paid ? { amountQepik: Math.round(amountAzn * 100), providerTransactionId: String(rawTransactionId), rawPayload: json as Record<string, unknown> } : {}) };
+    const transactionId = json?.transaction === undefined || json?.transaction === null ? "" : String(json.transaction);
+    const paid = json?.status === "success" &&
+      (!json.currency || json.currency.toLowerCase() === "azn") &&
+      transactionId === input.providerTransactionId;
+    if (paid && (!Number.isFinite(amountAzn) || amountAzn <= 0)) return { verified: false, outcome: "FAILED" };
+    return { verified: paid, outcome: paid ? "PAID" : "FAILED", ...(paid ? { amountQepik: Math.round(amountAzn * 100), providerTransactionId: transactionId, rawPayload: json as Record<string, unknown> } : {}) };
   }
 
   // Stripe session lookup
