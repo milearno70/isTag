@@ -1038,7 +1038,7 @@ export async function listPrismaCatalogVenues(query: VenueQuery = {}) {
     name: venue.name,
     category: venue.category,
     district: venue.district,
-    coverUrl: venue.coverUrl ?? "",
+    coverUrl: venue.coverImageStatus === "APPROVED" ? venue.coverUrl ?? "" : "",
     rating: Number(venue.ratingAverage),
     reviewCount: venue.reviewCount,
     minPerPerson: venue.menuItems.length ? Math.min(...venue.menuItems.map((item) => Math.round(Number(item.pricePerPerson ?? 0) * 100))) : 0,
