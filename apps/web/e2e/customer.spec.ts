@@ -425,11 +425,10 @@ test("OTP request and verification enforce Redis resend and attempt limits", asy
 });
 
 
-test("expired waitlist offer is promoted once to the oldest compatible waiter under concurrent maintenance", async ({ page }, testInfo) => {
+test("expired waitlist offer is promoted once to the oldest compatible waiter under concurrent maintenance", async ({ page }) => {
   const db = new PrismaClient();
   const venueId = "00000000-0000-4000-8000-000000000005";
   const tableId = "00000000-0000-4000-8300-000000000005";
-  const suffix = `${testInfo.retry}-${Date.now()}`;
   const future = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Baku",
