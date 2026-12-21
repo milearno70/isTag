@@ -589,3 +589,93 @@ test("expired waitlist offer is promoted once to the oldest compatible waiter un
     await db.$disconnect();
   }
 });
+
+
+test("customer SMS opt-in creates transactional outbox jobs and opt-out suppresses future jobs", async ({ page }) => {
+  const db = new PrismaClient();
+  const phone = "+994501112233";
+  const createdNotificationIds: string[] = [];
+  let previousPreference: { smsEnabled: boolean; smsConsentAt: Date | null; smsConsentSource: string | null } | null = null;
+  let userId: string | null = null;
+
+  try {
+    await page.goto("/");
+    const user = await db.user.findUniqueOrThrow({
+      where: { phone },
+      select: { id: true, isVerified: true },
+    });
+    userId = user.id;
+    expect(user.isVerified).toBe(true);
+    previousPreference = await db.notificationPreference.findUnique({
+      where: { userId: user.id },
+      select: { smsEnabled: true, smsConsentAt: true, smsConsentSource: true },
+    });
+
+    const enable = await page.evaluate(async () => {
+      const response = await fetch("/api/v1/notifications/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ smsEnabled: true }),
+      });
+      return { status: response.status, body: await response.json() };
+    });
+    expect(enable.status).toBe(200);
+    expect(enable.body.smsEnabled).toBe(true);
+    expect(enable.body.smsConsentAt).toBeTruthy();
+
+    const optedInNotification = await db.notification.create({
+      data: {
+        userId: user.id,
+        type: "WAITLIST_OFFER",
+        title: "Outbox opt-in test",
+        body: "A transactional SMS outbox test.",
+      },
+    });
+    createdNotificationIds.push(optedInNotification.id);
+    const delivery = await db.notificationDelivery.findUnique({
+      where: { notificationId_channel: { notificationId: optedInNotification.id, channel: "SMS" } },
+    });
+    expect(delivery?.status).toBe("PENDING");
+    expect(delivery?.recipient).toBe(phone);
+
+    const disable = await page.evaluate(async () => {
+      const response = await fetch("/api/v1/notifications/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ smsEnabled: false }),
+      });
+      return { status: response.status, body: await response.json() };
+    });
+    expect(disable.status).toBe(200);
+    expect(disable.body.smsEnabled).toBe(false);
+    expect(disable.body.smsConsentAt).toBeNull();
+
+    const optedOutNotification = await db.notification.create({
+      data: {
+        userId: user.id,
+        type: "BOOKING_UPDATE",
+        title: "Outbox opt-out test",
+        body: "This must remain in-app only.",
+      },
+    });
+    createdNotificationIds.push(optedOutNotification.id);
+    const suppressedDelivery = await db.notificationDelivery.findUnique({
+      where: { notificationId_channel: { notificationId: optedOutNotification.id, channel: "SMS" } },
+    });
+    expect(suppressedDelivery).toBeNull();
+  } finally {
+    if (userId) {
+      await db.notification.deleteMany({ where: { id: { in: createdNotificationIds } } });
+      if (previousPreference) {
+        await db.notificationPreference.upsert({
+          where: { userId },
+          create: { userId, ...previousPreference },
+          update: previousPreference,
+        });
+      } else {
+        await db.notificationPreference.deleteMany({ where: { userId } });
+      }
+    }
+    await db.$disconnect();
+  }
+});
