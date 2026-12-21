@@ -9,7 +9,6 @@ describe.skipIf(!enabled)("PostgreSQL SMS worker concurrency", () => {
   const createdUserIds: string[] = [];
   const originalEnv = { ...process.env };
   async function createPendingDelivery() {
-    const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
     const user = await prisma.user.create({
       data: {
         phone: "+99450" + String(crypto.randomInt(1_000_000, 9_999_999)),
@@ -53,7 +52,6 @@ describe.skipIf(!enabled)("PostgreSQL SMS worker concurrency", () => {
 
   afterAll(async () => {
     for (const id of createdUserIds) {
-      await prisma.notificationDelivery.deleteMany({ where: { notification: { userId: id } } });
       await prisma.notification.deleteMany({ where: { userId: id } });
       await prisma.notificationPreference.deleteMany({ where: { userId: id } });
       await prisma.user.deleteMany({ where: { id } });
