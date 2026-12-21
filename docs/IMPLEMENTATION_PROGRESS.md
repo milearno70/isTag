@@ -246,3 +246,23 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **Exact next action:** inspect QR check-in state transitions, review verified-visit requirements and audit schema. Add a partner-only transactional status-action endpoint for manual `CONFIRMED -> SEATED` and `SEATED -> COMPLETED`, preserving QR single-use semantics and adding an actor-attributed audit event. Test ownership, invalid transitions, concurrent actions and customer review eligibility. Do not add approval states unless a real pending-approval state exists.
 - **Unfinished changes:** none. Latest application commit is `e10bdb72913014820d86b192eda8f7861a265e85`; docs update follows separately.
 - **Release posture:** not production-ready; external provider, staging, legal and pilot gates remain open.
+
+
+## P1 — partner seating and completion actions (2026-12-21)
+
+- **Status: COMPLETED.** Implementation commit: `5154e6536d6304318875cefc7673d63770b3d031`.
+- Added partner-only `POST /api/v1/partner/table-reservations/:reservationId/status` with `SEAT` and `COMPLETE` actions. Backend requires a partner session and database `VENUE_ADMIN` or `VENUE_STAFF` role; the shared service verifies the actor owns or is assigned to the reservation venue.
+- Uses reservation row locking and serializable transaction. Allowed transitions are only `CONFIRMED -> SEATED` and `SEATED -> COMPLETED`; invalid/replayed transitions return conflict. Each successful action atomically writes a `MANUAL_SEAT` or `MANUAL_COMPLETE` audit event with actor, from/to status and timestamp.
+- QR check-in now writes `QR_CHECK_IN` with actor and `CONFIRMED -> SEATED` in the same transaction as one-time token consumption.
+- Partner dashboard exposes manual seat and complete controls. Confirmation/rejection was not added: customer table reservations are automatically created as `CONFIRMED`; the current model has no pending partner-approval state.
+- Verified-review integrity: removed review-request-side automatic completion of past `CONFIRMED` or `SEATED` table reservations. A customer can review a table visit only after partner completion; mere passage of scheduled end time does not create a verified visit.
+- **Schema:** no schema change; existing `table_reservation_audits` table reused. **Rollback:** revert status route/service/UI and QR audit write only if needed; preserve existing audit events. Reverting the review gate would reintroduce the confirmed-without-visit review flaw.
+- **Tests:** five focused service tests cover owner action, completion, unauthorized partner, invalid transition and malformed ID. Playwright covers QR check-in, partner completion, manual seat, manual completion and review eligibility before/after completion. All four CI workflows passed on commit `5154e6536d6304318875cefc7673d63770b3d031`: Database 50879557625, Platform 50879557517, Production configuration 50879557422, Playwright 50879557514 (25 passed).
+- No production deployment or live restaurant pilot was performed.
+
+## Session checkpoint — next P1 item
+
+- **Current next item:** internal staff notes on reservations.
+- **Exact next action:** inspect partner/customer reservation response shapes and staff/owner authorization patterns. Add an append-only internal-note model scoped to reservation and venue, with author and timestamp, migration, partner-only create/list endpoints and partner UI. Ensure customer reservation APIs and public responses never select or serialize internal note content. Test cross-venue denial, customer denial, note length validation, author attribution and no leakage to customer APIs.
+- **Unfinished changes:** none. Latest application commit `5154e6536d6304318875cefc7673d63770b3d031`; docs update follows separately.
+- **Release posture:** not production-ready; external provider, staging, legal and pilot gates remain open.

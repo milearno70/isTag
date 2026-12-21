@@ -167,3 +167,10 @@ Customer and partner modification routes perform backend authorization. Customer
 Changes execute at serializable isolation; the existing PostgreSQL exclusion constraint remains the final protection against different reservations racing for one table. The service rejects terminal/past/seated bookings, validates venue-local time, duration, opening hours and party size, and writes an actor-attributed before/after audit record in the same transaction. Customer notification is transactional. No PII is copied into audit metadata. No schema change was required; the existing audit table is reused. CI passed all four workflows on `e10bdb72913014820d86b192eda8f7861a265e85`; six service tests and 25 Playwright tests passed.
 
 Remaining work: full route-by-route resource ownership audit, staff permission granularity and audit retention policy remain open. No production deployment or external security review was performed.
+
+
+## P1 security addendum — partner reservation status actions (2026-12-21)
+
+The new status endpoint accepts only `SEAT` and `COMPLETE`; it rejects arbitrary status values. A partner session must resolve to a database `VENUE_ADMIN` or `VENUE_STAFF` and the actor must own or be assigned to the target venue. The service acquires a reservation row lock, rechecks current status, and commits status plus audit event in one serializable transaction. Invalid/replayed transitions do not write status changes. QR check-in now records the actor and transition in the same transaction as QR token consumption.
+
+The review path no longer upgrades confirmed-but-not-seated reservations to completed based solely on elapsed time. This prevents reviews from being treated as verified visits without a recorded seating/completion action. Five service tests and 25 Playwright tests passed; all CI workflows passed on `5154e6536d6304318875cefc7673d63770b3d031`. No schema change was required. Remaining work includes full route-by-route ownership review, audit retention policy and external security review.
