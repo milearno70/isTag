@@ -161,6 +161,16 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     expect(replay.status).toBe(409);
     expect(replay.body.code).toBe("ALREADY_CHECKED_IN");
 
+    const reviewBeforeCompletion = await customerPage.evaluate(async (venueId) => {
+      const response = await fetch(`/api/v1/venues/${venueId}/reviews`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating: 5, comment: "Verified visit before completion." }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, venueId);
+    expect(reviewBeforeCompletion.status).toBe(409);
+    expect(reviewBeforeCompletion.body.code).toBe("COMPLETED_BOOKING_REQUIRED");
+
     const completedAfterQr = await page.evaluate(async (reservationId) => {
       const response = await fetch(`/api/v1/partner/table-reservations/${reservationId}/status`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "COMPLETE" }),
@@ -169,6 +179,15 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     }, booking.body.id);
     expect(completedAfterQr.status).toBe(200);
     expect(completedAfterQr.body.status).toBe("COMPLETED");
+    const verifiedReview = await customerPage.evaluate(async (venueId) => {
+      const response = await fetch(`/api/v1/venues/${venueId}/reviews`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating: 5, comment: "Verified visit after partner completion." }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, venueId);
+    expect(verifiedReview.status).toBe(201);
+    expect(verifiedReview.body.verified).toBe(true);
 
     const manualDateValue = new Date(future.getTime() + 3 * 24 * 60 * 60 * 1000);
     const manualParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(manualDateValue);

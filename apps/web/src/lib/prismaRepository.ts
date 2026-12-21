@@ -559,10 +559,6 @@ export async function listPrismaVenueReviews(venueId: string) {
 
 export async function addPrismaVenueReview(venueId: string, user: User, input: { rating: number; eventType?: string; comment: string }) {
   await prisma.$queryRaw`SELECT istag_complete_past_bookings()`;
-  await prisma.tableReservation.updateMany({
-    where: { venueId, status: { in: ["CONFIRMED", "SEATED"] }, endsAt: { lte: new Date() } },
-    data: { status: "COMPLETED" },
-  });
   const venue = await prisma.venue.findFirst({ where: { id: venueId, status: "APPROVED" }, select: { id: true } });
   if (!venue) return { status: 404 as const, code: "NOT_FOUND", message: "Təsdiqlənmiş məkan tapılmadı." };
   const rating = Math.round(input.rating);
