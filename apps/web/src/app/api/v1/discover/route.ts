@@ -67,8 +67,8 @@ export async function GET(request: NextRequest) {
       take: pageSize,
       select: {
         id: true, slug: true, name: true, category: true, district: true, address: true,
-        coverUrl: true, ratingAverage: true, reviewCount: true, cuisineTags: true, features: true,
-        priceLevel: true, isVerified: true, latitude: true, longitude: true,
+        coverUrl: true, coverImageStatus: true, ratingAverage: true, reviewCount: true, cuisineTags: true, features: true,
+        priceLevel: true, latitude: true, longitude: true,
       },
     }),
     prisma.venue.count({ where }),
@@ -76,6 +76,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     items: items.map((item) => ({
       ...item,
+      coverUrl: item.coverImageStatus === "APPROVED" ? item.coverUrl : null,
       ratingAverage: Number(item.ratingAverage),
       latitude: item.latitude === null ? null : Number(item.latitude),
       longitude: item.longitude === null ? null : Number(item.longitude),
