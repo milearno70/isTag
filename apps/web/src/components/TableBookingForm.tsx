@@ -55,6 +55,7 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
       try {
         const response = await fetch(`/api/v1/venues/${encodeURIComponent(venueId)}/table-availability?${params.toString()}`, { cache: "no-store" });
         const data = await response.json().catch(() => null);
+        if (cancelled) return;
         if (!response.ok) {
           if (data?.code === "DURATION_POLICY_VIOLATION" && Number.isInteger(data?.policy?.defaultDurationMinutes)) {
             setReservationPolicy(data.policy);
@@ -63,7 +64,6 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
           }
           throw new Error(data?.message || "Masa mövcudluğunu yoxlamaq mümkün olmadı.");
         }
-        if (cancelled) return;
         const nextSlots = Array.isArray(data?.slots) ? data.slots : [];
         if (data?.policy && typeof data.policy === "object") setReservationPolicy(data.policy);
         if (!duration && Number.isInteger(data?.durationMinutes)) setDuration(String(data.durationMinutes));
