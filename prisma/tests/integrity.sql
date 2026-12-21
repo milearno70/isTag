@@ -45,12 +45,17 @@ BEGIN
   PERFORM pg_temp.rejects('direct INSERT on blocked date','23P01',
     format('INSERT INTO bookings(id,booking_code,user_id,venue_id,hall_id,event_date,slot,guests,total_amount,deposit_amount,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,%L,1,0,0,now())','IST-T-Y',u,v,h,d+2,'DAY'));
   PERFORM pg_temp.rejects('booking venue must own hall','23514', format('UPDATE bookings SET venue_id=%L WHERE id=%L',v2,b.booking_id));
-  PERFORM pg_temp.rejects('wrong payment amount','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,0.01)',b.booking_id,'x','tx0','p0'));
+  PERFORM pg_temp.rejects('underpayment rejected','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,0.01)',b.booking_id,'x','tx0','p0'));
+  PERFORM pg_temp.rejects('overpayment rejected','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800.01)',b.booking_id,'x','tx0-over','p0-over'));
 
   SELECT * INTO p FROM istag_confirm_payment(b.booking_id,'x','tx1','p1',1800);
   PERFORM pg_temp.check_('payment confirms + 10% split', p.booking_status='CONFIRMED' AND p.commission_amount=180 AND p.net_venue_amount=1620);
   SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx1','p1',1800);
   PERFORM pg_temp.check_('webhook replay', p2.already_processed AND p2.payment_id=p.payment_id);
+  PERFORM pg_temp.rejects('same webhook key with changed amount rejected','IST01',
+    format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800.01)',b.booking_id,'x','tx1','p1'));
+  PERFORM pg_temp.rejects('same provider transaction with changed key rejected','IST01',
+    format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800)',b.booking_id,'x','tx1','different-key'));
   PERFORM pg_temp.check_('calendar BOOKED', (SELECT status='BOOKED' FROM availability_calendar WHERE hall_id=h AND date=d AND slot='DAY'));
   SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx2','p2',1800);
   PERFORM pg_temp.check_('duplicate charge recorded with refund request',
