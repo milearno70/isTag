@@ -111,7 +111,7 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     const outsiderPage = await outsiderContext.newPage();
     await outsiderPage.goto("/");
     const denied = await outsiderPage.evaluate(async ({ venueId, reservationId, qrToken }) => {
-      const [tables, cancel, checkIn, notes] = await Promise.all([
+      const [tables, cancel, checkIn] = await Promise.all([
         fetch(`/api/v1/partner/venues/${venueId}/tables`),
         fetch(`/api/v1/partner/table-reservations/${reservationId}/cancel`, { method: "POST" }),
         fetch("/api/v1/qr/check-in", {

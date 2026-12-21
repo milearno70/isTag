@@ -240,7 +240,8 @@ export function PartnerTableReservations() {
               </div>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{item.status}</span>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">\n              <button type="button" onClick={() => void toggleNotes(item)} className="rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-700">Daxili qeyd</button>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => void toggleNotes(item)} className="rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-700">Daxili qeyd</button>
               {["CONFIRMED", "HELD"].includes(item.status) && new Date(item.startsAt) > new Date() && <button type="button" onClick={() => editingId === item.id ? setEditingId("") : openEdit(item)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold">Dəyişdir</button>}
               {item.status === "CONFIRMED" && <button type="button" disabled={statusBusyId === item.id} onClick={() => void changeStatus(item.id, "SEAT")} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700">{statusBusyId === item.id ? "Yenilənir..." : "Əyləşdir"}</button>}
               {item.status === "SEATED" && <button type="button" disabled={statusBusyId === item.id} onClick={() => void changeStatus(item.id, "COMPLETE")} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700">{statusBusyId === item.id ? "Yenilənir..." : "Tamamla"}</button>}
