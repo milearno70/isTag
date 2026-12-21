@@ -122,19 +122,49 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
   }
 
   const safeBatchSize = Math.max(1, Math.min(100, Math.trunc(batchSize)));
-  const deliveries = await prisma.$queryRaw<ClaimedDelivery[]>` 
-    WITH candidates AS (
+  const deliveries = await prisma.$queryRaw<ClaimedDelivery[]>\` 
+    WITH ineligible AS (
+      UPDATE notification_deliveries d
+      SET status = 'CANCELLED',
+          locked_at = NULL,
+          last_error = 'RECIPIENT_OPTED_OUT_OR_UNVERIFIED',
+          updated_at = CURRENT_TIMESTAMP
+      FROM notifications n
+      JOIN users u ON u.id = n.user_id
+      LEFT JOIN notification_preferences p ON p.user_id = u.id
+      WHERE d.notification_id = n.id
+        AND d.channel = 'SMS'
+        AND (
+          (d.status = 'PENDING' AND d.available_at <= CURRENT_TIMESTAMP)
+          OR
+          (d.status = 'PROCESSING' AND d.locked_at <= CURRENT_TIMESTAMP - INTERVAL '5 minutes')
+        )
+        AND NOT (
+          u.is_verified = TRUE
+          AND p.sms_enabled = TRUE
+          AND p.sms_consent_at IS NOT NULL
+        )
+      RETURNING d.id
+    ),
+    candidates AS (
       SELECT d.id
       FROM notification_deliveries d
+      JOIN notifications n ON n.id = d.notification_id
+      JOIN users u ON u.id = n.user_id
+      JOIN notification_preferences p ON p.user_id = u.id
       WHERE (
         (d.status = 'PENDING' AND d.available_at <= CURRENT_TIMESTAMP)
         OR
         (d.status = 'PROCESSING' AND d.locked_at <= CURRENT_TIMESTAMP - INTERVAL '5 minutes')
       )
-      AND d.attempts < 5
+        AND d.channel = 'SMS'
+        AND d.attempts < 5
+        AND u.is_verified = TRUE
+        AND p.sms_enabled = TRUE
+        AND p.sms_consent_at IS NOT NULL
       ORDER BY d.available_at ASC, d.created_at ASC
       LIMIT ${safeBatchSize}
-      FOR UPDATE SKIP LOCKED
+      FOR UPDATE OF d SKIP LOCKED
     )
     UPDATE notification_deliveries d
     SET status = 'PROCESSING',
@@ -145,7 +175,7 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
     WHERE d.id = c.id
       AND n.id = d.notification_id
     RETURNING d.id, d.notification_id, d.recipient, n.title, n.body, d.attempts, d.locked_at
-  `;
+  \`
 
   const result: DeliveryResult = {
     attempted: deliveries.length,
