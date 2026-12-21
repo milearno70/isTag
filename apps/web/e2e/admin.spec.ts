@@ -101,7 +101,36 @@ test("admin verifies a pending venue and invalid rejection is rejected", async (
     return { status: response.status, body: await response.json() };
   });
   expect(listed.status).toBe(200);
-  expect(listed.body.items.some((venue: { id: string }) => venue.id === venueId)).toBe(true);
+  const approvedVenue = listed.body.items.find((venue: { id: string }) => venue.id === venueId);
+  expect(approvedVenue).toBeTruthy();
+  expect(approvedVenue.profileCompleteness).toEqual(expect.objectContaining({
+    percent: expect.any(Number),
+    completeFields: expect.any(Number),
+    totalFields: 7,
+    missingFields: expect.any(Array),
+  }));
+  expect(approvedVenue.profileCompleteness.percent).toBeGreaterThanOrEqual(0);
+  expect(approvedVenue.profileCompleteness.percent).toBeLessThanOrEqual(100);
+
+  const history = await page.evaluate(async (venueId) => {
+    const response = await fetch(`/api/v1/admin/venues/${venueId}/verification`);
+    return { status: response.status, body: await response.json() };
+  }, venueId);
+  expect(history.status).toBe(200);
+  expect(history.body.items.length).toBeGreaterThan(0);
+  expect(history.body.items[0]).toEqual(expect.objectContaining({
+    previousStatus: "PENDING",
+    newStatus: "APPROVED",
+    actor: expect.objectContaining({ id: expect.any(String), name: expect.any(String) }),
+  }));
+
+  const publicCatalog = await page.evaluate(async () => {
+    const response = await fetch("/api/v1/venues");
+    return { status: response.status, body: await response.json() };
+  });
+  expect(publicCatalog.status).toBe(200);
+  expect(JSON.stringify(publicCatalog.body)).not.toContain("verificationAudits");
+  expect(JSON.stringify(publicCatalog.body)).not.toContain("rejectionReason");
 });
 
 
