@@ -120,3 +120,16 @@ The remaining waitlist promotion-after-expiry gap, overnight hours, buffers, ful
 ## 9. Audit limitations
 
 This report uses the audited commit and repository evidence available on 2026-12-21. It does not claim a live penetration test, full source-code proof of every route, independent legal opinion, provider sandbox transaction, live database migration on production, production restore drill, load test against a deployed system, or customer/restaurant market validation. Findings are classified as confirmed source/documentation gaps where directly evidenced; policy choices are explicitly identified as decisions requiring product-owner input.
+
+## Status addendum — 2026-12-21
+
+The findings above are the historical baseline from the initial repository audit. They are not a statement that the current Draft PR head still has every listed defect. The following remediations have since been implemented on `audit/product-transformation-2026-12`:
+
+- **IS-P0-001 / idempotency:** same-key concurrent table reservation requests now serialize through a PostgreSQL transaction-scoped advisory lock, compare the canonical request payload and replay the winning reservation. A different payload under the same key returns an idempotency conflict.
+- **IS-P1-003 / waitlist deduplication and leave:** a partial unique index protects active request identity; duplicate races re-read the winning entry; owner-scoped cancellation releases an unaccepted hold atomically.
+- **IS-P1-004 / expiry promotion:** maintenance reclaims expired offers and promotes the next compatible waiter with row locks, bounded holds and retry markers for transient table conflicts.
+- **Availability:** slot calculations use bounded date-scoped reads rather than a database count query for every slot.
+- **IS-P1-010 / notification delivery:** critical notifications enqueue SMS transactionally for verified, opted-in users. A bounded worker, retries, lease fencing, DEAD-letter operations, admin replay audit and customer consent history are implemented.
+- **Consent enforcement:** worker claims re-check verification and current consent; pending or expired-lease jobs are cancelled if eligibility is lost.
+
+The current branch is still a Draft PR. Fresh CI for the latest branch head is the verification gate; implementation presence must not be reported as a passing test result until all four workflows pass. Live provider delivery, staging, backup restoration, accessibility and real restaurant pilot evidence remain external release gates.
