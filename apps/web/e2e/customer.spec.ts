@@ -279,6 +279,89 @@ test("concurrent waitlist joins deduplicate and customers can leave", async ({ p
 });
 
 
+test("customer cancellation of an offered waitlist entry atomically releases its table hold", async ({ page }, testInfo) => {
+  const db = new PrismaClient();
+  const venueId = "00000000-0000-4000-8000-000000000005";
+  const future = new Date(Date.now() + (15 + testInfo.retry) * 24 * 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(future);
+  const date = [
+    parts.find((part) => part.type === "year")?.value,
+    parts.find((part) => part.type === "month")?.value,
+    parts.find((part) => part.type === "day")?.value,
+  ].join("-");
+  const reservationDate = new Date(`${date}T00:00:00.000Z`);
+  const startsAt = new Date(`${date}T19:00:00+04:00`);
+  const endsAt = new Date(`${date}T20:00:00+04:00`);
+  let entryId: string | null = null;
+  let reservationId: string | null = null;
+
+  try {
+    const [customer, table] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { phone: "+994501112233" }, select: { id: true } }),
+      db.restaurantTable.findFirst({
+        where: { venueId, isActive: true, capacity: { gte: 2 }, minCapacity: { lte: 2 } },
+        orderBy: [{ capacity: "asc" }, { id: "asc" }],
+        select: { id: true },
+      }),
+    ]);
+    expect(table).not.toBeNull();
+
+    const stale = await db.waitlistEntry.findMany({
+      where: { venueId, reservationDate, userId: customer.id },
+      select: { id: true },
+    });
+    if (stale.length) {
+      await db.tableReservation.deleteMany({
+        where: { idempotencyKey: { in: stale.map((entry) => `waitlist:${entry.id}`) } },
+      });
+      await db.waitlistEntry.deleteMany({ where: { id: { in: stale.map((entry) => entry.id) } } });
+    }
+
+    const entry = await db.waitlistEntry.create({
+      data: {
+        userId: customer.id, venueId, offeredTableId: table!.id, reservationDate,
+        requestedStart: startsAt, requestedEnd: endsAt, partySize: 2,
+        status: "OFFERED", offerExpiresAt: new Date(Date.now() + 10 * 60_000),
+      },
+    });
+    entryId = entry.id;
+    const reservation = await db.tableReservation.create({
+      data: {
+        bookingCode: `IST-WC-${entry.id.slice(0, 8).toUpperCase()}`,
+        userId: customer.id, venueId, tableId: table!.id, reservationDate,
+        startsAt, endsAt, partySize: 2, status: "HELD",
+        expiresAt: new Date(Date.now() + 10 * 60_000), idempotencyKey: `waitlist:${entry.id}`,
+      },
+    });
+    reservationId = reservation.id;
+
+    await page.goto("/waitlist");
+    const cancelled = await page.evaluate(async (id) => {
+      const response = await fetch(`/api/v1/waitlist/${id}/cancel`, { method: "POST" });
+      return { status: response.status, body: await response.json() };
+    }, entry.id);
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.cancelled).toBe(true);
+
+    const [finalEntry, finalReservation] = await Promise.all([
+      db.waitlistEntry.findUniqueOrThrow({ where: { id: entry.id } }),
+      db.tableReservation.findUniqueOrThrow({ where: { id: reservation.id } }),
+    ]);
+    expect(finalEntry.status).toBe("CANCELLED");
+    expect(finalEntry.offeredTableId).toBeNull();
+    expect(finalEntry.offerExpiresAt).toBeNull();
+    expect(finalReservation.status).toBe("CANCELLED");
+    expect(finalReservation.expiresAt).toBeNull();
+  } finally {
+    if (reservationId) await db.tableReservation.deleteMany({ where: { id: reservationId } });
+    if (entryId) await db.waitlistEntry.deleteMany({ where: { id: entryId } });
+    await db.$disconnect();
+  }
+});
+
+
 test("customer waitlist offer is created after partner cancellation and can be accepted", async ({ page, browser }, testInfo) => {
   const venueId = "00000000-0000-4000-8000-000000000005";
   const future = new Date(Date.now() + (7 + testInfo.retry) * 24 * 60 * 60 * 1000);
