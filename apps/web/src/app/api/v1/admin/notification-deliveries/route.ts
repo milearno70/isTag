@@ -72,7 +72,7 @@ export async function GET(request: NextRequest) {
     }),
   ]);
 
-  const counts = Object.fromEntries(DELIVERY_STATUSES.values().map((value) => [value, 0])) as Record<string, number>;
+  const counts = Object.fromEntries(Array.from(DELIVERY_STATUSES, (value) => [value, 0] as const)) as Record<string, number>;
   for (const item of grouped) counts[item.status] = item._count._all;
 
   return NextResponse.json({
