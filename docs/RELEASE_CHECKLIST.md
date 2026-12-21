@@ -56,3 +56,14 @@
 ## Required approvals
 
 Record approver, role, date/time UTC, commit SHA, environment, evidence links and accepted residual risks. Any critical financial-integrity, authorization or personal-data issue is a no-go. Do not merge, deploy or enable live payments solely because CI is green.
+
+
+## CI evidence update — 2026-12-21
+
+- [x] Four required GitHub Actions workflows passed on latest PR head `2d2c1a76fc29a6d49244bfbd50d4af4ce427d138`.
+- [x] Database integration checks — run `50814973625`.
+- [x] Production configuration validation — run `50814973531`.
+- [x] Restaurant Platform Validation — run `50814973535`.
+- [x] Playwright E2E, including the configured mobile Chromium project — run `50814973859`.
+
+This closes the source/CI execution gate for the current head only. PR review, branch synchronization assessment, staging verification, provider sandbox execution, off-host recovery, manual accessibility, legal review and pilot acceptance remain open. PR #13 remains Draft and unmerged.
