@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     where: { category: "RESTAURANT", OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] },
     select: { id: true, name: true },
   });
-  if (!venues.length) return NextResponse.json({ items: [] });
+  if (!venues.length) return NextResponse.json({ items: [], venues: [] });
   const from = parseDate(request.nextUrl.searchParams.get("from"));
   const to = parseDate(request.nextUrl.searchParams.get("to"));
   if (from === null || to === null || (from && to && from > to)) return error("INVALID_DATE_RANGE", "Tarix aralığı YYYY-MM-DD formatında olmalıdır.", 400);
@@ -44,5 +44,5 @@ export async function GET(request: NextRequest) {
     orderBy: [{ reservationDate: "asc" }, { startsAt: "asc" }],
     take: 100,
   });
-  return NextResponse.json({ items });
+  return NextResponse.json({ items, venues });
 }

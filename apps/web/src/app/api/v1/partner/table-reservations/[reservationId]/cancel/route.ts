@@ -34,15 +34,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       data: { status: "CANCELLED" },
     });
     if (!changed.count) return false;
-    await tx.notification.create({
-      data: {
-        userId: reservation.userId,
-        type: "BOOKING_UPDATE",
-        title: "Restoran rezervasiyanı ləğv etdi",
-        body: `${reservation.venue.name} restoranı ${reservation.bookingCode} kodlu masa rezervasiyasını ləğv etdi.`,
-        data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
-      },
-    });
+    if (reservation.userId) {
+      await tx.notification.create({
+        data: {
+          userId: reservation.userId,
+          type: "BOOKING_UPDATE",
+          title: "Restoran rezervasiyanı ləğv etdi",
+          body: `${reservation.venue.name} restoranı ${reservation.bookingCode} kodlu masa rezervasiyasını ləğv etdi.`,
+          data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
+        },
+      });
+    }
     return true;
   });
   if (!cancelled) return error("INVALID_STATE", "Rezervasiya statusu dəyişib.", 409);

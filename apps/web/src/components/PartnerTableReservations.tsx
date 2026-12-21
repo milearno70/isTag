@@ -5,8 +5,9 @@ import { useApp } from "@/components/AppProvider";
 
 type Reservation = {
   id: string; bookingCode: string; reservationDate: string; startsAt: string; endsAt: string;
-  partySize: number; status: string; venue: { name: string }; table: { name: string; area: string | null };
-  user: { name: string; phone: string };
+  partySize: number; status: string; source?: string; customerName?: string | null; customerPhone?: string | null;
+  venue: { name: string }; table: { name: string; area: string | null };
+  user: { name: string; phone: string } | null;
 };
 
 function bakuToday() {
@@ -17,6 +18,12 @@ function bakuToday() {
 export function PartnerTableReservations() {
   const { user, firebaseUser } = useApp();
   const [items, setItems] = useState<Reservation[]>([]);
+  const [venues, setVenues] = useState<Array<{ id: string; name: string }>>([]);
+  const [walkInVenueId, setWalkInVenueId] = useState("");
+  const [walkInName, setWalkInName] = useState("");
+  const [walkInPhone, setWalkInPhone] = useState("");
+  const [walkInPartySize, setWalkInPartySize] = useState("2");
+  const [walkInBusy, setWalkInBusy] = useState(false);
   const [from, setFrom] = useState(bakuToday());
   const [to, setTo] = useState("");
   const [token, setToken] = useState("");
@@ -39,12 +46,38 @@ export function PartnerTableReservations() {
     if (to) params.set("to", to);
     const response = await fetch(`/api/v1/partner/table-reservations?${params.toString()}`, { cache: "no-store", headers: await headers() });
     const data = await response.json().catch(() => null);
-    if (response.ok) setItems(data.items ?? []);
+    if (response.ok) {
+      setItems(data.items ?? []);
+      setVenues(data.venues ?? []);
+      setWalkInVenueId((current) => current || data.venues?.[0]?.id || "");
+    }
     else setMessage(data?.message || "Rezervasiyalar yüklənmədi.");
     setBusy(false);
   }, [from, to, headers]);
 
   useEffect(() => { if (user?.role === "PARTNER") void Promise.resolve().then(load); }, [user, load]);
+
+  async function registerWalkIn(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage("");
+    if (!walkInVenueId) { setMessage("Əvvəlcə restoran seçin."); return; }
+    setWalkInBusy(true);
+    const requestHeaders = await headers();
+    requestHeaders["Idempotency-Key"] = crypto.randomUUID();
+    const response = await fetch(`/api/v1/partner/venues/${encodeURIComponent(walkInVenueId)}/walk-ins`, {
+      method: "POST", headers: requestHeaders,
+      body: JSON.stringify({ customerName: walkInName, customerPhone: walkInPhone || undefined, partySize: Number(walkInPartySize) }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) setMessage(data?.message || "Walk-in qeydiyyatı alınmadı.");
+    else {
+      setWalkInName("");
+      setWalkInPhone("");
+      setMessage("Walk-in qeydiyyatı tamamlandı. Masa avtomatik seçildi və əməliyyat audit jurnalına yazıldı.");
+      await load();
+    }
+    setWalkInBusy(false);
+  }
 
   async function checkIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,6 +113,31 @@ export function PartnerTableReservations() {
         <button type="submit" disabled={busy} className="rounded-lg bg-[#142D63] px-4 py-2.5 text-sm font-semibold text-white">Yenilə</button>
       </form>
 
+      <form onSubmit={registerWalkIn} className="mb-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <p className="text-sm font-semibold text-slate-900 dark:text-white">Walk-in qeydiyyatı</p>
+          <p className="mt-1 text-xs text-slate-500">Restorana artıq gəlmiş qonağı qeyd edin. Uyğun masa avtomatik seçilir.</p>
+        </div>
+        <label className="grid gap-1 text-xs">Restoran
+          <select required value={walkInVenueId} onChange={(e) => setWalkInVenueId(e.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700">
+            <option value="">Restoran seçin</option>
+            {venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-xs">Qonağın adı
+          <input required maxLength={160} value={walkInName} onChange={(e) => setWalkInName(e.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" />
+        </label>
+        <label className="grid gap-1 text-xs">Telefon (istəyə bağlı)
+          <input type="tel" value={walkInPhone} onChange={(e) => setWalkInPhone(e.target.value)} placeholder="+994..." className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" />
+        </label>
+        <label className="grid gap-1 text-xs">Qonaq sayı
+          <input type="number" min={1} max={30} required value={walkInPartySize} onChange={(e) => setWalkInPartySize(e.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" />
+        </label>
+        <button type="submit" disabled={walkInBusy || !walkInVenueId} className="rounded-lg bg-[#142D63] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-2">
+          {walkInBusy ? "Qeydiyyat..." : "Walk-in qeydiyyatını tamamla"}
+        </button>
+      </form>
+
       <form onSubmit={checkIn} className="mb-6 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:flex-row">
         <input required value={token} onChange={(e) => setToken(e.target.value)} placeholder="Müştərinin QR tokenini daxil edin" className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-transparent px-3 py-2.5 text-sm dark:border-slate-700" />
         <button type="submit" className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white">QR check-in</button>
@@ -92,7 +150,7 @@ export function PartnerTableReservations() {
               <div>
                 <p className="font-bold text-slate-900 dark:text-white">{item.venue.name} · {item.table.name}</p>
                 <p className="mt-1 text-xs text-slate-500">{item.reservationDate} · {new Date(item.startsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })}–{new Date(item.endsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })} · {item.partySize} nəfər</p>
-                <p className="mt-1 text-xs text-slate-500">{item.user.name} · {item.user.phone} · {item.bookingCode}</p>
+                <p className="mt-1 text-xs text-slate-500">{item.user?.name ?? item.customerName ?? "Walk-in"} · {item.user?.phone ?? item.customerPhone ?? "Telefon yoxdur"} · {item.bookingCode}</p>
               </div>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{item.status}</span>
             </div>

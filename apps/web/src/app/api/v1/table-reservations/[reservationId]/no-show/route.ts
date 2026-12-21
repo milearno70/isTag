@@ -35,14 +35,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     data: { status: "NO_SHOW" },
   });
   if (!result.count) return NextResponse.json({ code: "INVALID_STATE", message: "Rezervasiya statusu dəyişib.", details: [] }, { status: 409 });
-  await prisma.notification.create({
-    data: {
-      userId: reservation.userId,
-      type: "BOOKING_UPDATE",
-      title: "Rezervasiya tamamlanmadı",
-      body: "Restoran rezervasiyanıza gəlmədiyinizi qeyd etdi.",
-      data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
-    },
-  });
+  if (reservation.userId) {
+    await prisma.notification.create({
+      data: {
+        userId: reservation.userId,
+        type: "BOOKING_UPDATE",
+        title: "Rezervasiya tamamlanmadı",
+        body: "Restoran rezervasiyanıza gəlmədiyinizi qeyd etdi.",
+        data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
+      },
+    });
+  }
   return NextResponse.json({ noShow: true, bookingCode: reservation.bookingCode });
 }

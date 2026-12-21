@@ -44,15 +44,17 @@ export async function POST(
       data: { status: "CANCELLED" },
     });
     if (!updated.count) return false;
-    await tx.notification.create({
-      data: {
-        userId: reservation.userId,
-        type: "BOOKING_UPDATE",
-        title: "Rezervasiya ləğv edildi",
-        body: `${reservation.bookingCode} kodlu masa rezervasiyanız ləğv edildi.`,
-        data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
-      },
-    });
+    if (reservation.userId) {
+      await tx.notification.create({
+        data: {
+          userId: reservation.userId,
+          type: "BOOKING_UPDATE",
+          title: "Rezervasiya ləğv edildi",
+          body: `${reservation.bookingCode} kodlu masa rezervasiyanız ləğv edildi.`,
+          data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
+        },
+      });
+    }
     return true;
   });
   if (!cancelled) return error("INVALID_STATE", "Rezervasiya statusu dəyişib. Yenidən yoxlayın.", 409);
