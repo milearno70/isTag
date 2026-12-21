@@ -178,6 +178,10 @@ export async function createHostedCheckoutSession(input: {
   | { provider: "sandbox"; mode: "sandbox"; redirectUrl: null }
   | { provider: "epoint" | "stripe"; mode: "live"; redirectUrl: string }
 > {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.reservationId) ||
+      !Number.isSafeInteger(input.amountQepik) || input.amountQepik <= 0) {
+    throw new Error("Invalid checkout reservation or amount.");
+  }
   const gateway = getPaymentGatewayStatus();
   if (gateway.mode === "sandbox") {
     return { provider: "sandbox", mode: "sandbox", redirectUrl: null };
@@ -248,8 +252,12 @@ export async function createHostedCheckoutSession(input: {
     headers: {
       Authorization: `Bearer ${secretKey}`,
       "Content-Type": "application/x-www-form-urlencoded",
+      // Reuse one Checkout Session per reservation after a timeout or duplicate request.
+      "Idempotency-Key": `istag-checkout:${input.reservationId}`,
     },
     body: params.toString(),
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
   });
 
   const json = (await res.json().catch(() => null)) as {
