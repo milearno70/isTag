@@ -190,6 +190,7 @@ model Venue {
   favorites Favorite[]
   waitlistEntries WaitlistEntry[]
   cancellationPolicy CancellationPolicy?
+  tableReservationPolicy TableReservationPolicy?
 
   @@index([status, category])
   @@index([district])
@@ -662,4 +663,20 @@ model CancellationPolicy {
   venue                    Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
   @@map("cancellation_policies")
+}
+
+
+/// Restaurant table-booking rules. Kept separate from event/hall CancellationPolicy.
+model TableReservationPolicy {
+  id                              String   @id @default(uuid()) @db.Uuid
+  venueId                         String   @unique @map("venue_id") @db.Uuid
+  defaultDurationMinutes          Int      @default(120) @map("default_duration_minutes")
+  minimumDurationMinutes          Int      @default(60) @map("minimum_duration_minutes")
+  maximumDurationMinutes          Int      @default(240) @map("maximum_duration_minutes")
+  noShowGraceMinutes              Int      @default(15) @map("no_show_grace_minutes")
+  customerCancellationCutoffMinutes Int    @default(60) @map("customer_cancellation_cutoff_minutes")
+  updatedAt                       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  venue                           Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@map("table_reservation_policies")
 }
