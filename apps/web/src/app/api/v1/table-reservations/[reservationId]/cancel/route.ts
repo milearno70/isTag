@@ -27,11 +27,24 @@ export async function POST(
   if (!isCustomer && !isPartner) return error("FORBIDDEN", "Bu rezervasiyanı ləğv etmək icazəniz yoxdur.", 403);
   if (!["HELD", "CONFIRMED"].includes(reservation.status) || reservation.startsAt <= new Date()) return error("INVALID_STATE", "Rezervasiya yalnız başlanğıc vaxtından əvvəl ləğv edilə bilər.", 409);
 
-  const updated = await prisma.tableReservation.updateMany({
-    where: { id: reservation.id, status: reservation.status, startsAt: { gt: new Date() } },
-    data: { status: "CANCELLED" },
+  const cancelled = await prisma.$transaction(async (tx) => {
+    const updated = await tx.tableReservation.updateMany({
+      where: { id: reservation.id, status: reservation.status, startsAt: { gt: new Date() } },
+      data: { status: "CANCELLED" },
+    });
+    if (!updated.count) return false;
+    await tx.notification.create({
+      data: {
+        userId: reservation.userId,
+        type: "BOOKING_UPDATE",
+        title: "Rezervasiya ləğv edildi",
+        body: `${reservation.bookingCode} kodlu masa rezervasiyanız ləğv edildi.`,
+        data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
+      },
+    });
+    return true;
   });
-  if (!updated.count) return error("INVALID_STATE", "Rezervasiya statusu dəyişib. Yenidən yoxlayın.", 409);
+  if (!cancelled) return error("INVALID_STATE", "Rezervasiya statusu dəyişib. Yenidən yoxlayın.", 409);
 
   // Offer the newly released interval to the oldest compatible waitlist entry.
   const candidate = await prisma.waitlistEntry.findFirst({
