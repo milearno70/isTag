@@ -88,8 +88,8 @@ export async function POST(request: NextRequest) {
           AND requested_start >= ${entry.requestedStart}
           AND requested_end <= ${entry.requestedEnd}
         ORDER BY created_at ASC, id ASC
-        FOR UPDATE SKIP LOCKED
         LIMIT 1
+        FOR UPDATE SKIP LOCKED
       `;
       if (!nextIds.length) return { expired: true, promoted: false };
 
