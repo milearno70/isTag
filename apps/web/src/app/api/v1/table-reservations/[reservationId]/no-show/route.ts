@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
-import { getNoShowEligibleAt } from "@/lib/tableReservationPolicy";
+import { getNoShowEligibleAt } from "../../../../../../lib/tableReservationPolicy";
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ reservationId: string }> }) {
   const user = await getRequestAppUser(request);
