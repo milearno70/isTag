@@ -35,7 +35,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   const dbUser = await prisma.user.findUnique({ where: { phone: user.phone }, select: { id: true, role: true } });
-  if (!dbUser || !["VENUE_ADMIN", "VENUE_STAFF"].includes(dbUser.role)) return error("FORBIDDEN", "Restoran əməkdaşı hesabı tələb olunur.", 403);
+  if (!dbUser || (dbUser.role !== "VENUE_ADMIN" && dbUser.role !== "VENUE_STAFF")) return error("FORBIDDEN", "Restoran əməkdaşı hesabı tələb olunur.", 403);
   const { venueId } = await params;
   const venue = await prisma.venue.findFirst({
     where: { id: venueId, category: "RESTAURANT", OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] },
