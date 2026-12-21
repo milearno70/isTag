@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
-import { isCustomerCancellationWindowClosed } from "@/lib/tableReservationPolicy";
+import { isCustomerCancellationWindowClosed } from "../../../../../../lib/tableReservationPolicy";
 
 function error(code: string, message: string, status: number) {
   return NextResponse.json({ code, message, details: [] }, { status });
