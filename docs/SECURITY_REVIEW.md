@@ -87,6 +87,15 @@ The platform is **not security-cleared for production**. The static authorizatio
 - [ ] Backup restore drill and restricted access verification.
 - [ ] Incident response and credential rotation procedure.
 
+## Branch remediation status
+
+On branch `audit/product-transformation-2026-12`:
+- SEC-001 is remediated with transaction-scoped PostgreSQL advisory locking, payload comparison and same-key concurrent replay. The concurrent Playwright test passed.
+- SEC-002 is remediated with a partial unique index for active waitlist request identity, P2002 replay resolution, and an owner-scoped cancellation endpoint. Concurrent join/leave E2E passed.
+- The availability endpoint was changed to one date-bounded reservation read plus in-memory interval checks; its PostgreSQL E2E passed.
+
+These changes are in draft PR #13 and are not yet merged to main or deployed.
+
 ## Residual risk statement
 
 No known source evidence in this review proves an exploitable SQL injection, SSRF, plaintext password storage or public PostgreSQL/Redis port in the production Compose file. This must not be interpreted as proof that such vulnerabilities are absent. A dedicated penetration test and staging configuration review remain necessary. Do not claim OWASP compliance or legal compliance from this document.
