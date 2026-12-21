@@ -129,13 +129,14 @@ The maintenance handler now processes expired waitlist offers individually. The 
 
 ## Latest head verification — 2026-12-21
 
-- Latest branch head: `2d2c1a76fc29a6d49244bfbd50d4af4ce427d138`.
-- All four required GitHub Actions workflows passed on this exact head:
+- Application-code commit covered by the latest full CI run: `2d2c1a76fc29a6d49244bfbd50d4af4ce427d138`.
+- Three subsequent documentation-only commits update the progress, readiness and release-checklist records; current branch head is `51ab6afe431e617d70cc9def22c4464bd2d04078`.
+- All four required GitHub Actions workflows passed on the application-code commit above:
   - Database integration checks — run `50814973625`.
   - Production configuration validation — run `50814973531`.
   - Restaurant Platform Validation — run `50814973535`.
   - Playwright E2E — run `50814973859`.
 - The Playwright mobile project explicitly selects Chromium with the iPhone 13 device/viewport profile, matching the browser installed in CI.
 - The previously noted waitlist expiry/promotion and acceptance race fix is included in this head and the current full E2E workflow passed.
-- This is CI evidence from disposable GitHub Actions environments, not proof of live provider, staging, physical-device, off-host recovery or pilot execution.
+- The three documentation-only commits do not change application code or workflow configuration. Re-run CI on the final branch head before merge. This is CI evidence from disposable GitHub Actions environments, not proof of live provider, staging, physical-device, off-host recovery or pilot execution.
 - Draft PR #13 remains open and unmerged. No production deployment or live payment/refund was performed.
