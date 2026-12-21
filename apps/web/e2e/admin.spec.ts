@@ -123,6 +123,10 @@ test("admin verifies a pending venue and invalid rejection is rejected", async (
     newStatus: "APPROVED",
     actor: expect.objectContaining({ id: expect.any(String), name: expect.any(String) }),
   }));
+  const anonymousAuditStatus = await page.evaluate(async (venueId) => (
+    await fetch(`/api/v1/admin/venues/${venueId}/verification`, { credentials: "omit" })
+  ).status, venueId);
+  expect(anonymousAuditStatus).toBe(401);
 
   const publicCatalog = await page.evaluate(async () => {
     const response = await fetch("/api/v1/venues");
