@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
         WHERE id = ${expiredOffer.id}::uuid
           AND status = 'OFFERED'
           AND offer_expires_at <= ${now}
-        FOR UPDATE SKIP LOCKED
+        FOR UPDATE
       `;
       if (!locked.length) return { expired: false, promoted: false };
 
