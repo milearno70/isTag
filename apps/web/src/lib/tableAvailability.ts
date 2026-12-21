@@ -1,6 +1,7 @@
 export type ReservationInterval = {
   startsAt: Date;
   endsAt: Date;
+  blockedUntil?: Date;
 };
 
 export type TableAvailabilityRecord = {
@@ -16,10 +17,12 @@ export function countAvailableTables(
   tables: readonly TableAvailabilityRecord[],
   startsAt: Date,
   endsAt: Date,
+  turnoverBufferMinutes = 0,
 ): number {
+  const candidateBlockedUntil = new Date(endsAt.getTime() + turnoverBufferMinutes * 60_000);
   return tables.reduce((available, table) => {
     const occupied = table.reservations.some(
-      (reservation) => reservation.startsAt < endsAt && reservation.endsAt > startsAt,
+      (reservation) => reservation.startsAt < candidateBlockedUntil && (reservation.blockedUntil ?? reservation.endsAt) > startsAt,
     );
     return available + (occupied ? 0 : 1);
   }, 0);
