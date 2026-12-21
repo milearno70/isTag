@@ -178,7 +178,7 @@ export async function createHostedCheckoutSession(input: {
   | { provider: "sandbox"; mode: "sandbox"; redirectUrl: null }
   | { provider: "epoint" | "stripe"; mode: "live"; redirectUrl: string }
 > {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.reservationId) ||
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(input.reservationId) ||
       !Number.isSafeInteger(input.amountQepik) || input.amountQepik <= 0) {
     throw new Error("Invalid checkout reservation or amount.");
   }
