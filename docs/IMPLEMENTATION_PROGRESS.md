@@ -35,7 +35,8 @@
 
 - [x] Make waitlist join deduplication race-safe with a migration and safe duplicate handling.
 - [x] Add customer waitlist leave/cancel endpoint.
-- [ ] Promote the next eligible waitlist entry after an offer expires; current maintenance expires the old offer but does not yet re-offer the released interval.
+- [x] Implement maintenance-time expiry handling that locks expired offers with `FOR UPDATE SKIP LOCKED`, expires the matching temporary table hold, and attempts a FIFO promotion to the next compatible waiter on the same table/interval.
+- [ ] Add and pass PostgreSQL concurrency/integration coverage for simultaneous maintenance runs, multiple waiters, and conflicting reservations; do not treat the promotion feature as fully verified until these tests pass.
 - [x] Optimize availability calculation to avoid one database count query per time slot; one bounded relation query now feeds all 30-minute slot calculations.
 - [ ] Define overnight opening hours, turnover buffers and no-show grace with restaurant operators.
 - [ ] Add allocation explanation and auditable staff reassignment only after domain policy is agreed.
@@ -60,6 +61,6 @@
 - Local runtime tests were not executed in this chat environment; validation evidence is from GitHub Actions disposable environments. No live provider or production environment was used.
 - No live payment, SMS, production deployment, off-host backup restore or restaurant pilot has been verified.
 
-## Exact next action
+## Current implementation note
 
-Address waitlist offer re-promotion after expiry: when an OFFERED hold expires, atomically expire the old entry/hold, select the oldest still-WAITING compatible customer, and create one new short-lived hold subject to the database exclusion constraint. Add concurrency tests for simultaneous maintenance invocations and multiple waiters.
+The maintenance handler now processes expired waitlist offers individually. It uses row-level skip-locked selection for both expired offers and the next FIFO-compatible waiter, expires the old waitlist entry and associated HELD reservation, checks table availability, then creates a 10-minute hold and in-app notification for the next customer in the same transaction. The existing PostgreSQL table-overlap exclusion constraint remains the final concurrency guard. CI for commit `bc0d91527882e042f5f3e525c6b246b8407df7e9` is running; integration and concurrent maintenance coverage are not yet confirmed. Review CI results and add targeted tests before marking this priority complete.
