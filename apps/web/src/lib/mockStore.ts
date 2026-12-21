@@ -301,6 +301,7 @@ function createInitialStore(): MockStore {
     rejectionReasons: new Map([
       ["00000000-0000-4000-8000-000000000009", "Sənədlərdə VÖEN məlumatı natamamdır."],
     ]),
+    verificationAudits: new Map(),
     payments: [
       {
         id: "00000000-0000-4000-9300-000000000001",
@@ -1501,7 +1502,18 @@ export function verifyAdminVenue(
     };
   }
 
+  const previousStatus = venue.status;
   venue.status = nextStatus;
+  const event: MockVenueVerificationAudit = {
+    id: crypto.randomUUID(),
+    venueId,
+    previousStatus,
+    newStatus: nextStatus,
+    reason: reason?.trim() || null,
+    createdAt: new Date().toISOString(),
+    actor: { id: actor?.id ?? "mock-admin", name: actor?.name ?? "Administrator" },
+  };
+  store.verificationAudits.set(venueId, [event, ...(store.verificationAudits.get(venueId) ?? [])].slice(0, 50));
   store.rejectionReasons.delete(venueId);
   if (decision === "REJECT" && reason) {
     store.rejectionReasons.set(venueId, reason.trim());
