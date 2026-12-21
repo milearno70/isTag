@@ -279,7 +279,12 @@ test("concurrent waitlist joins deduplicate and customers can leave", async ({ p
 });
 
 
-test("customer cancellation of an offered waitlist entry atomically releases its table hold", async ({ page }, testInfo) => {
+test("customer cancellation of an offered waitlist entry atomically releases its table hold", async ({ browser }, testInfo) => {
+  const context = await browser.newContext({
+    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000",
+    storageState: "e2e/.auth/waitlist-customer.json",
+  });
+  const page = await context.newPage();
   const db = new PrismaClient();
   const venueId = "00000000-0000-4000-8000-000000000005";
   const future = new Date(Date.now() + (15 + testInfo.retry) * 24 * 60 * 60 * 1000);
@@ -357,6 +362,7 @@ test("customer cancellation of an offered waitlist entry atomically releases its
   } finally {
     if (reservationId) await db.tableReservation.deleteMany({ where: { id: reservationId } });
     if (entryId) await db.waitlistEntry.deleteMany({ where: { id: entryId } });
+    await context.close();
     await db.$disconnect();
   }
 });
