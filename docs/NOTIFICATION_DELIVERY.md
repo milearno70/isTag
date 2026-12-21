@@ -5,7 +5,7 @@
 - In-app notifications remain the source of truth and are committed with the business transaction.
 - A PostgreSQL trigger inserts an SMS outbox row in the same transaction only when the recipient has a verified phone number and an explicit SMS opt-in.
 - SMS delivery is asynchronous. The secured internal maintenance endpoint claims a bounded batch using `FOR UPDATE SKIP LOCKED`, marks each row PROCESSING and uses a five-minute lease.
-- Transient failures (network errors/timeouts, HTTP 408/409/425/429 and 5xx) are retried with exponential backoff (30 seconds, 1, 2, 4 and 8 minutes; capped at one hour). Permanent provider 4xx responses are moved directly to DEAD for operator inspection; 429 and other explicitly transient statuses remain retryable. Jobs become DEAD after five failed transient attempts.
+- Transient failures (network errors/timeouts, HTTP 408/425/429 and 5xx) are retried with exponential backoff (30 seconds, 1, 2, 4 and 8 minutes; capped at one hour). Permanent provider 4xx responses are moved directly to DEAD for operator inspection; 429 and other explicitly transient statuses remain retryable. Jobs become DEAD after five failed transient attempts.
 - Stale PROCESSING rows are reclaimed after the five-minute lease expires. Every completion/failure update is fenced by the exact lease timestamp returned at claim time, so an older worker cannot overwrite a newer worker's state after reclamation. Rows that exhaust all attempts are moved to DEAD for operator inspection.
 - The webhook adapter sends the delivery ID as `Idempotency-Key`; webhook receivers should deduplicate on that value.
 
