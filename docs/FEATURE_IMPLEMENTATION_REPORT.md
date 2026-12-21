@@ -111,3 +111,12 @@ Implemented bounded keyset pagination for customer and partner restaurant reserv
 Customer and partner reservation screens group results by the stored venue reservation date, expose filters and load additional pages without unbounded reads. Added composite cursor indexes and unit/Playwright regression coverage for cursor boundaries, filtering and tenant scoping. Migration: `20261221270000_reservation_history_pagination`.
 
 Implementation is on the Draft PR branch. All four CI workflows passed on commit `9bd3277fa11779ea9efd13c9afc516eba6decdc0`: Database integration `50883543072`, Restaurant Platform Validation `50883543052`, Playwright E2E `50883543235`, and Production configuration `50883543246`. The unit/route suite passed 145 tests and Playwright passed 25 browser tests. No production migration or live restaurant pilot was performed.
+
+
+## P1-012 — venue verification and profile completeness (2026-12-21)
+
+Implemented actor-attributed venue verification audit records with a row-locked status transition and audit insertion in one transaction. Database triggers block UPDATE, DELETE and TRUNCATE; foreign keys retain venue and reviewer identity. Admin-only history API and dashboard display include reviewer, status transition, timestamp and reason. Mock mode persists equivalent local audit history. Admin venue list now shows a seven-field profile completeness score and missing fields. The score is explicitly a content checklist, not legal verification.
+
+Migration: `20261221280000_venue_verification_audits`. PostgreSQL integration tests verify decision history and append-only behavior; Playwright covers admin audit access, profile completeness and anonymous denial. All four CI workflows passed on commit `65d311db9540b62580bf2af76e953016079777d8`: Database `50886009915`, Platform `50886009879`, Production `50886009829`, Playwright `50886009978` (25 browser tests); 149 unit/route tests passed.
+
+Photo moderation remains unimplemented: changed cover images are not yet pending review or hidden from public catalog APIs. This is the next P1-012 task.
