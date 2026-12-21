@@ -190,3 +190,18 @@ A code-level payment integrity gap was identified in the PostgreSQL `istag_confi
 - payment insert and booking confirmation occur only after these checks.
 
 **Status: IMPLEMENTED, NOT YET VERIFIED.** Disposable PostgreSQL migration execution and negative-case regression tests are still required. This change is in the Draft PR branch and is not deployed. Phase 2 remains IN PROGRESS.
+
+## Phase 2 — critical payment, refund and authentication hardening (2026-12-21)
+
+Implemented on the Draft PR branch:
+- Payment callback validation now serializes on the booking row before replay lookup and binds replay to the complete immutable payment identity.
+- The payment confirmation function runs in UTC for timezone-naive hold expiry values.
+- Valid captured charges that do not match the booking payable amount, or arrive after a terminal booking state, are persisted and queued for refund instead of confirming an invalid booking or losing the charge.
+- Deposit/full-total and outstanding-balance settlement are supported. Outstanding balance excludes all non-rejected refund reservations.
+- Refund reservations are serialized by payment-scoped advisory lock; aggregate refunds cannot exceed the captured amount. Payment status is recalculated after both refund success and refund rejection.
+- Cancellation reads payments only after acquiring the booking cancellation lock, and includes partially refunded payments.
+- Stripe webhook/return and Epoint webhook/return share stable provider transaction identities. Epoint checkout attempts persist the provider transaction ID and the return flow uses the provider's transaction-based Get Status API.
+- OTP send and verification use Redis-backed IP and phone rate limits.
+- Payment return UI reports a captured-but-not-applied charge and does not extend Redis reservation locks unless PostgreSQL confirms the booking.
+
+Phase 2 verification is based on the final GitHub Actions run set recorded in the implementation progress document. Live merchant payments/refunds, staging rollout, production migration, external restore drill, penetration testing and legal review are operational release gates, not claimed as completed by this repository change.
