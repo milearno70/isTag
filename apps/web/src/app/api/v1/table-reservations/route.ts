@@ -3,29 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { isTableReservationDurationAllowed } from "../../../../lib/tableReservationPolicy";
+import { isWithinOpeningHours, localDateInTimeZone } from "@/lib/openingHours";
 
 const ACTIVE_STATUSES = ["HELD", "CONFIRMED", "SEATED"] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
-
-function localTimeInBaku(value: Date): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(value);
-  const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
-  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
-  return `${hour}:${minute}`;
-}
-
-function localDateInBaku(value: Date): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(value);
-  const year = parts.find((part) => part.type === "year")?.value ?? "";
-  const month = parts.find((part) => part.type === "month")?.value ?? "";
-  const day = parts.find((part) => part.type === "day")?.value ?? "";
-  return `${year}-${month}-${day}`;
-}
 
 function validDate(value: string): boolean {
   if (!DATE_RE.test(value)) return false;
@@ -85,10 +67,6 @@ export async function POST(request: NextRequest) {
       !Number.isInteger(partySize) || partySize < 1 || partySize > 30) {
     return apiError("VALIDATION_ERROR", "Restoran, gələcək tarix, düzgün vaxt intervalı və 1-30 arası qonaq sayı daxil edin.", 422);
   }
-  if (localDateInBaku(startsAt) !== date || localDateInBaku(endsAt) !== date) {
-    return apiError("DATE_MISMATCH", "Rezervasiya başlanğıcı və sonu seçilmiş Bakı tarixinə düşməlidir.", 422);
-  }
-
   const databaseUser = await prisma.user.upsert({
     where: { phone: user.phone },
     update: { name: user.name || `Müştəri ${user.phone.slice(-4)}`, isVerified: true },
@@ -122,7 +100,7 @@ export async function POST(request: NextRequest) {
 
       const venue = await tx.venue.findFirst({
         where: { id: venueId, status: "APPROVED", category: "RESTAURANT" },
-        select: { id: true },
+        select: { id: true, timeZone: true },
       });
       if (!venue) {
         return { kind: "error" as const, code: "VENUE_NOT_FOUND", message: "Təsdiqlənmiş restoran tapılmadı.", status: 404 };
@@ -158,10 +136,8 @@ export async function POST(request: NextRequest) {
         return { kind: "error" as const, code: "VENUE_CLOSED", message: "Restoran seçilmiş tarixdə bağlıdır və ya iş saatları təyin edilməyib.", status: 409 };
       }
 
-      const localStart = localTimeInBaku(startsAt);
-      const localEnd = localTimeInBaku(endsAt);
-      if (!TIME_RE.test(localStart) || !TIME_RE.test(localEnd) || localStart < hours.opensAt || localEnd > hours.closesAt || localEnd <= localStart) {
-        return { kind: "error" as const, code: "OUTSIDE_OPENING_HOURS", message: "Rezervasiya restoranın iş saatlarına uyğun deyil.", status: 422 };
+      if (localDateInTimeZone(startsAt, venue.timeZone) !== date || !isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone)) {
+        return { kind: "error" as const, code: "OUTSIDE_OPENING_HOURS", message: "Rezervasiya restoranın yerli saat qurşağında iş saatlarına uyğun deyil.", status: 422 };
       }
 
       const now = new Date();

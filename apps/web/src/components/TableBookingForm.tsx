@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
+import { localDateTimeToUtc } from "@/lib/openingHours";
 
 type CreatedReservation = {
   id: string;
@@ -26,7 +27,7 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
   const [time, setTime] = useState("");
   const [waitlistTime, setWaitlistTime] = useState("19:00");
   const [waitlistMessage, setWaitlistMessage] = useState("");
-  const [slots, setSlots] = useState<Array<{ time: string; availableTables: number; available: boolean }>>([]);
+  const [slots, setSlots] = useState<Array<{ time: string; startsAt: string; availableTables: number; available: boolean }>>([]);
   const [reservationPolicy, setReservationPolicy] = useState({
     minimumDurationMinutes: 60,
     maximumDurationMinutes: 240,
@@ -96,8 +97,9 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
     setError("");
     setReservation(null);
     try {
-      if (!time || !slots.some((slot) => slot.time === time && slot.available)) throw new Error("Seçilmiş vaxt artıq boş deyil. Başqa vaxt seçin.");
-      const start = new Date(`${date}T${time}:00+04:00`);
+      const selectedSlot = slots.find((slot) => slot.time === time && slot.available);
+      if (!selectedSlot) throw new Error("Seçilmiş vaxt artıq boş deyil. Başqa vaxt seçin.");
+      const start = new Date(selectedSlot.startsAt);
       const end = new Date(start.getTime() + Number(duration) * 60_000);
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
@@ -142,7 +144,8 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
     if (!user) { openOtpModal(); return; }
     setWaitlistMessage("");
     try {
-      const start = new Date(`${date}T${waitlistTime}:00+04:00`);
+      const start = localDateTimeToUtc(date, waitlistTime, "Asia/Baku");
+      if (!start) throw new Error("Gözləmə vaxtı bu saat qurşağında mövcud deyil.");
       const end = new Date(start.getTime() + Number(duration) * 60_000);
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (firebaseUser) {
