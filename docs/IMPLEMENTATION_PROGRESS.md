@@ -3,7 +3,7 @@
 **Updated:** 2026-12-21  
 **Working branch:** `audit/product-transformation-2026-12`  
 **Base:** `main` at `8d94f54530a145018ff575b127f82964ba0129c4`  
-**Revalidated head:** `ba60f6aa60bf6391696746dcfa5b7f45f158bb77`
+**Revalidated head:** `52accf9730697387ff364f463fd1eca7ff31f27a`
 
 ## Completed in this execution
 
@@ -283,3 +283,23 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **Exact next action:** inspect current GET query shapes and UI. Preserve current response compatibility while adding bounded cursor pagination and date/time/status/party-size filters for partner history and customer history. Add a calendar view based on venue timezone, loading/empty/error states, stable ordering and index-backed query plans. Add tests for cursor stability, invalid filters, tenant scoping, no duplicate/omitted rows across pages and customer ownership.
 - **Unfinished changes:** none. Latest application commit `8d1af2175c399465b4663c44ec53c02b7dcc71c7`; documentation update follows separately.
 - **Release posture:** not production-ready; external provider, staging, legal and pilot gates remain open.
+
+
+## P2-001 — customer and partner reservation history/calendar (2026-12-21)
+
+- **Status: IMPLEMENTED; final full CI verification pending.** Application changes are committed on `audit/product-transformation-2026-12`; latest application/test commit: `52accf9730697387ff364f463fd1eca7ff31f27a`.
+- Added bounded keyset pagination to customer `GET /api/v1/table-reservations` and partner `GET /api/v1/partner/table-reservations`. The response preserves the existing `items` property and adds `nextCursor`, `hasMore` and `pageSize`. Default page sizes are 25 for customers and 50 for partners; maximum is 100.
+- Cursor is an opaque base64url tuple of `reservationDate`, `startsAt` and `id`. Queries use a strict lexicographic boundary in the correct direction and deterministic ordering with the ID tie-breaker. The API fetches one extra row to determine `hasMore`; malformed cursors and invalid page sizes are rejected.
+- Customer filters: reservation date range, start-time range, status and party size. Partner filters: date range, start-time range, status, party size and venue. Partner venue filters are checked against the actor's owned/assigned restaurant set; cross-tenant venue IDs return 403.
+- Customer and partner screens now group reservations under date headings using the venue's stored reservation calendar date, with filter controls and a bounded “load more” action. Customer start/end times are displayed in the venue IANA timezone. Empty and loading states remain visible.
+- Added migration `20261221270000_reservation_history_pagination` and matching Prisma indexes on `(venue_id, reservation_date, starts_at, id)` and `(user_id, reservation_date, starts_at, id)`.
+- Added cursor helper unit tests for round-trip, malformed/invalid dates and ascending/descending tuple boundaries. Added Playwright coverage for two-page customer history with no duplicate/omitted records, customer date/status/time/party-size filtering, partner venue/status/party-size filtering, invalid cursor/party-size rejection and cross-tenant venue denial.
+- **Compatibility:** existing clients reading only `items` continue to work. No reservation rows are rewritten. Rollback should revert API/UI code but retain the additive indexes until query usage is assessed; dropping indexes is optional and must not affect reservation data.
+- **Verification caveat:** no local test runner is available in this GitHub-only workflow. Earlier intermediate CI attempts were cancelled or failed while the schema index was temporarily attached to the wrong Prisma model and while the static authorization scanner did not recognize the existing internal-note helper. Both defects were corrected. Fresh CI must be checked against the final branch head after this documentation checkpoint; do not mark the item CI-verified until all four workflows pass on the same final application/test commit.
+
+## Session checkpoint — next P1 item
+
+- **Current next item:** venue verification audit trail and profile completeness (P1-012), after revalidating the existing verification routes, admin decisions, profile fields and public trust-badge behavior against the current schema.
+- **Exact next action:** inspect the verification model/routes/admin UI and current audit/event tables. Define an append-only decision event that records actor, venue, previous/new status, reason and timestamp; ensure public APIs disclose only the approved verification state and never internal reviewer notes. Add completeness validation without changing existing venue data, then tests for authorized decisions, immutable audit history, incomplete profiles and public disclosure.
+- **Unfinished changes:** final CI for the reservation history/calendar commit is pending. Draft PR #13 remains open and unmerged; no main-branch changes.
+- **Release posture:** not production-ready. Live provider sandbox, staging deployment/migration, off-host backup restore, accessibility/physical-device QA, legal review and restaurant pilot remain external release gates.
