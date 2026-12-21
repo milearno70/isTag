@@ -179,3 +179,102 @@ test("admin refund request is idempotent and non-Stripe settlement stays manual"
   expect(process.status).toBe(409);
   expect(process.body.code).toBe("MANUAL_PROVIDER_REFUND");
 });
+
+test("partner cover images stay hidden until admin moderation", async ({ page, browser }) => {
+  const venueId = "00000000-0000-4000-8000-000000000005";
+  await page.goto("/admin");
+  const partnerContext = await browser.newContext({ storageState: "e2e/.auth/partner.json" });
+  const partnerPage = await partnerContext.newPage();
+  await partnerPage.goto("/");
+  try {
+    const firstCover = "https://images.example.test/e2e-approved-cover.jpg";
+    const changed = await partnerPage.evaluate(async ({ venueId, coverUrl }) => {
+      const response = await fetch(`/api/v1/partner/venues/${venueId}/profile`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ coverUrl }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, { venueId, coverUrl: firstCover });
+    expect(changed.status).toBe(200);
+    expect(changed.body.venue.coverImageStatus).toBe("PENDING");
+
+    const hidden = await page.evaluate(async (venueId) => {
+      const response = await fetch("/api/v1/venues?pageSize=50");
+      const body = await response.json();
+      return body.items.find((item: { id: string }) => item.id === venueId);
+    }, venueId);
+    expect(hidden.coverUrl).toBe("");
+
+    const discoverHidden = await page.evaluate(async (venueId) => {
+      const response = await fetch("/api/v1/discover?category=RESTAURANT&pageSize=50");
+      const body = await response.json();
+      return body.items.find((item: { id: string }) => item.id === venueId);
+    }, venueId);
+    expect(discoverHidden.coverUrl).toBeNull();
+    expect(discoverHidden).not.toHaveProperty("coverImageStatus");
+    expect(discoverHidden).not.toHaveProperty("isVerified");
+
+    const approved = await page.evaluate(async ({ venueId }) => {
+      const response = await fetch(`/api/v1/admin/venues/${venueId}/cover-image-review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision: "APPROVE", reason: "Reviewed in E2E." }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, { venueId });
+    expect(approved.status).toBe(200);
+    expect(approved.body.venue.coverImageStatus).toBe("APPROVED");
+
+    const visible = await page.evaluate(async (venueId) => {
+      const response = await fetch("/api/v1/venues?pageSize=50");
+      const body = await response.json();
+      return body.items.find((item: { id: string }) => item.id === venueId);
+    }, venueId);
+    expect(visible.coverUrl).toBe(firstCover);
+
+    const secondCover = "https://images.example.test/e2e-rejected-cover.jpg";
+    const secondChange = await partnerPage.evaluate(async ({ venueId, coverUrl }) => {
+      const response = await fetch(`/api/v1/partner/venues/${venueId}/profile`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ coverUrl }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, { venueId, coverUrl: secondCover });
+    expect(secondChange.status).toBe(200);
+    expect(secondChange.body.venue.coverImageStatus).toBe("PENDING");
+
+    const rejected = await page.evaluate(async ({ venueId }) => {
+      const response = await fetch(`/api/v1/admin/venues/${venueId}/cover-image-review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision: "REJECT", reason: "Image is unrelated to the venue." }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, { venueId });
+    expect(rejected.status).toBe(200);
+    expect(rejected.body.venue.coverImageStatus).toBe("REJECTED");
+
+    const rejectedHidden = await page.evaluate(async (venueId) => {
+      const response = await fetch("/api/v1/venues?pageSize=50");
+      const body = await response.json();
+      return body.items.find((item: { id: string }) => item.id === venueId);
+    }, venueId);
+    expect(rejectedHidden.coverUrl).toBe("");
+
+    const history = await page.evaluate(async (venueId) => {
+      const response = await fetch(`/api/v1/admin/venues/${venueId}/cover-image-review`);
+      return { status: response.status, body: await response.json() };
+    }, venueId);
+    expect(history.status).toBe(200);
+    expect(history.body.items).toHaveLength(2);
+    expect(history.body.items[0]).toMatchObject({
+      previousStatus: "PENDING",
+      newStatus: "REJECTED",
+      reason: "Image is unrelated to the venue.",
+    });
+  } finally {
+    await partnerContext.close();
+  }
+});
