@@ -4,7 +4,7 @@ import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { addPartnerReservationNote, listPartnerReservationNotes } from "@/lib/partnerReservationNotes";
 
 function error(code: string, message: string, status: number) { return NextResponse.json({ code, message, details: [] }, { status }); }
-async function getActor(request: NextRequest) {
+async function getAuthorizedPartnerActor(request: NextRequest) {
   const user = await getRequestAppUser(request);
   if (!user) return { response: error("UNAUTHORIZED", "Daxili qeydlər üçün partnyor hesabına daxil olun.", 401) };
   if (user.role !== "PARTNER") return { response: error("FORBIDDEN", "Daxili qeydlər yalnız restoran əməkdaşları üçündür.", 403) };
@@ -14,7 +14,7 @@ async function getActor(request: NextRequest) {
   return { actorId: dbUser.id };
 }
 export async function GET(request: NextRequest, { params }: { params: Promise<{ reservationId: string }> }) {
-  const actor = await getActor(request);
+  const actor = await getAuthorizedPartnerActor(request);
   if ("response" in actor) return actor.response;
   const { reservationId } = await params;
   const result = await listPartnerReservationNotes(reservationId, actor.actorId);
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   return NextResponse.json({ items: result.items });
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ reservationId: string }> }) {
-  const actor = await getActor(request);
+  const actor = await getAuthorizedPartnerActor(request);
   if ("response" in actor) return actor.response;
   let body: unknown;
   try { body = await request.json(); } catch { return error("BAD_REQUEST", "Yanlış JSON.", 400); }
