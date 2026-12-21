@@ -70,10 +70,13 @@ BEGIN
   PERFORM pg_temp.check_('partial refund status', (SELECT status='PARTIALLY_REFUNDED' FROM payments WHERE id=p.payment_id));
   INSERT INTO refunds(id,payment_id,booking_id,amount,reason,status,updated_at) VALUES (gen_random_uuid(),p.payment_id,b.booking_id,1000,'r','PROCESSED',now());
   PERFORM pg_temp.check_('full refund status', (SELECT status='REFUNDED' FROM payments WHERE id=p.payment_id));
-  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx2','p2',1800);
+  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx-balance','p-balance',4200);
+  PERFORM pg_temp.check_('balance uses net paid amount after pending refunds', p2.booking_status='CONFIRMED'
+    AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id));
+  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx2','p2',100);
   PERFORM pg_temp.check_('duplicate charge uses a distinct payment record', p2.payment_id <> p.payment_id);
   PERFORM pg_temp.check_('duplicate charge recorded with refund request',
-    EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id AND r.status='REQUESTED' AND r.amount=1800));
+    EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id AND r.status='REQUESTED' AND r.amount=100));
 
   PERFORM pg_temp.rejects('cannot cancel another user booking','P0002', format('SELECT istag_cancel_booking(%L,%L)',b.booking_id,u2));
   PERFORM istag_cancel_booking(b.booking_id,u);

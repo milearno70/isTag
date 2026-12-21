@@ -101,7 +101,7 @@ BEGIN
       SELECT b.total_amount - COALESCE(SUM(
         p.gross_amount - COALESCE((
           SELECT SUM(r.amount) FROM refunds r
-           WHERE r.payment_id = p.id AND r.status = 'PROCESSED'
+           WHERE r.payment_id = p.id AND r.status <> 'REJECTED'
         ), 0)
       ), 0)
         FROM bookings b LEFT JOIN payments p
