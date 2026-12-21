@@ -81,3 +81,10 @@ The database workflow applied both new migrations, passed SQL integrity and conc
 - Customer-only no-show/cancellation notifications and loyalty maintenance skip walk-in records safely.
 - Tests: PostgreSQL integration verifies a reservation with `user_id = NULL`, `source = WALK_IN`, actor attribution and audit event. Playwright verifies partner registration and list visibility. All four CI workflows passed on commit `b9f5a81317a311a4b3f8cd8ea3dfba9f2517b405`: Database 50862872323, Platform 50862872379, Playwright 50862872328, Production config 50862872313.
 - Rollback: retain guest identity/source/audit data and nullable `user_id`. Restoring NOT NULL requires a consent-aware customer-account migration for every walk-in; do not delete walk-in rows or audit history as a rollback shortcut.
+
+
+## P1 — customer and partner reservation modification (2026-12-21)
+
+**Status: COMPLETED on Draft PR #13 branch.** Added customer and partner PATCH endpoints and corresponding UI edit forms. Customer identity and venue ownership/staff association are checked on the backend. The service locks the reservation row, revalidates its state, interprets requested local times using the venue IANA timezone, supports overnight opening intervals, enforces duration and turnover policies, reallocates a best-fit table and relies on the existing PostgreSQL exclusion constraint for cross-reservation races. Successful changes write before/after actor-attributed audit data and an in-app customer notification atomically.
+
+No schema migration was required; the existing reservation audit table is reused. Code rollback does not require database rollback and must not remove audit history. Evidence: `modifyTableReservation.ts`, customer and partner PATCH routes, `MyTableReservations.tsx`, `PartnerTableReservations.tsx`, six service tests, customer/partner Playwright journeys. All four workflows passed on commit `e10bdb72913014820d86b192eda8f7861a265e85`: Database 50877719892, Platform 50877719809, Production configuration 50877719907, Playwright 50877720009 (25 passed).

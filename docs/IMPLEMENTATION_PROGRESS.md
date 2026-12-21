@@ -226,3 +226,23 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **Exact next action:** inspect customer/partner authorization and reservation status/cutoff rules, then add a shared transactional modification service that locks the reservation row, validates venue-local current/previous-day opening hours, reallocates a best-fit table excluding the reservation being modified, relies on the PostgreSQL exclusion constraint for race safety, and writes an actor-attributed `RESERVATION_MODIFIED` audit event. Add customer and partner PATCH routes, tests and both UI journeys.
 - **Unfinished changes:** none. All changes from the two completed items are committed. The additive migrations are `20261221220000_venue_time_zone` and `20261221230000_walk_in_reservations`.
 - **Release posture:** not production-ready. No production migration, live provider sandbox transaction, staging deployment, legal review or restaurant pilot was performed.
+
+
+## P1 — customer and partner reservation modification (2026-12-21)
+
+- **Status: COMPLETED.** Implementation commit: `e10bdb72913014820d86b192eda8f7861a265e85`.
+- Added customer `PATCH /api/v1/table-reservations/:reservationId` and partner `PATCH /api/v1/partner/table-reservations/:reservationId`. The server derives the database identity from the authenticated session; customers can modify only their own reservation, while partners must own or be assigned to the reservation's venue with a database `VENUE_ADMIN` or `VENUE_STAFF` role.
+- Uses a PostgreSQL row lock for the target reservation and a serializable transaction. Revalidates current state after lock, disallows edits to past, terminal and seated reservations, and keeps customer walk-in access denied. Concurrent competing edits are protected by the existing exclusion constraint and return conflict responses.
+- Date and wall-clock time are interpreted in the venue's IANA timezone (not the visitor's browser timezone). Overnight intervals are supported through the existing opening-hours helper. Existing duration policy and turnover buffer apply. The service finds a best-fit available table excluding the reservation being modified and atomically updates table, date, start/end, blocked-until and party size.
+- Every successful edit writes a `RESERVATION_MODIFIED` audit event with actor ID and before/after date, time, party size and table ID. The customer receives an in-app booking-update notification in the same transaction.
+- Customer and partner reservation screens now expose edit forms for future confirmed bookings; UI converts display values using each venue's configured timezone.
+- **Schema:** no schema change; reused existing `table_reservation_audits` table. No migration required. **Rollback:** revert the application commit/routes/UI only; preserve audit events and reservation data. No database rollback or data deletion is required.
+- **Tests:** six focused service tests cover allocation, audit, customer ownership, partner ownership, unavailable capacity, exclusion conflicts and validation. CI all green on commit `e10bdb72913014820d86b192eda8f7861a265e85`: Database integration 50877719892, Platform validation 50877719809, Production configuration 50877719907, Playwright E2E 50877720009. Playwright: 25 passed, including customer and partner modification journeys.
+- No production deployment, live payment/SMS provider test or restaurant pilot was performed.
+
+## Session checkpoint — next P1 item
+
+- **Current next item:** partner reservation actions — manual seating and completion, with actor/time audit. Confirmation/rejection is not required by the current business flow: customer reservations are created as `CONFIRMED` immediately, rather than entering a partner approval queue.
+- **Exact next action:** inspect QR check-in state transitions, review verified-visit requirements and audit schema. Add a partner-only transactional status-action endpoint for manual `CONFIRMED -> SEATED` and `SEATED -> COMPLETED`, preserving QR single-use semantics and adding an actor-attributed audit event. Test ownership, invalid transitions, concurrent actions and customer review eligibility. Do not add approval states unless a real pending-approval state exists.
+- **Unfinished changes:** none. Latest application commit is `e10bdb72913014820d86b192eda8f7861a265e85`; docs update follows separately.
+- **Release posture:** not production-ready; external provider, staging, legal and pilot gates remain open.

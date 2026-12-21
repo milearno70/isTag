@@ -222,3 +222,10 @@ The migration is additive and preserves existing rows. Rollback should retain th
 Evidence: migration `20261221230000_walk_in_reservations`; endpoint `apps/web/src/app/api/v1/partner/venues/[venueId]/walk-ins/route.ts`; dashboard `PartnerTableReservations.tsx`; PostgreSQL test in `prisma-concurrency.test.ts`; Playwright test in `partner.spec.ts`. All four workflows passed on commit `b9f5a81317a311a4b3f8cd8ea3dfba9f2517b405`: Database 50862872323, Platform 50862872379, Playwright 50862872328, Production configuration 50862872313.
 
 Migration rollback must preserve walk-in rows, guest identity fields and audit history. Restoring non-null `user_id` requires a separate consent-aware migration; no automatic deletion or fabricated customer account is acceptable. No production deployment or restaurant pilot was performed. Other P1/P2 items and external release gates remain open.
+
+
+## P1 audit addendum — reservation modification (2026-12-21)
+
+**Customer and partner reservation modification: COMPLETED on the working branch.** Customer PATCH is limited to the authenticated database customer who owns the booking. Partner PATCH requires a partner session, database `VENUE_ADMIN` or `VENUE_STAFF` role, and venue owner/staff association. Both use a shared service with row locking and serializable transaction semantics, venue-timezone local-time validation (including overnight hours), duration and turnover policy enforcement, best-fit table reallocation, and the existing database overlap exclusion constraint. Successful edits persist actor-attributed before/after audit metadata and a customer notification atomically. UI edit forms are present in customer and partner booking lists.
+
+No schema migration was needed. Six service tests passed; customer and partner Playwright modification journeys passed. All four CI workflows passed on commit `e10bdb72913014820d86b192eda8f7861a265e85` (Database 50877719892, Platform 50877719809, Production config 50877719907, Playwright 50877720009; 25 browser tests passed). No production migration or live pilot was performed. Application rollback must retain audit events and reservation changes; do not delete history.

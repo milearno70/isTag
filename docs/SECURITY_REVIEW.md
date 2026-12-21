@@ -158,3 +158,12 @@ Walk-in creation is server-authorized: a valid partner session is insufficient b
 Walk-in guests do not receive synthetic customer accounts. Guest phone is optional and the walk-in path does not enqueue SMS or email. Customer-only notifications and loyalty maintenance guard nullable `user_id`. Migration `20261221230000_walk_in_reservations` adds guest fields and an audit table and makes reservation `user_id` nullable without rewriting existing rows. CI on commit `b9f5a81317a311a4b3f8cd8ea3dfba9f2517b405` passed: Database 50862872323, Platform 50862872379, Playwright 50862872328, Production configuration 50862872313.
 
 Remaining security work: define guest PII retention/deletion policy, finish the full resource-ownership review, formalize staff permission granularity and audit retention, and perform external security/staging verification. No production data migration was run.
+
+
+## P1 security addendum — reservation modification (2026-12-21)
+
+Customer and partner modification routes perform backend authorization. Customer identity is resolved from the authenticated session's phone to the database user and must match the reservation's `userId`. Partner identity is resolved similarly and must be a `VENUE_ADMIN` or `VENUE_STAFF` associated with the reservation venue as owner or assigned staff. Authorization and reservation state are checked again inside a transaction after acquiring a row lock.
+
+Changes execute at serializable isolation; the existing PostgreSQL exclusion constraint remains the final protection against different reservations racing for one table. The service rejects terminal/past/seated bookings, validates venue-local time, duration, opening hours and party size, and writes an actor-attributed before/after audit record in the same transaction. Customer notification is transactional. No PII is copied into audit metadata. No schema change was required; the existing audit table is reused. CI passed all four workflows on `e10bdb72913014820d86b192eda8f7861a265e85`; six service tests and 25 Playwright tests passed.
+
+Remaining work: full route-by-route resource ownership audit, staff permission granularity and audit retention policy remain open. No production deployment or external security review was performed.
