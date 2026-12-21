@@ -143,6 +143,7 @@ model User {
   tableReservations TableReservation[] @relation("TableReservationCustomer")
   createdTableReservations TableReservation[] @relation("TableReservationCreator")
   tableReservationAuditEvents TableReservationAudit[] @relation("TableReservationAuditActor")
+  tableReservationInternalNotes TableReservationInternalNote[]
   favorites Favorite[]
   notifications Notification[]
   notificationPreference NotificationPreference?
@@ -498,6 +499,7 @@ model TableReservation {
   review         Review?
   loyaltyTransaction LoyaltyTransaction?
   auditEvents TableReservationAudit[]
+  internalNotes TableReservationInternalNote[]
 
   @@index([venueId, reservationDate, status])
   @@index([tableId, startsAt, endsAt, status])
@@ -520,6 +522,20 @@ model TableReservationAudit {
   @@index([reservationId, createdAt])
   @@index([actorUserId, createdAt])
   @@map("table_reservation_audits")
+}
+
+model TableReservationInternalNote {
+  id            String   @id @default(uuid()) @db.Uuid
+  reservationId String   @map("reservation_id") @db.Uuid
+  authorUserId  String   @map("author_user_id") @db.Uuid
+  body          String   @db.VarChar(2000)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  reservation   TableReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  author        User @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([reservationId, createdAt])
+  @@index([authorUserId, createdAt])
+  @@map("table_reservation_internal_notes")
 }
 
 model Favorite {
