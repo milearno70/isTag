@@ -33,7 +33,6 @@ export async function POST(
   if (isCustomer) {
     const policy = await prisma.tableReservationPolicy.findUnique({ where: { venueId: reservation.venueId } });
     const cutoffMinutes = policy?.customerCancellationCutoffMinutes ?? 60;
-    const cancellationDeadline = new Date(reservation.startsAt.getTime() - cutoffMinutes * 60_000);
     if (isCustomerCancellationWindowClosed(reservation.startsAt, now, cutoffMinutes)) {
       return error("CANCELLATION_WINDOW_CLOSED", `Müştəri ləğvi rezervasiya başlamazdan ən azı ${cutoffMinutes} dəqiqə əvvəl edilməlidir. Restoran əməkdaşı rezervasiyanı idarə edə bilər.`, 409);
     }
