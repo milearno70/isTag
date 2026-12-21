@@ -139,10 +139,10 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
           OR
           (d.status = 'PROCESSING' AND d.locked_at <= CURRENT_TIMESTAMP - INTERVAL '5 minutes')
         )
-        AND NOT (
-          u.is_verified = TRUE
-          AND p.sms_enabled = TRUE
-          AND p.sms_consent_at IS NOT NULL
+        AND (
+          u.is_verified IS NOT TRUE
+          OR p.sms_enabled IS NOT TRUE
+          OR p.sms_consent_at IS NULL
         )
       RETURNING d.id
     ),
