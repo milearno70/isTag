@@ -26,6 +26,7 @@ export async function POST(request: NextRequest) {
   }
 
   let isFirestoreOwned = false;
+  let authenticatedUserId: string | undefined;
   const fbCaller = isPrismaPersistenceEnabled() ? null : await verifyFirebaseBearerToken(request.headers.get("authorization"));
   if (fbCaller) {
     const fsRes = await getFirestoreReservationAsCaller(fbCaller.idToken, reservationId);
@@ -39,6 +40,7 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ code: "UNAUTHORIZED", message: "Daxil olun.", details: [] }, { status: 401 });
     }
+    authenticatedUserId = user.id;
     const owned = isPrismaPersistenceEnabled()
       ? await getPrismaReservation(user, reservationId)
       : getUserReservation(user.id, reservationId);
@@ -84,7 +86,10 @@ export async function POST(request: NextRequest) {
       if (applied.status !== 204) {
         return NextResponse.json({ verified: false, outcome: "FAILED" }, { status: applied.status });
       }
-      shouldExtendLock = true;
+      const refreshed = authenticatedUserId ? getUserReservation(authenticatedUserId, reservationId) : null;
+      bookingStatus = refreshed?.status === 200 ? refreshed.reservation.status : undefined;
+      refundQueued = refreshed?.status === 200 && (refreshed.reservation.status === "EXPIRED" || refreshed.reservation.status === "CANCELLED");
+      shouldExtendLock = refreshed?.status === 200 && refreshed.reservation.status === "CONFIRMED";
     }
   }
 
