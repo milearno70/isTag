@@ -88,6 +88,24 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
   if (provider !== "twilio" && provider !== "webhook") {
     return { attempted: 0, delivered: 0, retried: 0, dead: 0, skipped: true };
   }
+  // Configuration mistakes must not consume retry attempts or dead-letter valid jobs.
+  if (provider === "twilio" && (
+    !process.env.TWILIO_ACCOUNT_SID?.trim() ||
+    !process.env.TWILIO_AUTH_TOKEN?.trim() ||
+    !process.env.TWILIO_FROM_NUMBER?.trim()
+  )) {
+    return { attempted: 0, delivered: 0, retried: 0, dead: 0, skipped: true };
+  }
+  if (provider === "webhook") {
+    try {
+      const endpoint = new URL(process.env.SMS_WEBHOOK_URL ?? "");
+      if (endpoint.protocol !== "https:" || !process.env.SMS_WEBHOOK_TOKEN?.trim()) {
+        return { attempted: 0, delivered: 0, retried: 0, dead: 0, skipped: true };
+      }
+    } catch {
+      return { attempted: 0, delivered: 0, retried: 0, dead: 0, skipped: true };
+    }
+  }
 
   const safeBatchSize = Math.max(1, Math.min(100, Math.trunc(batchSize)));
   const deliveries = await prisma.$queryRaw<ClaimedDelivery[]>\` 
