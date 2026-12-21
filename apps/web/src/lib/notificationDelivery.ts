@@ -20,7 +20,7 @@ class ProviderError extends Error {
 function isRetryableProviderStatus(status: number): boolean {
   // Rate limits and request timeouts are transient; other 4xx responses
   // indicate a rejected request/credential/recipient and need operator action.
-  return status === 408 || status === 409 || status === 425 || status === 429 || status >= 500;
+  return status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
 type DeliveryResult = {
