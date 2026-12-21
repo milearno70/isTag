@@ -210,7 +210,7 @@ test("partner can configure a separate restaurant table reservation policy", asy
 test("partner can register a walk-in and see the guest in the reservation list", async ({ page }) => {
   const venueId = "00000000-0000-4000-8000-000000000005";
   await page.goto("/partner/table-reservations");
-  await expect(page.getByText("Walk-in qeydiyyatı")).toBeVisible();
+  await expect(page.getByText("Walk-in qeydiyyatı", { exact: true })).toBeVisible();
 
   const key = `walk-in-e2e-${Date.now()}`;
   const result = await page.evaluate(async ({ venueId, key }) => {

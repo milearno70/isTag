@@ -38,7 +38,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!dbUser || (dbUser.role !== "VENUE_ADMIN" && dbUser.role !== "VENUE_STAFF")) return error("FORBIDDEN", "Restoran əməkdaşı hesabı tələb olunur.", 403);
   const { venueId } = await params;
   const venue = await prisma.venue.findFirst({
-    where: { id: venueId, category: "RESTAURANT", OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] },
+    where: { id: venueId, category: "RESTAURANT", status: "APPROVED", OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] },
     select: { id: true, timeZone: true },
   });
   if (!venue) return error("FORBIDDEN", "Bu restoran üçün walk-in qeydiyyatı icazəniz yoxdur.", 403);
