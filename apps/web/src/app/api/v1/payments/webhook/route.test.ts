@@ -145,6 +145,29 @@ describe("POST /api/v1/payments/webhook", () => {
     expect(mocks.extendReservationLock).not.toHaveBeenCalled();
   });
 
+  it("rejects a Stripe success callback with a non-AZN currency", async () => {
+    mocks.verifyStripeWebhookSignature.mockReturnValue(true);
+    const payload = {
+      id: "evt-currency",
+      type: "checkout.session.completed",
+      data: { object: {
+        metadata: { reservationId: "reservation-1" },
+        payment_status: "paid",
+        amount_total: 2500,
+        currency: "usd",
+        payment_intent: "pi-currency",
+      } },
+    };
+    const response = await POST(new NextRequest("http://localhost/api/v1/payments/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": "test-stripe-signature" },
+      body: JSON.stringify(payload),
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.confirmPrismaPayment).not.toHaveBeenCalled();
+  });
+
   it("rejects a paid event without an integer amount or provider transaction id", async () => {
     const response = await POST(webhookRequest({
       reservationId: "reservation-1",

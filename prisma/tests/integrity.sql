@@ -47,9 +47,8 @@ BEGIN
   PERFORM pg_temp.rejects('booking venue must own hall','23514', format('UPDATE bookings SET venue_id=%L WHERE id=%L',v2,b.booking_id));
   PERFORM pg_temp.rejects('underpayment rejected','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,0.01)',b.booking_id,'x','tx0','p0'));
   PERFORM pg_temp.rejects('overpayment rejected','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800.01)',b.booking_id,'x','tx0-over','p0-over'));
-  UPDATE bookings SET currency='USD' WHERE id=b.booking_id;
-  PERFORM pg_temp.rejects('non-AZN booking currency rejected','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800)',b.booking_id,'x','tx-currency','p-currency'));
-  UPDATE bookings SET currency='AZN' WHERE id=b.booking_id;
+  PERFORM pg_temp.rejects('booking currency constrained to AZN','23514',
+    format('UPDATE bookings SET currency=%L WHERE id=%L','USD',b.booking_id));
 
   SELECT * INTO p FROM istag_confirm_payment(b.booking_id,'x','tx1','p1',1800);
   PERFORM pg_temp.check_('payment confirms + 10% split', p.booking_status='CONFIRMED' AND p.commission_amount=180 AND p.net_venue_amount=1620);
