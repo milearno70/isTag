@@ -9,7 +9,7 @@ import { apiError, requireRole } from "@/lib/partnerAuth";
 
 async function getDatabaseAdmin(phone: string) {
   const admin = await prisma.user.findUnique({ where: { phone }, select: { id: true, role: true } });
-  return admin?.role === "ADMIN" ? admin : null;
+  return admin?.role === "SUPER_ADMIN" ? admin : null;
 }
 
 export async function GET(
