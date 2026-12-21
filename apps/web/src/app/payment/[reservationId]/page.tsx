@@ -30,7 +30,7 @@ export default function PaymentGatewayPage() {
   const [verifyingReturn, setVerifyingReturn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lateRefundQueued, setLateRefundQueued] = useState(false);
+  const [refundQueued, setRefundQueued] = useState(false);
 
   const returnSearch = useSyncExternalStore(
     subscribeNoop,
@@ -114,6 +114,8 @@ export default function PaymentGatewayPage() {
       const data = (await res.json().catch(() => null)) as {
         verified?: boolean;
         message?: string;
+        refundQueued?: boolean;
+        bookingStatus?: string;
       } | null;
 
       if (cancelled) return;
@@ -129,6 +131,15 @@ export default function PaymentGatewayPage() {
         return;
       }
 
+      if (data.refundQueued) {
+        setRefundQueued(true);
+        if (data.bookingStatus === "EXPIRED") {
+          if (data.bookingStatus === "EXPIRED") {
+          setReservation((prev) => (prev ? { ...prev, status: "EXPIRED" } : prev));
+        }
+        }
+        return;
+      }
       router.push(`/reservations/${encodeURIComponent(reservationId)}`);
     })
       .catch(() => {
@@ -224,9 +235,9 @@ export default function PaymentGatewayPage() {
         );
         return;
       }
-      const data = (await res.json().catch(() => ({}))) as { lateRefundQueued?: boolean };
-      if (data.lateRefundQueued) {
-        setLateRefundQueued(true);
+      const data = (await res.json().catch(() => ({}))) as { refundQueued?: boolean; refundQueued?: boolean; bookingStatus?: string };
+      if (data.refundQueued || data.refundQueued) {
+        setRefundQueued(true);
         setReservation((prev) => (prev ? { ...prev, status: "EXPIRED" } : prev));
         return;
       }
@@ -296,7 +307,7 @@ export default function PaymentGatewayPage() {
                 {formatMoney(reservation.quote.deposit)}
               </span>
             </div>
-            {reservation.status === "HELD" && reservation.expiresAt && !lateRefundQueued && (
+            {reservation.status === "HELD" && reservation.expiresAt && !refundQueued && (
               <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-2 dark:border-slate-700">
                 <span className="text-slate-500 dark:text-slate-400">
                   {pickLang(lang, { az: "Hold müddəti:", en: "Hold timer:", ru: "Таймер холда:" })}
@@ -317,23 +328,23 @@ export default function PaymentGatewayPage() {
           </div>
         )}
 
-        {lateRefundQueued && (
+        {refundQueued && (
           <div
             role="alert"
             className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
           >
             <p className="font-bold">
               {pickLang(lang, {
-                az: "Hold müddəti bitib — Geri ödəniş növbəyə alındı",
-                en: "Hold Expired — Refund Queued",
-                ru: "Время холда истекло — Возврат поставлен в очередь",
+                az: "Ödəniş rezervasiyaya tətbiq olunmadı — geri ödəniş növbəyə alındı",
+                en: "Payment not applied — refund queued",
+                ru: "Платёж не применён — возврат поставлен в очередь",
               })}
             </p>
             <p className="mt-1">
               {pickLang(lang, {
-                az: "15 dəqiqəlik hold vaxtı bitdiyi üçün bron EXPIRED edildi; gecikmiş ödəniş itmir və geri ödəniş (refund) növbəsinə əlavə olundu.",
-                en: "The 15-minute hold expired so the reservation was marked EXPIRED; your late payment is not lost and has been queued for refund.",
-                ru: "15-минутный холд истёк, бронь отмечена EXPIRED; поздний платёж не потерян и добавлен в очередь на возврат.",
+                az: "Provayder ödənişi təsdiqlədi, lakin məbləğ və ya rezervasiya vəziyyəti uyğun olmadığı üçün bu ödəniş bronun hesabına tətbiq edilmədi. Məbləğ geri ödəniş növbəsinə əlavə olundu.",
+                en: "The provider confirmed the charge, but it could not be applied to this reservation. The captured amount has been queued for refund.",
+                ru: "Провайдер подтвердил списание, но платёж не удалось применить к бронированию. Сумма поставлена в очередь на возврат.",
               })}
             </p>
             <Link
@@ -355,7 +366,7 @@ export default function PaymentGatewayPage() {
           </p>
         )}
 
-        {!lateRefundQueued && (
+        {!refundQueued && (
           <div className="mt-6 space-y-2.5">
             {gateway.mode === "live" ? (
               <>

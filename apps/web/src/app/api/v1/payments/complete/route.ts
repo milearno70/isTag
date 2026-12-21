@@ -42,6 +42,8 @@ export async function POST(request: NextRequest) {
   }
 
   let shouldExtendLock = false;
+  let refundQueued = false;
+  let bookingStatus: string | undefined;
   if (isPrismaPersistenceEnabled()) {
     if (outcome === "PAID" && owned.status === 200) {
       const payment = await confirmPrismaPayment({
@@ -52,6 +54,8 @@ export async function POST(request: NextRequest) {
         amountQepik: owned.reservation.quote.deposit,
         rawPayload: { source: "local-sandbox", reservationId },
       });
+      bookingStatus = payment.booking_status;
+      refundQueued = payment.refund_requested || payment.booking_status !== "CONFIRMED";
       shouldExtendLock = payment.booking_status === "CONFIRMED";
     }
   } else {
@@ -72,10 +76,11 @@ export async function POST(request: NextRequest) {
   const after = isPrismaPersistenceEnabled()
     ? await getPrismaReservation(user, reservationId)
     : getUserReservation(user.id, reservationId);
-  const lateRefundQueued =
-    outcome === "PAID" &&
-    after.status === 200 &&
-    (after.reservation.status === "EXPIRED" || after.reservation.status === "CANCELLED");
+  if (!isPrismaPersistenceEnabled()) {
+    bookingStatus = after.status === 200 ? after.reservation.status : undefined;
+    refundQueued = outcome === "PAID" && after.status === 200 &&
+      (after.reservation.status === "EXPIRED" || after.reservation.status === "CANCELLED");
+  }
 
-  return NextResponse.json({ ok: true, lateRefundQueued }, { status: 200 });
+  return NextResponse.json({ ok: true, refundQueued, lateRefundQueued: refundQueued, bookingStatus }, { status: 200 });
 }
