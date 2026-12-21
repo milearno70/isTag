@@ -225,6 +225,21 @@ test("partner can register a walk-in and see the guest in the reservation list",
   await page.goto("/partner/table-reservations");
   await expect(page.getByText("Walk-in qeydiyyatı", { exact: true })).toBeVisible();
 
+  // Walk-ins are only valid while the venue is open. Make the isolated E2E fixture
+  // open for the current venue-local weekday rather than depending on CI wall-clock time.
+  const openingHours = await page.evaluate(async (venueId) => {
+    const current = await fetch(`/api/v1/partner/venues/${venueId}/opening-hours`);
+    const currentData = await current.json();
+    const weekdayName = new Intl.DateTimeFormat("en-US", { timeZone: currentData.timeZone, weekday: "short" }).format(new Date());
+    const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(weekdayName);
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/opening-hours`, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hours: [{ weekday, isClosed: false, opensAt: "00:00", closesAt: "23:59" }] }),
+    });
+    return response.status;
+  }, venueId);
+  expect(openingHours).toBe(200);
+
   const key = `walk-in-e2e-${Date.now()}`;
   const result = await page.evaluate(async ({ venueId, key }) => {
     const response = await fetch(`/api/v1/partner/venues/${venueId}/walk-ins`, {
