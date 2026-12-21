@@ -274,6 +274,26 @@ test("partner cover images stay hidden until admin moderation", async ({ page, b
       newStatus: "REJECTED",
       reason: "Image is unrelated to the venue.",
     });
+    const anonymousAuditStatus = await page.evaluate(async (venueId) => (
+      await fetch(`/api/v1/admin/venues/${venueId}/cover-image-review`, { credentials: "omit" })
+    ).status, venueId);
+    expect(anonymousAuditStatus).toBe(401);
+
+    const outsiderContext = await browser.newContext({ storageState: "e2e/.auth/outsider-partner.json" });
+    const outsiderPage = await outsiderContext.newPage();
+    await outsiderPage.goto("/");
+    try {
+      const denied = await outsiderPage.evaluate(async (venueId) => (
+        await fetch(`/api/v1/partner/venues/${venueId}/profile`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ coverUrl: "https://images.example.test/unauthorized.jpg" }),
+        })
+      ).status, venueId);
+      expect(denied).toBe(403);
+    } finally {
+      await outsiderContext.close();
+    }
   } finally {
     await partnerContext.close();
   }
