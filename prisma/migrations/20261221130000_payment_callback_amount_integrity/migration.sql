@@ -199,3 +199,31 @@ BEGIN
   RETURN NEW;
 END;
 $istag_refund$;
+
+-- Reconcile payment status after every refund status transition, including rejection.
+CREATE OR REPLACE FUNCTION istag_apply_refund_status()
+RETURNS trigger
+LANGUAGE plpgsql
+SET timezone = 'UTC'
+AS $istag_refund_status$
+DECLARE
+  v_refunded NUMERIC(14,2);
+BEGIN
+  SELECT COALESCE(SUM(r.amount), 0)
+    INTO v_refunded
+    FROM refunds r
+   WHERE r.payment_id = NEW.payment_id
+     AND r.status = 'PROCESSED';
+
+  UPDATE payments p
+     SET status = CASE
+       WHEN v_refunded >= p.gross_amount THEN 'REFUNDED'
+       WHEN v_refunded > 0 THEN 'PARTIALLY_REFUNDED'
+       ELSE 'SUCCEEDED'
+     END::"PaymentStatus",
+     updated_at = NOW()
+   WHERE p.id = NEW.payment_id;
+
+  RETURN NULL;
+END;
+$istag_refund_status$;

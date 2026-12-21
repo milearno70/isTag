@@ -183,7 +183,7 @@ export async function cancelPrismaReservation(user: User, reservationId: string)
     where: { id: reservationId },
     include: {
       venue: { select: { name: true, cancellationPolicy: true } },
-      payments: { where: { status: "SUCCEEDED" }, include: { refunds: true }, orderBy: { createdAt: "asc" } },
+      payments: { where: { status: { in: ["SUCCEEDED", "PARTIALLY_REFUNDED"] } }, include: { refunds: true }, orderBy: { createdAt: "asc" } },
     },
   });
   if (!booking) throw new Error("P0002: booking not found");
