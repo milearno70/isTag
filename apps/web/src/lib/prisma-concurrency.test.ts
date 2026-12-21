@@ -89,6 +89,78 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
     expect(String((rejected[0] as PromiseRejectedResult).reason)).toMatch(/P2004|23P01|exclusion|overlap/i);
   });
 
+
+  it("stores a staff walk-in without a customer account and records the actor audit", async () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const digits = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+    const venue = await prisma.venue.create({
+      data: {
+        name: `Walk-in Test Venue ${suffix}`,
+        slug: `walkin-test-${suffix}`,
+        category: "RESTAURANT",
+        district: "Bakı",
+        address: "Test address",
+        description: "Temporary walk-in fixture",
+        status: "APPROVED",
+      },
+    });
+    const staff = await prisma.user.create({
+      data: { phone: `+99451${digits}1`, name: "Walk-in Staff", role: "VENUE_STAFF", venueId: venue.id },
+    });
+    const table = await prisma.restaurantTable.create({
+      data: { venueId: venue.id, name: "Walk-in Table", minCapacity: 1, capacity: 4, isActive: true },
+    });
+    const startsAt = new Date(Date.now() + 3600000);
+    const endsAt = new Date(startsAt.getTime() + 120 * 60000);
+    let reservationId = "";
+    try {
+      const reservation = await prisma.tableReservation.create({
+        data: {
+          bookingCode: "IST-WI-" + suffix.toUpperCase(),
+          userId: null,
+          customerName: "Walk-in Guest",
+          customerPhone: "+994501234567",
+          createdByUserId: staff.id,
+          source: "WALK_IN",
+          venueId: venue.id,
+          tableId: table.id,
+          reservationDate: new Date(startsAt.toISOString().slice(0, 10) + "T00:00:00.000Z"),
+          startsAt,
+          endsAt,
+          partySize: 2,
+          status: "SEATED",
+          idempotencyKey: "walk-in-test-" + suffix,
+        },
+      });
+      reservationId = reservation.id;
+      const audit = await prisma.tableReservationAudit.create({
+        data: {
+          reservationId: reservation.id,
+          actorUserId: staff.id,
+          action: "WALK_IN_REGISTERED",
+          fromStatus: null,
+          toStatus: "SEATED",
+          metadata: { source: "WALK_IN", partySize: 2, tableId: table.id },
+        },
+      });
+      expect(reservation.userId).toBeNull();
+      expect(reservation.customerName).toBe("Walk-in Guest");
+      expect(reservation.createdByUserId).toBe(staff.id);
+      expect(reservation.source).toBe("WALK_IN");
+      expect(audit.actorUserId).toBe(staff.id);
+      expect(audit.action).toBe("WALK_IN_REGISTERED");
+      expect(audit.toStatus).toBe("SEATED");
+    } finally {
+      if (reservationId) {
+        await prisma.tableReservationAudit.deleteMany({ where: { reservationId } });
+        await prisma.tableReservation.delete({ where: { id: reservationId } });
+      }
+      await prisma.restaurantTable.delete({ where: { id: table.id } });
+      await prisma.user.delete({ where: { id: staff.id } });
+      await prisma.venue.delete({ where: { id: venue.id } });
+    }
+  });
+
   it("allows one concurrent FULL_DAY booking and rejects the other", async () => {
     const call = (userId: string, key: string) =>
       prisma.$queryRaw<{ booking_id: string }[]>(Prisma.sql`
