@@ -502,6 +502,8 @@ model WaitlistEntry {
 
   @@index([venueId, reservationDate, status, createdAt])
   @@index([userId, status])
+  // Partial unique index for active request identity is managed by SQL migration:
+  // waitlist_active_request_unique WHERE status IN ('WAITING', 'OFFERED').
   @@map("waitlist_entries")
 }
 
