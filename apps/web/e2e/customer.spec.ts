@@ -86,6 +86,20 @@ test("customer can create, replay, conflict and cancel a real table reservation"
   expect(overlappingBooking.status).toBe(409);
   expect(overlappingBooking.body.code).toBe("NO_TABLE_AVAILABLE");
 
+  const modifiedDateValue = new Date(future.getTime() + 24 * 60 * 60 * 1000);
+  const modifiedParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(modifiedDateValue);
+  const modifiedDate = [modifiedParts.find((part) => part.type === "year")?.value, modifiedParts.find((part) => part.type === "month")?.value, modifiedParts.find((part) => part.type === "day")?.value].join("-");
+  const modified = await page.evaluate(async ({ reservationId, date, startsAt, endsAt }) => {
+    const response = await fetch(`/api/v1/table-reservations/${reservationId}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date, startsAt, endsAt, partySize: 3 }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, { reservationId: created.body.id, date: modifiedDate, startsAt: new Date(`${modifiedDate}T19:00:00+04:00`).toISOString(), endsAt: new Date(`${modifiedDate}T20:00:00+04:00`).toISOString() });
+  expect(modified.status).toBe(200);
+  expect(modified.body.partySize).toBe(3);
+  expect(new Date(modified.body.startsAt).toISOString()).toBe(new Date(`${modifiedDate}T19:00:00+04:00`).toISOString());
+
   const cancelled = await page.evaluate(async (reservationId) => {
     const result = await fetch(`/api/v1/table-reservations/${reservationId}/cancel`, { method: "POST" });
     return { status: result.status, body: await result.json() };

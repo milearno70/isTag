@@ -125,6 +125,19 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     expect(denied).toEqual([403, 403, 403]);
 
     await page.goto("/partner");
+    const modifiedDateValue = new Date(future.getTime() + 24 * 60 * 60 * 1000);
+    const modifiedParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(modifiedDateValue);
+    const modifiedDate = [modifiedParts.find((part) => part.type === "year")?.value, modifiedParts.find((part) => part.type === "month")?.value, modifiedParts.find((part) => part.type === "day")?.value].join("-");
+    const partnerModified = await page.evaluate(async ({ reservationId, date, startsAt, endsAt }) => {
+      const response = await fetch(`/api/v1/partner/table-reservations/${reservationId}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date, startsAt, endsAt, partySize: 3 }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, { reservationId: booking.body.id, date: modifiedDate, startsAt: new Date(`${modifiedDate}T18:00:00+04:00`).toISOString(), endsAt: new Date(`${modifiedDate}T19:00:00+04:00`).toISOString() });
+    expect(partnerModified.status).toBe(200);
+    expect(partnerModified.body.partySize).toBe(3);
+
     const concurrentScans = await page.evaluate(async (qrToken) => Promise.all([1, 2].map(async () => {
       const response = await fetch("/api/v1/qr/check-in", {
         method: "POST",
