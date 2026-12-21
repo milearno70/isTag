@@ -1,4 +1,5 @@
 CREATE TYPE "VenueMediaStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
+CREATE TYPE "VenueMediaAction" AS ENUM ('SUBMITTED', 'APPROVED', 'REJECTED', 'REMOVED');
 
 ALTER TABLE "venues"
   ADD COLUMN "cover_image_status" "VenueMediaStatus" NOT NULL DEFAULT 'APPROVED',
@@ -15,6 +16,7 @@ CREATE TABLE "venue_media_audits" (
   "id" UUID NOT NULL,
   "venue_id" UUID NOT NULL,
   "actor_user_id" UUID NOT NULL,
+  "action" "VenueMediaAction" NOT NULL,
   "image_url" VARCHAR(500) NOT NULL,
   "previous_status" "VenueMediaStatus" NOT NULL,
   "new_status" "VenueMediaStatus" NOT NULL,
