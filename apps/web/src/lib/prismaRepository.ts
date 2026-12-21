@@ -2,6 +2,7 @@ import { Prisma, type BookingStatus } from "@prisma/client";
 import crypto from "node:crypto";
 import type { Availability, Menu, Quote, Reservation, Selection, User, VenueQuery } from "./mockStore";
 import { prisma } from "./prisma";
+import { getVenueProfileCompleteness } from "./venueProfileCompleteness";
 import { createStripeRefund, getStripeRefundStatus } from "./paymentGateway";
 
 // API money is in qəpik (integer); the database stores AZN DECIMAL(12,2).
@@ -470,6 +471,15 @@ export async function listPrismaAdminVenues(status?: "PENDING" | "APPROVED" | "R
     category: venue.category,
     status: venue.status as "PENDING" | "APPROVED" | "REJECTED",
     commissionBps: Math.round(Number(venue.commissionRate) * 100),
+    profileCompleteness: getVenueProfileCompleteness({
+      name: venue.name,
+      description: venue.description,
+      district: venue.district,
+      address: venue.address,
+      phone: venue.phone,
+      coverUrl: venue.coverUrl,
+      cuisineTags: venue.cuisineTags,
+    }),
     ...(venue.rejectionReason ? { rejectionReason: venue.rejectionReason } : {}),
   }));
 }
@@ -520,22 +530,71 @@ export async function reviewPrismaPartnerApplication(admin: User, applicationId:
   return { status: 200 as const, application: { id: updated.id, venueName: updated.venueName, phone: updated.phone, status: "REVIEWED" as const, createdAt: updated.createdAt.toISOString() } };
 }
 
-export async function verifyPrismaAdminVenue(venueId: string, decision: "APPROVE" | "REJECT", reason?: string) {
+export async function verifyPrismaAdminVenue(
+  venueId: string,
+  decision: "APPROVE" | "REJECT",
+  reason: string | undefined,
+  actorUserId: string,
+) {
   if (decision === "REJECT" && !reason?.trim()) return { status: 400 as const, code: "REASON_REQUIRED", message: "Rədd qərarı üçün səbəb yazılmalıdır." };
-  const existing = await prisma.venue.findUnique({ where: { id: venueId } });
-  if (!existing) return { status: 404 as const, code: "NOT_FOUND", message: "Məkan tapılmadı." };
-  const nextStatus = decision === "APPROVE" ? "APPROVED" as const : "REJECTED" as const;
-  if (existing.status === nextStatus) return { status: 409 as const, code: "ALREADY_DECIDED", message: `Məkan artıq "${nextStatus}" statusundadır.` };
-  const updated = await prisma.venue.update({
-    where: { id: venueId },
-    data: {
-      status: nextStatus,
-      rejectionReason: decision === "REJECT" ? reason!.trim() : null,
-      isVerified: decision === "APPROVE",
-      verifiedAt: decision === "APPROVE" ? new Date() : null,
-    },
+  if (reason && reason.trim().length > 500) return { status: 400 as const, code: "REASON_TOO_LONG", message: "Qərar qeydi maksimum 500 simvol ola bilər." };
+
+  return prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "venues" WHERE "id" = ${venueId}::uuid FOR UPDATE`;
+    if (!locked.length) return { status: 404 as const, code: "NOT_FOUND", message: "Məkan tapılmadı." };
+    const existing = await tx.venue.findUnique({ where: { id: venueId } });
+    if (!existing) return { status: 404 as const, code: "NOT_FOUND", message: "Məkan tapılmadı." };
+    const nextStatus = decision === "APPROVE" ? "APPROVED" as const : "REJECTED" as const;
+    if (existing.status === nextStatus) return { status: 409 as const, code: "ALREADY_DECIDED", message: `Məkan artıq "${nextStatus}" statusundadır.` };
+
+    const updated = await tx.venue.update({
+      where: { id: venueId },
+      data: {
+        status: nextStatus,
+        rejectionReason: decision === "REJECT" ? reason!.trim() : null,
+        isVerified: decision === "APPROVE",
+        verifiedAt: decision === "APPROVE" ? new Date() : null,
+      },
+    });
+    await tx.venueVerificationAudit.create({
+      data: {
+        venueId,
+        actorUserId,
+        previousStatus: existing.status,
+        newStatus: nextStatus,
+        reason: reason?.trim() || null,
+      },
+    });
+    return {
+      status: 200 as const,
+      venue: {
+        id: updated.id,
+        name: updated.name,
+        category: updated.category,
+        status: updated.status as "PENDING" | "APPROVED" | "REJECTED",
+        commissionBps: Math.round(Number(updated.commissionRate) * 100),
+      },
+    };
   });
-  return { status: 200 as const, venue: { id: updated.id, name: updated.name, category: updated.category, status: updated.status as "PENDING" | "APPROVED" | "REJECTED", commissionBps: Math.round(Number(updated.commissionRate) * 100) } };
+}
+
+export async function listPrismaVenueVerificationAudits(venueId: string) {
+  const venue = await prisma.venue.findUnique({ where: { id: venueId }, select: { id: true } });
+  if (!venue) return null;
+  const rows = await prisma.venueVerificationAudit.findMany({
+    where: { venueId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 50,
+    include: { actor: { select: { id: true, name: true } } },
+  });
+  return rows.map((event) => ({
+    id: event.id,
+    previousStatus: event.previousStatus,
+    newStatus: event.newStatus,
+    reason: event.reason,
+    createdAt: event.createdAt.toISOString(),
+    actor: { id: event.actor.id, name: event.actor.name },
+  }));
 }
 
 
