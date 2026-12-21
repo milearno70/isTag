@@ -309,3 +309,21 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **CI status at checkpoint:** fresh four-workflow runs were triggered on the documentation checkpoint immediately before this final fixture refinement; some were cancelled by subsequent branch updates, and the database workflow also encountered an external ECR registry `Data limit exceeded` error on its first attempt. The database run was retried. Do not claim a green final-head CI result until a complete set of four workflows succeeds against the final application/test head.
 
 - **CI evidence refreshed:** all four required workflows passed on `9bd3277fa11779ea9efd13c9afc516eba6decdc0` (Database `50883543072`; Platform `50883543052`; E2E `50883543235`; Production config `50883543246`).
+
+## P1-012 — verification decision audit and profile completeness (2026-12-21)
+
+- **Status: PARTIALLY REMEDIATED; audit trail and profile completeness are implemented. Photo moderation remains open.**
+- Added PostgreSQL `VenueVerificationAudit` records with venue, actor, previous/new status, reason and timestamp. Decision update and audit insert execute in one row-locked transaction; database administrator role is revalidated as `SUPER_ADMIN`.
+- Added database immutability triggers for UPDATE, DELETE and TRUNCATE. Venue and actor foreign keys use RESTRICT so referenced history cannot disappear through ordinary parent deletion.
+- Added admin-only GET history endpoint, bounded to the latest 50 events. The admin dashboard shows actor, transition, timestamp and reason. Mock mode stores equivalent actor-attributed history in its persisted local store.
+- Added a seven-field profile completeness score (name, description, district, address, phone, HTTPS cover image and cuisine tags), with missing fields shown to administrators. This is a content-completeness indicator, **not** a legal/business-document verification claim and does not automatically approve or reject a venue.
+- Public catalog responses do not expose verification audit events, internal decision reasons or the admin-only profile completeness object. No public "fully verified" badge was added.
+- Migration: `20261221280000_venue_verification_audits`. Tests: profile completeness unit tests, mock audit unit test, PostgreSQL integration test for atomic actor-attributed transitions and immutable audit rows, and admin Playwright coverage for audit visibility, completeness payload and anonymous denial.
+- **CI:** all four workflows passed on commit `65d311db9540b62580bf2af76e953016079777d8`: Database integration `50886009915`, Restaurant Platform Validation `50886009879`, Production configuration `50886009829`, Playwright E2E `50886009978`. Unit/route tests: 149 passed; browser tests: 25 passed.
+- **Remaining P1-012 work:** image/photo moderation. Partner cover-image changes are not yet held from public display pending admin review; no moderator decision/audit flow exists for cover images.
+
+## Session checkpoint — next action
+
+- **Current next item:** P1-012 photo moderation.
+- **Exact next action:** inspect partner profile image update paths, all public venue read paths and existing upload/storage contracts. Add a backwards-compatible moderation state for cover images (existing approved images remain visible; newly changed images become pending), an admin review endpoint with actor/reason audit, and public API filtering that never exposes a pending/rejected cover image. Preserve the original URL for reviewer context without leaking it publicly, add tests for pending/rejected/approved transitions and partner ownership, then rerun all four CI workflows.
+- Draft PR #13 remains open and unmerged. No main-branch changes. Production migration, live provider sandbox, staging deployment, backup restore, accessibility/device QA, legal review and restaurant pilot remain external release gates.
