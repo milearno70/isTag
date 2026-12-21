@@ -53,3 +53,8 @@ Admin-only endpoints:
 - The admin dashboard shows queue counts, masked recipients, recent provider errors and a replay action for `DEAD` rows.
 
 Manual replay is an at-least-once operation. A provider may have accepted an SMS before a timeout or lost response; a replay can therefore send a duplicate. The endpoint forces an explicit operator acknowledgement and reason. This does not provide exactly-once delivery.
+
+
+## Customer consent controls
+
+Customers can review and change SMS consent from Profile → Account Settings. The switch is disabled until the account phone number is verified. The UI describes the service-message categories, excludes marketing messages, explains potential carrier charges and clarifies that opt-out cancels queued messages but cannot recall messages already handed to a provider. The preferences endpoint returns phone-verification state so the UI does not rely on client-side assumptions.
