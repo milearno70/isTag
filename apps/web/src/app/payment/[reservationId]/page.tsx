@@ -89,9 +89,10 @@ export default function PaymentGatewayPage() {
 
     const returnedStatus = sp.get("status");
     const sessionId = sp.get("session_id") ?? undefined;
+    const attemptId = sp.get("attempt_id") ?? undefined;
     if (returnedStatus === "cancelled" || returnedStatus === "error") return;
     if (returnedGateway === "stripe" && !sessionId) return;
-    if (returnedGateway === "epoint" && returnedStatus !== "success") return;
+    if (returnedGateway === "epoint" && (returnedStatus !== "success" || !attemptId)) return;
 
     let cancelled = false;
 
@@ -102,24 +103,27 @@ export default function PaymentGatewayPage() {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken());
 
-      const res = await fetch("/api/v1/payments/verify-return", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          reservationId,
-          gateway: returnedGateway,
-          sessionId,
-        }),
-      });
-      const data = (await res.json().catch(() => null)) as {
+      let res: Response | null = null;
+      let data: {
         verified?: boolean;
+        outcome?: string;
         message?: string;
         refundQueued?: boolean;
         bookingStatus?: string;
-      } | null;
+      } | null = null;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        res = await fetch("/api/v1/payments/verify-return", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ reservationId, gateway: returnedGateway, sessionId, attemptId }),
+        });
+        data = (await res.json().catch(() => null)) as typeof data;
+        if (cancelled || res.status !== 202 || data?.outcome !== "PENDING") break;
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
 
       if (cancelled) return;
-      if (!res.ok || !data?.verified) {
+      if (!res?.ok || !data?.verified) {
         setError(
           data?.message ??
             pickLang(lang, {
