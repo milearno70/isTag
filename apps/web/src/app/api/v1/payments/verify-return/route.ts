@@ -60,7 +60,9 @@ export async function POST(request: NextRequest) {
   let epointAttemptId: string | undefined;
   let epointTransactionId: string | undefined;
   if (gateway === "epoint") {
-    if (!attemptId) return NextResponse.json({ code: "ATTEMPT_REQUIRED", message: "Epoint payment attempt identifikatoru tələb olunur.", details: [] }, { status: 400 });
+    if (!attemptId || !/^[0-9a-f-]{36}$/i.test(attemptId)) {
+      return NextResponse.json({ code: "ATTEMPT_REQUIRED", message: "Epoint payment attempt identifikatoru yanlışdır.", details: [] }, { status: 400 });
+    }
     const attempt = await prisma.paymentAttempt.findFirst({
       where: { id: attemptId, bookingId: reservationId, provider: "epoint" },
       select: { id: true, providerTxId: true, status: true },
