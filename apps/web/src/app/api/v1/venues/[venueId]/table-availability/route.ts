@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { countAvailableTables } from "@/lib/tableAvailability";
-import { addCalendarDays, localDateInTimeZone, localDateTimeToUtc, localDayBounds, openingIntervalMinutes, timeAtOffset } from "@/lib/openingHours";
+import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone, localDateTimeToUtc, localDayBounds, openingIntervalMinutes, timeAtOffset } from "@/lib/openingHours";
 import { isTableReservationDurationAllowed } from "../../../../../../lib/tableReservationPolicy";
 function minutes(value: string) { const p = value.split(":").map(Number); return p[0] * 60 + p[1]; }
 export async function GET(request: NextRequest, { params }: { params: Promise<{ venueId: string }> }) {

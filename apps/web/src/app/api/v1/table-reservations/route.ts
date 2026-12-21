@@ -7,7 +7,6 @@ import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone } from "@/li
 
 const ACTIVE_STATUSES = ["HELD", "CONFIRMED", "SEATED"] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_RE = /^\d{2}:\d{2}$/;
 
 function validDate(value: string): boolean {
   if (!DATE_RE.test(value)) return false;
