@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
-import { isWithinOpeningHours, localDateInTimeZone } from "@/lib/openingHours";
+import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone } from "@/lib/openingHours";
 
 function error(code: string, message: string, status: number) {
   return NextResponse.json({ code, message, details: [] }, { status });
@@ -53,10 +53,25 @@ export async function POST(request: NextRequest) {
   if (!venue) return error("VENUE_NOT_FOUND", "Təsdiqlənmiş restoran tapılmadı.", 404);
   const dateValue = new Date(`${date}T00:00:00.000Z`);
   if (localDateInTimeZone(startsAt, venue.timeZone) !== date) return error("DATE_MISMATCH", "Gözləmə vaxtının başlanğıcı restoranın yerli tarixinə uyğun olmalıdır.", 422);
-  const specialHours = await prisma.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: dateValue } } });
-  const hours = specialHours ?? await prisma.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: dateValue.getUTCDay() } } });
-  if (!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) return error("VENUE_CLOSED", "Restoran seçilmiş tarixdə bağlıdır.", 409);
-  if (!isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone)) return error("OUTSIDE_OPENING_HOURS", "Gözləmə vaxtı restoranın yerli saat qurşağında iş saatlarına uyğun deyil.", 422);
+  const previousDate = addCalendarDays(date, -1), previousDateValue = new Date(previousDate + "T00:00:00.000Z");
+  const [specialHours, previousSpecialHours] = await Promise.all([
+    prisma.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: dateValue } } }),
+    prisma.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: previousDateValue } } }),
+  ]);
+  const [weeklyHours, previousWeeklyHours] = await Promise.all([
+    prisma.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: dateValue.getUTCDay() } } }),
+    prisma.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: previousDateValue.getUTCDay() } } }),
+  ]);
+  const hours = specialHours ?? weeklyHours, previousHours = previousSpecialHours ?? previousWeeklyHours;
+  const currentMatch = Boolean(hours && !hours.isClosed && hours.opensAt && hours.closesAt &&
+    isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone));
+  const previousMatch = Boolean(previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt &&
+    isWithinOpeningHours(date, startsAt, endsAt, previousHours.opensAt, previousHours.closesAt, venue.timeZone, -1));
+  if (!currentMatch && !previousMatch) {
+    if ((!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) &&
+        (!previousHours || previousHours.isClosed || !previousHours.opensAt || !previousHours.closesAt)) return error("VENUE_CLOSED", "Restoran seçilmiş tarixdə bağlıdır.", 409);
+    return error("OUTSIDE_OPENING_HOURS", "Gözləmə vaxtı restoranın yerli saat qurşağında iş saatlarına uyğun deyil.", 422);
+  }
   const existing = await prisma.waitlistEntry.findFirst({
     where: { userId: dbUser.id, venueId, reservationDate: dateValue, requestedStart: startsAt, requestedEnd: endsAt, partySize, status: { in: ["WAITING", "OFFERED"] } },
   });

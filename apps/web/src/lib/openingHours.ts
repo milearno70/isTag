@@ -27,6 +27,7 @@ function partsAt(instant: Date, timeZone: string): LocalParts {
   };
 }
 export function localDateInTimeZone(value: Date, timeZone: string): string { return partsAt(value, timeZone).date; }
+export function localTimeInTimeZone(value: Date, timeZone: string): string { return partsAt(value, timeZone).time; }
 export function addCalendarDays(date: string, days: number): string {
   const p = date.split("-").map(Number);
   return new Date(Date.UTC(p[0], p[1] - 1, p[2] + days)).toISOString().slice(0, 10);
@@ -56,7 +57,7 @@ export function openingIntervalMinutes(opensAt: string, closesAt: string): { ope
   if (close <= open) close += 1440;
   return { open, close };
 }
-export function isWithinOpeningHours(reservationDate: string, startsAt: Date, endsAt: Date, opensAt: string, closesAt: string, timeZone: string): boolean {
+export function isWithinOpeningHours(reservationDate: string, startsAt: Date, endsAt: Date, opensAt: string, closesAt: string, timeZone: string, openingDateOffset = 0): boolean {
   const interval = openingIntervalMinutes(opensAt, closesAt);
   if (!interval || endsAt <= startsAt || !isValidTimeZone(timeZone)) return false;
   const start = partsAt(startsAt, timeZone), end = partsAt(endsAt, timeZone);
@@ -65,7 +66,8 @@ export function isWithinOpeningHours(reservationDate: string, startsAt: Date, en
   if (endDayOffset < 0) return false;
   const toMinutes = (value: string) => { const p = value.split(":").map(Number); return p[0] * 60 + p[1]; };
   const startMinute = toMinutes(start.time), endMinute = endDayOffset * 1440 + toMinutes(end.time);
-  return startMinute >= interval.open && endMinute <= interval.close && endMinute > startMinute;
+  const openingOffset = openingDateOffset * 1440;
+  return startMinute >= interval.open + openingOffset && endMinute <= interval.close + openingOffset && endMinute > startMinute;
 }
 export function timeAtOffset(value: number): string {
   const m = ((value % 1440) + 1440) % 1440;

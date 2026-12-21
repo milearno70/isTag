@@ -12,6 +12,12 @@ describe("venue-local opening hours", () => {
     const end = localDateTimeToUtc("2026-12-22", "02:30", "Asia/Baku")!;
     expect(isWithinOpeningHours("2026-12-21", start, end, "18:00", "02:00", "Asia/Baku")).toBe(false);
   });
+  it("accepts the after-midnight tail of the previous day schedule", () => {
+    const start = localDateTimeToUtc("2026-12-22", "01:00", "Asia/Baku")!;
+    const end = localDateTimeToUtc("2026-12-22", "02:00", "Asia/Baku")!;
+    expect(isWithinOpeningHours("2026-12-22", start, end, "18:00", "02:00", "Asia/Baku", -1)).toBe(true);
+    expect(isWithinOpeningHours("2026-12-22", start, end, "18:00", "02:00", "Asia/Baku")).toBe(false);
+  });
   it("converts Baku wall time with IANA timezone", () => {
     const value = localDateTimeToUtc("2026-12-21", "18:00", "Asia/Baku")!;
     expect(value.toISOString()).toBe("2026-12-21T14:00:00.000Z");

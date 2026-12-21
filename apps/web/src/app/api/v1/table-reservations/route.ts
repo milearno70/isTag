@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { isTableReservationDurationAllowed } from "../../../../lib/tableReservationPolicy";
-import { isWithinOpeningHours, localDateInTimeZone } from "@/lib/openingHours";
+import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone } from "@/lib/openingHours";
 
 const ACTIVE_STATUSES = ["HELD", "CONFIRMED", "SEATED"] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -125,18 +125,28 @@ export async function POST(request: NextRequest) {
       }
 
       const dateValue = new Date(`${date}T00:00:00.000Z`);
-      const specialHours = await tx.specialOpeningHour.findUnique({
-        where: { venueId_date: { venueId, date: dateValue } },
-      });
-      const weekday = dateValue.getUTCDay();
-      const hours = specialHours ?? await tx.openingHour.findUnique({
-        where: { venueId_weekday: { venueId, weekday } },
-      });
-      if (!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) {
-        return { kind: "error" as const, code: "VENUE_CLOSED", message: "Restoran seçilmiş tarixdə bağlıdır və ya iş saatları təyin edilməyib.", status: 409 };
-      }
-
-      if (localDateInTimeZone(startsAt, venue.timeZone) !== date || !isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone)) {
+      const previousDate = addCalendarDays(date, -1);
+      const previousDateValue = new Date(previousDate + "T00:00:00.000Z");
+      const [specialHours, previousSpecialHours] = await Promise.all([
+        tx.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: dateValue } } }),
+        tx.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: previousDateValue } } }),
+      ]);
+      const [weeklyHours, previousWeeklyHours] = await Promise.all([
+        tx.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: dateValue.getUTCDay() } } }),
+        tx.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: previousDateValue.getUTCDay() } } }),
+      ]);
+      const hours = specialHours ?? weeklyHours;
+      const previousHours = previousSpecialHours ?? previousWeeklyHours;
+      const localStartDate = localDateInTimeZone(startsAt, venue.timeZone);
+      const currentHoursMatch = Boolean(hours && !hours.isClosed && hours.opensAt && hours.closesAt &&
+        localStartDate === date && isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone));
+      const previousHoursMatch = Boolean(previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt &&
+        localStartDate === date && isWithinOpeningHours(date, startsAt, endsAt, previousHours.opensAt, previousHours.closesAt, venue.timeZone, -1));
+      if (!currentHoursMatch && !previousHoursMatch) {
+        if ((!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) &&
+            (!previousHours || previousHours.isClosed || !previousHours.opensAt || !previousHours.closesAt)) {
+          return { kind: "error" as const, code: "VENUE_CLOSED", message: "Restoran seçilmiş tarixdə bağlıdır və ya iş saatları təyin edilməyib.", status: 409 };
+        }
         return { kind: "error" as const, code: "OUTSIDE_OPENING_HOURS", message: "Rezervasiya restoranın yerli saat qurşağında iş saatlarına uyğun deyil.", status: 422 };
       }
 
