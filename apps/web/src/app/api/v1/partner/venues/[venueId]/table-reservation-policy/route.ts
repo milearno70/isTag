@@ -55,7 +55,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const maximumDurationMinutes = Number(data.maximumDurationMinutes);
   const noShowGraceMinutes = Number(data.noShowGraceMinutes);
   const customerCancellationCutoffMinutes = Number(data.customerCancellationCutoffMinutes);
-  const durationValid = (value: number) => Number.isInteger(value) && value >= 30 && value <= 360 && value % 30 === 0;
+  const durationValid = (value: number) => Number.isInteger(value) && value >= 60 && value <= 240 && value % 30 === 0;
   if (!durationValid(defaultDurationMinutes) || !durationValid(minimumDurationMinutes) ||
       !durationValid(maximumDurationMinutes) || minimumDurationMinutes > defaultDurationMinutes ||
       defaultDurationMinutes > maximumDurationMinutes ||
@@ -64,7 +64,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       customerCancellationCutoffMinutes < 0 || customerCancellationCutoffMinutes > 10080) {
     return error(
       "VALIDATION_ERROR",
-      "Müddətlər 30 dəqiqəlik addımlarla 30-360 aralığında olmalı, default minimum və maksimum arasında yerləşməlidir; no-show 0-240, müştəri ləğv limiti 0-10080 dəqiqə olmalıdır.",
+      "Müddətlər 30 dəqiqəlik addımlarla 60-240 aralığında olmalı, default minimum və maksimum arasında yerləşməlidir; no-show 0-240, müştəri ləğv limiti 0-10080 dəqiqə olmalıdır.",
       422,
     );
   }
