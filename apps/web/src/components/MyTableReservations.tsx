@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 
 type Reservation = {
@@ -26,7 +26,7 @@ export function MyTableReservations() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const nextCursorRef = useRef<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
 
   const headers = useCallback(async () => {
@@ -46,16 +46,16 @@ export function MyTableReservations() {
     if (to) params.set("to", to);
     if (statusFilter) params.set("status", statusFilter);
     params.set("pageSize", "25");
-    if (!reset && nextCursor) params.set("cursor", nextCursor);
+    if (!reset && nextCursorRef.current) params.set("cursor", nextCursorRef.current);
     const response = await fetch(`/api/v1/table-reservations?${params.toString()}`, { cache: "no-store", headers: await headers() });
     const data = await response.json().catch(() => null);
     if (response.ok) {
       setItems((current) => reset ? (data.items ?? []) : [...current, ...(data.items ?? [])]);
-      setNextCursor(data.nextCursor ?? null);
+      nextCursorRef.current = data.nextCursor ?? null;
       setHasMore(Boolean(data.hasMore));
     } else setMessage(data?.message || "Rezervasiyalar yüklənmədi.");
     setBusy(false);
-  }, [user, headers, from, to, statusFilter, nextCursor]);
+  }, [user, headers, from, to, statusFilter]);
 
   useEffect(() => { if (user) void Promise.resolve().then(load); }, [user, load]);
 
