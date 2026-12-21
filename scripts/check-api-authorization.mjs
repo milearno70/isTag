@@ -4,6 +4,7 @@ import path from "node:path";
 const apiRoot = path.resolve("apps/web/src/app/api");
 const methodPattern = /export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\s*\(|export\s+const\s+(GET|POST|PUT|PATCH|DELETE)\s*=/g;
 const guardPatterns = [
+  /\bgetAuthorizedPartnerActor\s*\(/,
   /\bgetRequestAppUser\s*\(/,
   /\brequireRole\s*\(/,
   /\bauthorize\s*\(/,
