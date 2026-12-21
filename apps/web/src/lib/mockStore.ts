@@ -57,7 +57,7 @@ export interface PartnerApplication {
   createdAt: string;
 }
 
-interface MockStore {
+export interface MockVenueVerificationAudit { id: string; venueId: string; previousStatus: AdminVenue["status"]; newStatus: AdminVenue["status"]; reason: string | null; createdAt: string; actor: { id: string; name: string } }\n\ninterface MockStore {
   usersByPhone: Map<string, User>;
   sessions: Map<string, string>; // token -> userId
   otps: Map<string, OtpChallenge>;
@@ -67,7 +67,7 @@ interface MockStore {
   partnerVenueIds: Map<string, string[]>; // partnerUserId -> venueIds[]
   menus: Map<string, Menu>; // venueId -> mutable Menu
   adminVenues: AdminVenue[];
-  rejectionReasons: Map<string, string>; // venueId -> reason
+  rejectionReasons: Map<string, string>; // venueId -> reason\n  verificationAudits: Map<string, MockVenueVerificationAudit[]>;
   payments: Payment[];
   refunds: Refund[];
   partnerApplications: PartnerApplication[];
@@ -83,7 +83,7 @@ interface SerializedStore {
   partnerVenueIds: [string, string[]][];
   menus: [string, Menu][];
   adminVenues: AdminVenue[];
-  rejectionReasons: [string, string][];
+  rejectionReasons: [string, string][];\n  verificationAudits?: [string, MockVenueVerificationAudit[]][];
   payments: Payment[];
   refunds: Refund[];
   partnerApplications?: PartnerApplication[];
@@ -114,7 +114,7 @@ function saveStoreToDisk(store: MockStore): void {
       partnerVenueIds: Array.from(store.partnerVenueIds.entries()),
       menus: Array.from(store.menus.entries()),
       adminVenues: store.adminVenues,
-      rejectionReasons: Array.from(store.rejectionReasons.entries()),
+      rejectionReasons: Array.from(store.rejectionReasons.entries()),\n      verificationAudits: Array.from(store.verificationAudits.entries()),
       payments: store.payments,
       refunds: store.refunds,
       partnerApplications: store.partnerApplications,
@@ -147,7 +147,7 @@ function loadStoreFromDisk(): MockStore | null {
       partnerVenueIds: new Map(parsed.partnerVenueIds ?? Array.from(seed.partnerVenueIds.entries())),
       menus: new Map(parsed.menus ?? []),
       adminVenues: Array.isArray(parsed.adminVenues) ? parsed.adminVenues : seed.adminVenues,
-      rejectionReasons: new Map(parsed.rejectionReasons ?? []),
+      rejectionReasons: new Map(parsed.rejectionReasons ?? []),\n      verificationAudits: new Map(parsed.verificationAudits ?? []),
       payments: Array.isArray(parsed.payments) ? parsed.payments : seed.payments,
       refunds: Array.isArray(parsed.refunds) ? parsed.refunds : seed.refunds,
       partnerApplications: Array.isArray(parsed.partnerApplications)
@@ -1474,6 +1474,7 @@ export function verifyAdminVenue(
   venueId: string,
   decision: "APPROVE" | "REJECT",
   reason?: string,
+  actor?: User,
 ): { status: 200; venue: AdminVenue } | { status: 400 | 404 | 409; code: string; message: string } {
   if (decision === "REJECT" && (!reason || !reason.trim())) {
     return { status: 400, code: "REASON_REQUIRED", message: "Rədd qərarı üçün səbəb yazılmalıdır." };
@@ -1502,6 +1503,10 @@ export function verifyAdminVenue(
   saveStoreToDisk(store);
 
   return { status: 200, venue: { ...venue } };
+}
+
+export function listAdminVenueVerificationAudits(venueId: string): MockVenueVerificationAudit[] {
+  return (getStore().verificationAudits.get(venueId) ?? []).map((event) => ({ ...event, actor: { ...event.actor } }));
 }
 
 export function setAdminVenueCommission(
