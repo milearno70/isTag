@@ -37,14 +37,8 @@ export async function POST(
 
     const entry = await tx.waitlistEntry.findUnique({ where: { id: waitlistId } });
     if (!entry || entry.userId !== dbUser.id || !entry.offerExpiresAt || entry.offerExpiresAt <= confirmedAt) {
-      await tx.waitlistEntry.updateMany({
-        where: { id: waitlistId, userId: dbUser.id, status: "OFFERED" },
-        data: { status: "EXPIRED", offeredTableId: null, offerExpiresAt: null },
-      });
-      await tx.tableReservation.updateMany({
-        where: { idempotencyKey: `waitlist:${waitlistId}`, status: "HELD" },
-        data: { status: "EXPIRED", expiresAt: null },
-      });
+      // Leave an expired OFFERED row for the maintenance worker to process. That
+      // worker owns expiry plus next-waiter promotion as one atomic operation.
       return { kind: "expired" as const };
     }
 
@@ -52,9 +46,11 @@ export async function POST(
       where: { idempotencyKey: `waitlist:${entry.id}` },
     });
     if (!reservation || reservation.status !== "HELD" || !reservation.expiresAt || reservation.expiresAt <= confirmedAt) {
-      await tx.waitlistEntry.update({
-        where: { id: entry.id },
-        data: { status: "EXPIRED", offeredTableId: null, offerExpiresAt: null },
+      // Make inconsistent/stale holds immediately eligible for maintenance
+      // without removing the table reference needed for FIFO re-promotion.
+      await tx.waitlistEntry.updateMany({
+        where: { id: entry.id, status: "OFFERED" },
+        data: { offerExpiresAt: confirmedAt },
       });
       return { kind: "expired" as const };
     }
