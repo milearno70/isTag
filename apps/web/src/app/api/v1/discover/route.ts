@@ -74,9 +74,9 @@ export async function GET(request: NextRequest) {
     prisma.venue.count({ where }),
   ]);
   return NextResponse.json({
-    items: items.map((item) => ({
+    items: items.map(({ coverImageStatus, ...item }) => ({
       ...item,
-      coverUrl: item.coverImageStatus === "APPROVED" ? item.coverUrl : null,
+      coverUrl: coverImageStatus === "APPROVED" ? item.coverUrl : null,
       ratingAverage: Number(item.ratingAverage),
       latitude: item.latitude === null ? null : Number(item.latitude),
       longitude: item.longitude === null ? null : Number(item.longitude),
