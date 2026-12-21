@@ -38,7 +38,19 @@ BEGIN
     RAISE EXCEPTION 'Invalid payment callback fields' USING ERRCODE = '22023';
   END IF;
 
-  -- Replays must match the complete immutable payment identity.
+  -- Lock booking before checking its state and expected amount.
+  SELECT b.id, b.venue_id, b.hall_id, b.event_date, b.slot, b.status,
+         b.booking_code, b.deposit_amount, b.currency, b.expires_at
+    INTO v_booking
+    FROM bookings b
+   WHERE b.id = p_booking_id
+     FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Booking not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  -- Check replay only after acquiring the booking lock. This serializes concurrent\n  -- deliveries for one booking before the unique payment keys are consulted.
   SELECT p.id, p.booking_id, p.provider, p.provider_tx_id, p.idempotency_key,
          p.gross_amount, b.status, p.commission_amount, p.net_venue_amount
     INTO v_existing_pay
@@ -60,18 +72,6 @@ BEGIN
     RETURN QUERY SELECT v_existing_pay.id, v_existing_pay.status,
       v_existing_pay.commission_amount, v_existing_pay.net_venue_amount, TRUE;
     RETURN;
-  END IF;
-
-  -- Lock booking before checking its state and expected amount.
-  SELECT b.id, b.venue_id, b.hall_id, b.event_date, b.slot, b.status,
-         b.booking_code, b.deposit_amount, b.currency, b.expires_at
-    INTO v_booking
-    FROM bookings b
-   WHERE b.id = p_booking_id
-     FOR UPDATE;
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Booking not found' USING ERRCODE = 'P0002';
   END IF;
 
   IF v_booking.currency <> 'AZN' THEN
