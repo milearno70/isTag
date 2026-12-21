@@ -62,7 +62,8 @@ The backend is a modular monolith implemented with Next.js Route Handlers and sh
 - `WaitlistEntry` stores user, venue, requested date/time, party size and offer state.
 - Cancellation handlers attempt to create a 10-minute held reservation for the oldest compatible waiter.
 - Acceptance transitions the held reservation to confirmed, creates QR check-in state and an in-app notification.
-- Current gaps: race-safe duplicate join, customer leave endpoint, automatic next-candidate promotion after expired offers, and external delivery channels.
+- Active waitlist request identity is protected by a partial unique index over customer/venue/date/interval/party size; a concurrent duplicate replays the winning entry. Customers can cancel their own WAITING/OFFERED entry; cancellation of an offer releases its HELD reservation transactionally.
+- Remaining gaps: automatic next-candidate promotion after expired offers and external delivery channels.
 
 ## 4. Authentication and authorization
 
