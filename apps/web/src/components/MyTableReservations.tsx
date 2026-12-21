@@ -114,7 +114,7 @@ export function MyTableReservations() {
               <div>
                 <Link href={`/venues/${item.venue.id}`} className="font-bold text-slate-900 hover:underline dark:text-white">{item.venue.name}</Link>
                 <p className="mt-1 text-xs text-slate-500">{item.table.name} · {item.table.area || "Ümumi zona"} · {item.partySize} nəfər</p>
-                <p className="mt-1 text-xs text-slate-500">{item.reservationDate.slice(0, 10)} · {new Date(item.startsAt).toLocaleTimeString("az-AZ", { timeZone: item.venue.timeZone, hour: "2-digit", minute: "2-digit" })}–{new Date(item.endsAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })}</p>
+                <p className="mt-1 text-xs text-slate-500">{item.reservationDate.slice(0, 10)} · {new Date(item.startsAt).toLocaleTimeString("az-AZ", { timeZone: item.venue.timeZone, hour: "2-digit", minute: "2-digit" })}–{new Date(item.endsAt).toLocaleTimeString("az-AZ", { timeZone: item.venue.timeZone, hour: "2-digit", minute: "2-digit" })}</p>
                 <p className="mt-2 text-xs font-semibold">Bron kodu: {item.bookingCode}</p>
               </div>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{item.status}</span>
