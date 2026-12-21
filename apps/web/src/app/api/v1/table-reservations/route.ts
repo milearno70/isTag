@@ -127,6 +127,20 @@ export async function POST(request: NextRequest) {
         return { kind: "error" as const, code: "VENUE_NOT_FOUND", message: "Təsdiqlənmiş restoran tapılmadı.", status: 404 };
       }
 
+      const tablePolicy = await tx.tableReservationPolicy.findUnique({ where: { venueId } });
+      const durationMinutes = Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000);
+      const minimumDuration = tablePolicy?.minimumDurationMinutes ?? 60;
+      const maximumDuration = tablePolicy?.maximumDurationMinutes ?? 240;
+      if (!Number.isInteger(durationMinutes) || durationMinutes % 30 !== 0 ||
+          durationMinutes < minimumDuration || durationMinutes > maximumDuration) {
+        return {
+          kind: "error" as const,
+          code: "DURATION_POLICY_VIOLATION",
+          message: `Bu restoran üçün rezervasiya müddəti ${minimumDuration}-${maximumDuration} dəqiqə aralığında, 30 dəqiqəlik addımlarla olmalıdır.`,
+          status: 422,
+        };
+      }
+
       const dateValue = new Date(`${date}T00:00:00.000Z`);
       const specialHours = await tx.specialOpeningHour.findUnique({
         where: { venueId_date: { venueId, date: dateValue } },
