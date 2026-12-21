@@ -27,6 +27,7 @@ FOR EACH ROW
 EXECUTE FUNCTION istag_set_table_reservation_blocked_until();
 
 ALTER TABLE "table_reservations"
+  ALTER COLUMN "blocked_until" SET DEFAULT CURRENT_TIMESTAMP,
   ALTER COLUMN "blocked_until" SET NOT NULL;
 
 ALTER TABLE "table_reservations"
