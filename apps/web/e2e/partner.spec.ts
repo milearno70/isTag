@@ -240,17 +240,28 @@ test("partner can register a walk-in and see the guest in the reservation list",
   }, venueId);
   expect(openingHours).toBe(200);
 
+  // Give this test a dedicated, guaranteed-free table. The disposable E2E database
+  // may contain other concurrent bookings on the seeded tables.
+  const dedicatedTable = await page.evaluate(async (venueId) => {
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/tables`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: `E2E Walk-in ${Date.now()}`, capacity: 4, minCapacity: 1, area: "E2E" }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, venueId);
+  expect(dedicatedTable.status).toBe(201);
+
   const key = `walk-in-e2e-${Date.now()}`;
-  const result = await page.evaluate(async ({ venueId, key }) => {
+  const result = await page.evaluate(async ({ venueId, key, tableId }) => {
     const response = await fetch(`/api/v1/partner/venues/${venueId}/walk-ins`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ customerName: "E2E Walk-in Guest", partySize: 2, durationMinutes: 60 }),
+      body: JSON.stringify({ customerName: "E2E Walk-in Guest", partySize: 2, durationMinutes: 60, tableId }),
     });
     return { status: response.status, body: await response.json() };
-  }, { venueId, key });
+  }, { venueId, key, tableId: dedicatedTable.body.table.id });
 
-  expect(result.status).toBe(201);
+  expect(result.status, JSON.stringify(result.body)).toBe(201);
   expect(result.body.reservation.source).toBe("WALK_IN");
   expect(result.body.reservation.userId).toBeNull();
   expect(result.body.reservation.status).toBe("SEATED");
