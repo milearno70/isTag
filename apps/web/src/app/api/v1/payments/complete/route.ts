@@ -41,9 +41,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  let shouldExtendLock = false;
   if (isPrismaPersistenceEnabled()) {
     if (outcome === "PAID" && owned.status === 200) {
-      await confirmPrismaPayment({
+      const payment = await confirmPrismaPayment({
         reservationId,
         provider: "sandbox",
         providerTransactionId: "sandbox:" + reservationId,
@@ -51,15 +52,17 @@ export async function POST(request: NextRequest) {
         amountQepik: owned.reservation.quote.deposit,
         rawPayload: { source: "local-sandbox", reservationId },
       });
+      shouldExtendLock = payment.booking_status === "CONFIRMED";
     }
   } else {
     const res = applyPaymentWebhook(getWebhookSecret(), reservationId, outcome);
     if (res.status !== 204) {
       return NextResponse.json({ code: "ERROR", message: res.message, details: [] }, { status: res.status });
     }
+    shouldExtendLock = outcome === "PAID";
   }
 
-  if (outcome === "PAID") {
+  if (shouldExtendLock) {
     const lock = getReservationLockContext(reservationId);
     if (lock) {
       await extendReservationLock({ hallId: lock.hallId, date: lock.date, slot: "FULL_DAY" }, lock.token, 24 * 60 * 60);

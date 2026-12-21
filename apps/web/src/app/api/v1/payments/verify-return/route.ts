@@ -60,25 +60,31 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ verified: false, outcome: "FAILED" }, { status: 200 });
   }
 
+  let shouldExtendLock = false;
   if (!isFirestoreOwned) {
     if (isPrismaPersistenceEnabled()) {
       if (!check.amountQepik || !check.providerTransactionId) {
         return NextResponse.json({ verified: false, outcome: "FAILED" }, { status: 200 });
       }
-      await confirmPrismaPayment({
+      const payment = await confirmPrismaPayment({
         reservationId,
         provider: gateway,
         providerTransactionId: check.providerTransactionId,
-        idempotencyKey: "return:" + gateway + ":" + check.providerTransactionId,
+        idempotencyKey: gateway + ":" + check.providerTransactionId,
         amountQepik: check.amountQepik,
         rawPayload: check.rawPayload ?? {},
       });
+      shouldExtendLock = payment.booking_status === "CONFIRMED";
     } else {
-      applyPaymentWebhook(getWebhookSecret(), reservationId, "PAID");
+      const applied = applyPaymentWebhook(getWebhookSecret(), reservationId, "PAID");
+      if (applied.status !== 204) {
+        return NextResponse.json({ verified: false, outcome: "FAILED" }, { status: applied.status });
+      }
+      shouldExtendLock = true;
     }
   }
 
-  if (!isFirestoreOwned) {
+  if (!isFirestoreOwned && shouldExtendLock) {
     const lock = getReservationLockContext(reservationId);
     if (lock) {
       await extendReservationLock({ hallId: lock.hallId, date: lock.date, slot: "FULL_DAY" }, lock.token, 24 * 60 * 60);
