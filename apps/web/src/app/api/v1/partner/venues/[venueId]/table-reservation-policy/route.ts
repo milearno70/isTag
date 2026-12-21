@@ -8,6 +8,7 @@ const DEFAULT_POLICY = {
   maximumDurationMinutes: 240,
   noShowGraceMinutes: 15,
   customerCancellationCutoffMinutes: 60,
+  turnoverBufferMinutes: 0,
 };
 
 function error(code: string, message: string, status: number) {
@@ -55,16 +56,18 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const maximumDurationMinutes = Number(data.maximumDurationMinutes);
   const noShowGraceMinutes = Number(data.noShowGraceMinutes);
   const customerCancellationCutoffMinutes = Number(data.customerCancellationCutoffMinutes);
+  const turnoverBufferMinutes = Number(data.turnoverBufferMinutes ?? 0);
   const durationValid = (value: number) => Number.isInteger(value) && value >= 60 && value <= 240 && value % 30 === 0;
   if (!durationValid(defaultDurationMinutes) || !durationValid(minimumDurationMinutes) ||
       !durationValid(maximumDurationMinutes) || minimumDurationMinutes > defaultDurationMinutes ||
       defaultDurationMinutes > maximumDurationMinutes ||
       !Number.isInteger(noShowGraceMinutes) || noShowGraceMinutes < 0 || noShowGraceMinutes > 240 ||
       !Number.isInteger(customerCancellationCutoffMinutes) ||
-      customerCancellationCutoffMinutes < 0 || customerCancellationCutoffMinutes > 10080) {
+      customerCancellationCutoffMinutes < 0 || customerCancellationCutoffMinutes > 10080 ||
+      !Number.isInteger(turnoverBufferMinutes) || turnoverBufferMinutes < 0 || turnoverBufferMinutes > 180) {
     return error(
       "VALIDATION_ERROR",
-      "Müddətlər 30 dəqiqəlik addımlarla 60-240 aralığında olmalı, default minimum və maksimum arasında yerləşməlidir; no-show 0-240, müştəri ləğv limiti 0-10080 dəqiqə olmalıdır.",
+      "Müddətlər 30 dəqiqəlik addımlarla 60-240 aralığında olmalı, default minimum və maksimum arasında yerləşməlidir; no-show 0-240, müştəri ləğv limiti 0-10080, masa hazırlıq intervalı isə 0-180 dəqiqə olmalıdır.",
       422,
     );
   }
@@ -77,6 +80,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       maximumDurationMinutes,
       noShowGraceMinutes,
       customerCancellationCutoffMinutes,
+      turnoverBufferMinutes,
     },
     update: {
       defaultDurationMinutes,
