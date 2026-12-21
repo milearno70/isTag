@@ -111,3 +111,16 @@ These are not yet on `main` and have not been deployed. The expired-offer re-pro
 Do not describe IS-TAG as production-ready or commercially validated. The defensible description is: **a CI-validated pre-production platform with a PostgreSQL reservation foundation and customer/partner/admin workflows, pending reliability fixes and external operational verification.**
 
 A controlled staging demonstration can proceed after the P0 idempotency defect is fixed and the environment is isolated. Public launch requires all critical/high blockers to be resolved or explicitly accepted by the responsible business and security owners.
+
+## Current branch status addendum — 2026-12-21
+
+The original readiness findings above describe the earlier audited baseline. On the current Draft PR branch `audit/product-transformation-2026-12`, the following implementation gaps have been addressed in code:
+
+- Concurrent table-reservation idempotency and payload-aware replay.
+- Active waitlist uniqueness, customer cancellation, expiry promotion and row-level concurrency control.
+- Batched table availability reads.
+- Transactional SMS outbox, verified-phone/explicit-consent gate, customer settings, consent audit history, retrying worker, lease fencing and admin DEAD-letter operations.
+
+**Verification status:** these branch changes are not considered verified until the latest Database integration, Production configuration, Restaurant Platform Validation and Playwright E2E workflows all pass. CI evidence from an earlier commit does not verify later changes.
+
+**Release decision remains NOT PRODUCTION READY.** Still outstanding: live SMS and payment provider sandbox tests, staging deployment and smoke tests, off-host backup restoration, operational monitoring/alerting, mobile/accessibility QA, legal review of consent and messaging requirements, restaurant-operator decisions on opening-hours/turnover/no-show policies, and an authorized restaurant pilot.
