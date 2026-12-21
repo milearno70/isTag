@@ -127,7 +127,7 @@ The current Draft PR head `ba60f6aa60bf6391696746dcfa5b7f45f158bb77` had Databas
 
 ## Phase 2 current-head remediation — 2026-12-21
 
-The following source-level controls are implemented on the Draft PR branch. CI status is recorded separately and must pass on the final code head before these items are marked verified.
+The following source-level controls are implemented on the Draft PR branch. Database integration, platform validation, production-configuration validation and Playwright E2E all passed on code commit `047ffaff0ea97ca94b2737a99f39b33fcc42dd55`.
 
 | Area | Implemented control | Verification evidence |
 |---|---|---|
