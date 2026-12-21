@@ -10,7 +10,8 @@ const ACTIVE_STATUSES = ["HELD", "CONFIRMED", "SEATED"] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function modifyTableReservation(reservationId: string, actor: ModificationActor, input: ReservationModification): Promise<Result> {
-  if (!DATE_RE.test(input.date) || new Date(input.date + "T00:00:00.000Z").toISOString().slice(0, 10) !== input.date ||
+  const parsedDate = DATE_RE.test(input.date) ? new Date(input.date + "T00:00:00.000Z") : new Date(Number.NaN);
+  if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== input.date ||
       !Number.isFinite(input.startsAt.getTime()) || !Number.isFinite(input.endsAt.getTime()) ||
       input.startsAt <= new Date() || input.endsAt <= input.startsAt ||
       !Number.isInteger(input.partySize) || input.partySize < 1 || input.partySize > 30) {
