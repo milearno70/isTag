@@ -463,12 +463,17 @@ export async function listPrismaAdminVenues(status?: "PENDING" | "APPROVED" | "R
   }));
 }
 
-export async function listPrismaAdminRefunds() {
-  const rows = await prisma.refund.findMany({
-    orderBy: { createdAt: "desc" },
-    include: { payment: { select: { provider: true } } },
-  });
-  return rows.map((refund) => ({
+export async function listPrismaAdminRefunds(input: { skip: number; take: number }) {
+  const [rows, total] = await Promise.all([
+    prisma.refund.findMany({
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: input.skip,
+      take: input.take,
+      include: { payment: { select: { provider: true } } },
+    }),
+    prisma.refund.count(),
+  ]);
+  const items = rows.map((refund) => ({
     id: refund.id,
     paymentId: refund.paymentId,
     provider: refund.payment.provider,
@@ -478,6 +483,7 @@ export async function listPrismaAdminRefunds() {
     processing: refund.status === "REQUESTED" && refund.payment.provider !== "stripe" ? "MANUAL_REQUIRED" as const : "AUTOMATIC" as const,
     createdAt: refund.createdAt.toISOString(),
   }));
+  return { items, total };
 }
 
 export async function listPrismaPartnerApplications() {
@@ -739,12 +745,17 @@ export async function updatePrismaPartnerPackage(user: User, packageId: string, 
 }
 
 
-export async function listPrismaAdminPayments() {
-  const rows = await prisma.payment.findMany({
-    orderBy: { createdAt: "desc" },
-    include: { refunds: { select: { amount: true, status: true } } },
-  });
-  return rows.map((payment) => {
+export async function listPrismaAdminPayments(input: { skip: number; take: number }) {
+  const [rows, total] = await Promise.all([
+    prisma.payment.findMany({
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: input.skip,
+      take: input.take,
+      include: { refunds: { select: { amount: true, status: true } } },
+    }),
+    prisma.payment.count(),
+  ]);
+  const items = rows.map((payment) => {
     const reservedRefunds = payment.refunds
       .filter((refund) => refund.status !== "REJECTED")
       .reduce((sum, refund) => sum + Number(refund.amount), 0);
@@ -757,6 +768,7 @@ export async function listPrismaAdminPayments() {
       createdAt: payment.createdAt.toISOString(),
     };
   });
+  return { items, total };
 }
 
 export async function processPrismaRefund(refundId: string) {
