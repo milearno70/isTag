@@ -124,3 +124,16 @@ The original readiness findings above describe the earlier audited baseline. On 
 **Verification status:** these branch changes are not considered verified until the latest Database integration, Production configuration, Restaurant Platform Validation and Playwright E2E workflows all pass. CI evidence from an earlier commit does not verify later changes.
 
 **Release decision remains NOT PRODUCTION READY.** Still outstanding: live SMS and payment provider sandbox tests, staging deployment and smoke tests, off-host backup restoration, operational monitoring/alerting, mobile/accessibility QA, legal review of consent and messaging requirements, restaurant-operator decisions on opening-hours/turnover/no-show policies, and an authorized restaurant pilot.
+
+
+## Latest branch verification addendum — 2026-12-21
+
+Latest Draft PR #13 head `2d2c1a76fc29a6d49244bfbd50d4af4ce427d138` passed all four GitHub Actions workflows:
+- Database integration checks — run `50814973625`.
+- Production configuration validation — run `50814973531`.
+- Restaurant Platform Validation — run `50814973535`.
+- Playwright E2E — run `50814973859`.
+
+The branch includes the reservation idempotency, waitlist expiry/promotion, QR check-in, cancellation, notification outbox/consent and mobile smoke-test changes described in PR #13. The CI result supersedes earlier statements in this report that current-head verification was still pending.
+
+**Release decision remains NOT PRODUCTION READY.** CI does not verify live Stripe/Epoint/Twilio accounts, public staging/DNS/TLS, off-host backup restore, physical-device/WCAG accessibility, legal approval or an authorized restaurant pilot. Those gates remain open. PR #13 is still Draft and unmerged.
