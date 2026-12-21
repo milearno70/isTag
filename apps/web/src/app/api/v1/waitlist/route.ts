@@ -15,11 +15,14 @@ export async function GET(request: NextRequest) {
   if (!dbUser) return NextResponse.json({ items: [] });
   const items = await prisma.waitlistEntry.findMany({
     where: { userId: dbUser.id },
-    include: { venue: { select: { id: true, name: true, slug: true, coverUrl: true } }, offeredTable: { select: { name: true, area: true } } },
+    include: { venue: { select: { id: true, name: true, slug: true, coverUrl: true, coverImageStatus: true } }, offeredTable: { select: { name: true, area: true } } },
     orderBy: { createdAt: "desc" },
     take: 30,
   });
-  return NextResponse.json({ items });
+  return NextResponse.json({ items: items.map(({ venue, ...entry }) => ({
+    ...entry,
+    venue: { ...venue, coverUrl: venue.coverImageStatus === "APPROVED" ? venue.coverUrl : null, coverImageStatus: undefined },
+  })) });
 }
 
 export async function POST(request: NextRequest) {
