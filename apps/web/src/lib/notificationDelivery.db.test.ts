@@ -63,6 +63,43 @@ describe.skipIf(!enabled)("PostgreSQL SMS worker concurrency", () => {
     await prisma.$disconnect();
   });
 
+  it("cancels queued work when SMS consent is revoked or the phone is unverified", async () => {
+    const optedOutDelivery = await createPendingDelivery();
+    const optedOutNotification = await prisma.notification.findUniqueOrThrow({
+      where: { id: optedOutDelivery.notificationId },
+      select: { userId: true },
+    });
+    await prisma.notificationPreference.update({
+      where: { userId: optedOutNotification.userId },
+      data: { smsEnabled: false, smsConsentAt: null, smsConsentSource: null },
+    });
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const optedOutResult = await processNotificationDeliveries(10);
+    expect(optedOutResult).toMatchObject({ attempted: 0, delivered: 0, retried: 0, dead: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    const cancelled = await prisma.notificationDelivery.findUnique({ where: { id: optedOutDelivery.id } });
+    expect(cancelled).toMatchObject({
+      status: "CANCELLED",
+      lastError: "RECIPIENT_OPTED_OUT_OR_UNVERIFIED",
+    });
+
+    const unverifiedDelivery = await createPendingDelivery();
+    const unverifiedNotification = await prisma.notification.findUniqueOrThrow({
+      where: { id: unverifiedDelivery.notificationId },
+      select: { userId: true },
+    });
+    await prisma.user.update({ where: { id: unverifiedNotification.userId }, data: { isVerified: false } });
+    const unverifiedResult = await processNotificationDeliveries(10);
+    expect(unverifiedResult.attempted).toBe(0);
+    const unverifiedCancelled = await prisma.notificationDelivery.findUnique({ where: { id: unverifiedDelivery.id } });
+    expect(unverifiedCancelled).toMatchObject({
+      status: "CANCELLED",
+      lastError: "RECIPIENT_OPTED_OUT_OR_UNVERIFIED",
+    });
+  });
+
   it("uses SKIP LOCKED so two simultaneous workers cannot claim the same delivery", async () => {
     const delivery = await createPendingDelivery();
     let releaseProvider!: (response: Response) => void;
