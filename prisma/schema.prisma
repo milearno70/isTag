@@ -278,8 +278,9 @@ model Booking {
   venue          Venue         @relation(fields: [venueId], references: [id], onDelete: Restrict)
   hall           Hall          @relation(fields: [hallId], references: [id], onDelete: Restrict)
   review         Review?
-  payments       Payment[]
-  refunds        Refund[]
+  payments        Payment[]
+  paymentAttempts PaymentAttempt[]
+  refunds         Refund[]
 
   @@unique([userId, idempotencyKey])
   @@index([hallId, eventDate, slot, status])
@@ -335,6 +336,24 @@ model Payment {
   @@index([bookingId])
   @@index([venueId, status])
   @@map("payments")
+}
+
+
+model PaymentAttempt {
+  id             String   @id @default(uuid()) @db.Uuid
+  bookingId      String   @map("booking_id") @db.Uuid
+  provider       String   @db.VarChar(60)
+  providerTxId   String?  @unique @map("provider_tx_id") @db.VarChar(160)
+  grossAmount    Decimal  @map("gross_amount") @db.Decimal(12, 2)
+  currency       String   @default("AZN") @db.Char(3)
+  status         String   @default("CREATED") @db.VarChar(20)
+  expiresAt      DateTime? @map("expires_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  booking        Booking  @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+
+  @@index([bookingId, provider, createdAt])
+  @@map("payment_attempts")
 }
 
 model Refund {
