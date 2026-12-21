@@ -158,6 +158,64 @@ test("concurrent identical table reservation requests replay the winning reserva
 });
 
 
+test("table availability reflects overlapping PostgreSQL reservations", async ({ page }, testInfo) => {
+  await page.goto("/reservations");
+  const future = new Date(Date.now() + (24 + testInfo.retry) * 24 * 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Baku",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(future);
+  const date = [
+    parts.find((part) => part.type === "year")?.value,
+    parts.find((part) => part.type === "month")?.value,
+    parts.find((part) => part.type === "day")?.value,
+  ].join("-");
+  const venueId = "00000000-0000-4000-8000-000000000005";
+  const startsAt = new Date(`${date}T19:00:00+04:00`).toISOString();
+  const endsAt = new Date(`${date}T21:00:00+04:00`).toISOString();
+
+  const readAvailability = () => page.evaluate(async ({ venueId, date }) => {
+    const query = new URLSearchParams({ date, partySize: "2", durationMinutes: "120" });
+    const response = await fetch(`/api/v1/venues/${venueId}/table-availability?${query}`);
+    return { status: response.status, body: await response.json() };
+  }, { venueId, date });
+
+  const before = await readAvailability();
+  expect(before.status).toBe(200);
+  const beforeSlot = before.body.slots.find((slot: { time: string }) => slot.time === "19:00");
+  expect(beforeSlot?.available).toBe(true);
+  expect(beforeSlot?.availableTables).toBe(1);
+
+  const key = `playwright-availability-${testInfo.retry}-${Date.now()}`;
+  const created = await page.evaluate(async ({ key, payload }) => {
+    const response = await fetch("/api/v1/table-reservations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+      body: JSON.stringify(payload),
+    });
+    return { status: response.status, body: await response.json() };
+  }, {
+    key,
+    payload: { venueId, date, startsAt, endsAt, partySize: 2, customerNote: "Availability regression test" },
+  });
+  expect(created.status).toBe(201);
+
+  const after = await readAvailability();
+  expect(after.status).toBe(200);
+  const afterSlot = after.body.slots.find((slot: { time: string }) => slot.time === "19:00");
+  expect(afterSlot?.available).toBe(false);
+  expect(afterSlot?.availableTables).toBe(0);
+
+  const cancelled = await page.evaluate(async (id) => {
+    const response = await fetch(`/api/v1/table-reservations/${id}/cancel`, { method: "POST" });
+    return { status: response.status, body: await response.json() };
+  }, created.body.id);
+  expect(cancelled.status).toBe(200);
+});
+
+
 test("concurrent waitlist joins deduplicate and customers can leave", async ({ page }, testInfo) => {
   await page.goto("/waitlist");
   const future = new Date(Date.now() + (19 + testInfo.retry) * 24 * 60 * 60 * 1000);
