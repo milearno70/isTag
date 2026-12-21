@@ -70,6 +70,16 @@ export async function POST(request: NextRequest) {
       data: { status: "SEATED" },
     });
     if (!seated.count) throw new Error("QR_CHECK_IN_RESERVATION_STATE_CHANGED");
+    await tx.tableReservationAudit.create({
+      data: {
+        reservationId: reservation.id,
+        actorUserId: dbUser.id,
+        action: "QR_CHECK_IN",
+        fromStatus: "CONFIRMED",
+        toStatus: "SEATED",
+        metadata: { source: "QR" },
+      },
+    });
     return { kind: "CHECKED_IN" as const };
   });
 
