@@ -140,6 +140,7 @@ model User {
   notifications Notification[]
   notificationPreference NotificationPreference?
   notificationDeliveryAudits NotificationDeliveryAudit[]
+  notificationConsentAudits NotificationConsentAudit[]
   waitlistEntries WaitlistEntry[]
   loyaltyAccount LoyaltyAccount?
   qrCheckIns QRCheckIn[] @relation("QRCheckedInBy")
@@ -491,6 +492,18 @@ model NotificationPreference {
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notification_preferences")
+}
+
+model NotificationConsentAudit {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  action    String   @db.VarChar(20)
+  source    String   @db.VarChar(40)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notification_consent_audits")
 }
 
 model NotificationDelivery {
