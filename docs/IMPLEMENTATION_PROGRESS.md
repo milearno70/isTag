@@ -187,7 +187,7 @@ No production migration, live provider payment/refund, staging deployment or pro
 - [x] Implement a database-enforced table turnover/cleaning buffer with trigger-maintained `blocked_until`, exclusion constraint, availability projection and regression tests.
 - [ ] Define and implement overnight restaurant hours with timezone boundary tests.
 - [ ] Implement a separate table-reservation payment/deposit/refund lifecycle before enabling table deposits.
-- [ ] Run all four CI workflows on the final Phase 3 application-code head and review any failures before marking the phase complete.
+- [x] Run all four CI workflows on the Phase 3 head; database integration, platform validation, production configuration and Playwright E2E all passed.
 - [ ] Obtain restaurant-operator approval for policy defaults and complete external staging/pilot gates.
 
 See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and limitations.
