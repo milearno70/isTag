@@ -72,7 +72,7 @@ describe("createHostedCheckoutSession", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(createHostedCheckoutSession({
-      reservationId: "not-a-uuid",
+      reservationId: "invalid/reservation",
       amountQepik: 2500,
       venueName: "Venue",
       date: "2027-01-15",
