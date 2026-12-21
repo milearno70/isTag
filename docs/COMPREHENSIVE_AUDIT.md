@@ -1,8 +1,9 @@
 # IS-TAG Comprehensive Product and Engineering Audit
 
 **Audit date:** 2026-12-21  
-**Audited ref:** `main`  
-**Audited commit:** `8d94f54530a145018ff575b127f82964ba0129c4`  
+**Baseline audited ref:** `main` at `8d94f54530a145018ff575b127f82964ba0129c4`  
+**Current branch revalidation:** `audit/product-transformation-2026-12` at `ba60f6aa60bf6391696746dcfa5b7f45f158bb77`  
+**Method:** baseline inventory plus branch-diff review, direct inspection of changed reservation/waitlist/availability/notification/payment handlers, Prisma schema/migrations, tests and current GitHub Actions. This is a source-and-CI audit, not a live penetration test or production/pilot validation.  
 **Method:** repository tree inventory, review of project and release reports, direct inspection of representative API handlers, Prisma schema/repositories, payment/authentication/Redis boundaries, deployment assets, tests and GitHub Actions runs. This is a source-and-CI audit, not a live production penetration test or an on-site restaurant pilot.
 
 ## 1. Executive assessment
@@ -133,3 +134,47 @@ The findings above are the historical baseline from the initial repository audit
 - **Consent enforcement:** worker claims re-check verification and current consent; pending or expired-lease jobs are cancelled if eligibility is lost.
 
 The current branch is still a Draft PR. Fresh CI for the latest branch head is the verification gate; implementation presence must not be reported as a passing test result until all four workflows pass. Live provider delivery, staging, backup restoration, accessibility and real restaurant pilot evidence remain external release gates.
+
+
+## 10. Current branch revalidation — 2026-12-21
+
+The findings in sections 3–7 describe the initial `main` baseline. They must not be read as though every original defect remains present on the current Draft PR branch. The current branch head inspected for this update is `ba60f6aa60bf6391696746dcfa5b7f45f158bb77`.
+
+| Finding | Current branch status | Evidence and remaining limitation |
+|---|---|---|
+| IS-P0-001 — same-key reservation idempotency race | **REMEDIATED; current-head E2E passed** | Transaction-scoped PostgreSQL advisory lock, canonical payload comparison, safe replay and mismatch conflict. Current-head Playwright run 50815902948 succeeded. |
+| IS-P0-002 — production/provider verification | **OPEN / BLOCKED externally** | No live staging/provider transaction evidence. Requires provider credentials and isolated infrastructure. |
+| IS-P1-001 — per-slot availability query amplification | **REMEDIATED; current-head DB and E2E workflows passed** | One date-bounded table/reservation read feeds in-memory half-open interval calculations. Unit and PostgreSQL-backed E2E coverage; current-head DB run 50815902820 and E2E run 50815902948 succeeded. |
+| IS-P1-002 — full smart seating optimizer | **PARTIALLY IMPLEMENTED** | Deterministic best-fit single-table allocation exists. Multi-table combinations, adjacency/area constraints, configurable turnover buffers, staff override audit and allocation explanations are not established. |
+| IS-P1-003 — duplicate active waitlist joins and customer leave | **REMEDIATED; current-head tests passed** | Partial unique index, safe duplicate-race replay and owner-scoped cancellation; cancellation releases an unaccepted hold transactionally. Current-head DB/E2E workflows succeeded. |
+| IS-P1-004 — promotion after offer expiry | **REMEDIATED in branch; current-head E2E passed** | Maintenance locks expired offers, expires matching holds and attempts FIFO promotion; retry marker handles temporary conflicts. Current-head E2E run 50815902948 succeeded. |
+| IS-P1-005 — customer waitlist leave endpoint | **REMEDIATED; current-head E2E passed** | Authenticated owner-scoped cancellation endpoint and repeated-cancel coverage. |
+| IS-P1-006 — overnight hours and turnover buffers | **OPEN** | Current availability implementation still uses same-day opening/closing bounds; no configured buffer policy verified. Requires product policy and migration/tests. |
+| IS-P1-007 — no-show grace policy | **OPEN / POLICY DEPENDENT** | Existing automatic no-show timing still needs agreement with restaurant operators and boundary/concurrency tests. |
+| IS-P1-008 — complete restaurant operational analytics | **PARTIALLY IMPLEMENTED** | Current API reports event/table reservation counts, successful gross payments and review aggregates. It does not establish all requested cancellation/no-show, table utilization, conversion, repeat-customer and waitlist-conversion metrics. |
+| IS-P1-009 — commission default reconciliation | **OPEN / VERIFY POLICY** | Audit baseline identified a mock-vs-PostgreSQL default mismatch. A product-approved commission policy and migration/reporting reconciliation are still required; do not infer a chosen commercial rate. |
+| IS-P1-010 — reliable notification delivery | **PARTIALLY REMEDIATED; current-head DB/E2E passed** | Transactional SMS outbox, explicit consent, verified-phone checks, bounded worker, retry/dead-letter, lease fencing and admin replay/consent audit are implemented. Current-head DB run 50815902820 and E2E run 50815902948 succeeded. External provider delivery remains unverified; semantics are at-least-once. |
+| IS-P1-011 — optional table deposits | **NOT IMPLEMENTED / PILOT DEPENDENT** | Table bookings are not evidenced as using an optional deposit lifecycle. Decide with pilot venues before implementing. |
+| IS-P1-012 — complete verified profile auditability | **PARTIALLY IMPLEMENTED** | Verification/profile/review foundations exist; completeness, moderation and decision audit requirements remain. |
+| IS-P1-013 — demand forecasting and distinct explainable recommendation engine | **NOT IMPLEMENTED as complete capabilities** | Do not equate the grounded assistant or basic best-fit allocation with a forecast or customer preference recommendation engine. |
+| IS-P2-001 — customer/partner booking history pagination | **PARTIALLY IMPLEMENTED** | Admin payment/refund pagination was added; this does not prove cursor pagination for every customer and partner reservation list. |
+| IS-P2-002 — end-to-end QR scanner UX | **PARTIALLY IMPLEMENTED** | Server-side QR check-in concurrency is protected; complete accessible QR rendering, staff camera scanner and fallback UX are not verified. |
+| IS-P2-003 — mobile/accessibility | **PARTIALLY IMPLEMENTED** | Narrow-width Playwright smoke test covers customer `/` and `/reservations` at 320/375/430px. It is not a full device matrix or WCAG 2.2 AA audit. |
+| IS-P2-004 — off-site backup restore | **NOT VERIFIED** | Runbooks and CI backup checks exist; no real off-host restore drill or measured RPO/RTO evidence. |
+| IS-P2-005 — commercial billing | **NOT IMPLEMENTED as a complete billing product** | Subscription entitlements/invoicing and approved pricing remain product/business decisions. |
+| IS-P2-006 — Azerbaijan legal review | **NOT VERIFIED** | Qualified local legal review is required; this report is not legal advice or compliance certification. |
+
+### Current-head CI snapshot
+
+At the time this addendum was written, the four workflows for `ba60f6aa60bf6391696746dcfa5b7f45f158bb77` were:
+
+- Database integration checks — **success**, run 50815902820.
+- Restaurant Platform Validation — **success**, run 50815902843.
+- Playwright E2E — **success**, run 50815902948.
+- Production configuration validation — **in progress**, run 50815902993.
+
+Therefore, current-head CI was **3/4 complete**, not fully green, at audit publication time. Do not state that all four current-head workflows passed until run 50815902993 completes successfully. The previous four-workflow success on application commit `2d2c1a76fc29a6d49244bfbd50d4af4ce427d138` remains historical evidence only.
+
+### Phase 1 conclusion
+
+The repository inventory, source-level audit, severity-ranked findings, security review, architecture documentation and progress record exist. The highest-priority source findings were cross-checked against the current branch and reclassified above. Remaining findings are explicit work items, policy decisions or external verification gates. **Phase 1 — audit deliverables: COMPLETED.** This does not mean all audit findings are fixed or that the platform is production-ready.

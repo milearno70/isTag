@@ -1,7 +1,8 @@
 # IS-TAG Security Review
 
 **Review date:** 2026-12-21  
-**Reviewed ref:** `main` at `8d94f54530a145018ff575b127f82964ba0129c4`  
+**Baseline reviewed ref:** `main` at `8d94f54530a145018ff575b127f82964ba0129c4`  
+**Branch revalidation:** `audit/product-transformation-2026-12` at `ba60f6aa60bf6391696746dcfa5b7f45f158bb77`  
 **Review type:** source-level security review plus CI evidence review. Not a penetration test or legal compliance certification.
 
 ## Executive conclusion
@@ -113,3 +114,8 @@ This addendum updates the historical findings above for the current Draft PR bra
 Additional notification controls now include append-only application-level consent and replay event records. The worker revalidates verified-phone state and consent at claim time. An already active provider request cannot be reliably recalled after opt-out. SMS delivery remains at-least-once; Twilio's basic Messages API does not provide an end-to-end idempotency guarantee in this implementation.
 
 The static authorization scanner remains a regression tripwire, not proof of complete resource-level authorization. The platform is **not security-cleared for production** until latest CI passes, live provider/staging testing and independent security review are completed.
+
+
+## Current-head CI evidence — 2026-12-21
+
+The current Draft PR head `ba60f6aa60bf6391696746dcfa5b7f45f158bb77` had Database integration checks, Restaurant Platform Validation and Playwright E2E completed successfully (runs 50815902820, 50815902843 and 50815902948). Production configuration validation (run 50815902993) was still in progress at the time of this update. Security review status therefore remains conditional on that final workflow and on the external checklist above. The branch changes are not merged or deployed.
