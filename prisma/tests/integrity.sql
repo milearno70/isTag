@@ -116,12 +116,19 @@ BEGIN
 
   INSERT INTO restaurant_tables(id,venue_id,name,capacity,min_capacity,updated_at)
     VALUES (rt,v,'Restaurant Table',4,1,now());
+  INSERT INTO table_reservation_policies(venue_id,turnover_buffer_minutes,updated_at)
+    VALUES (v,15,now());
   INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at)
     VALUES (tr,'IST-TABLE-1',u,v,rt,d+10,(d+10)::timestamp + time '18:00',(d+10)::timestamp + time '20:00',2,'CONFIRMED','table-test-1',now());
   PERFORM pg_temp.check_('restaurant table reservation persisted', EXISTS(SELECT 1 FROM table_reservations WHERE id=tr AND status='CONFIRMED'));
   PERFORM pg_temp.rejects('overlapping table reservation blocked','23P01',
     format('INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,%L,%L,2,%L,%L,now())',
       'IST-TABLE-OVERLAP',u2,v,rt,d+10,(d+10)::timestamp + time '19:00',(d+10)::timestamp + time '21:00','CONFIRMED','table-test-overlap'));
+  PERFORM pg_temp.rejects('turnover buffer blocks next table reservation','23P01',
+    format('INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,%L,%L,2,%L,%L,now())',
+      'IST-TABLE-BUFFER',u2,v,rt,d+10,(d+10)::timestamp + time '20:05',(d+10)::timestamp + time '21:05','CONFIRMED','table-test-buffer'));
+  PERFORM pg_temp.check_('turnover buffer is persisted on reservation',
+    (SELECT blocked_until = ends_at + interval '15 minutes' FROM table_reservations WHERE id=tr));
   PERFORM pg_temp.rejects('table capacity enforced','23514',
     format('INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,%L,%L,5,%L,%L,now())',
       'IST-TABLE-CAPACITY',u2,v,rt,d+11,(d+11)::timestamp + time '18:00',(d+11)::timestamp + time '20:00','CONFIRMED','table-test-capacity'));
