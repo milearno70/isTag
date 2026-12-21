@@ -25,6 +25,7 @@ export async function POST(
   if (data.acknowledgePossibleDuplicate !== true) {
     return apiError(422, "DUPLICATE_RISK_ACK_REQUIRED", "Provider timeout-dan sonra SMS artıq çatmış ola bilər. Mümkün təkrar göndəriş riski təsdiqlənməlidir.");
   }
+  const replayReason = data.reason.trim();
 
   try {
     const replayed = await prisma.$transaction(async (tx) => {
@@ -49,7 +50,7 @@ export async function POST(
           deliveryId: delivery.id,
           actorUserId: auth.user.id,
           action: "MANUAL_REPLAY",
-          reason: data.reason.trim(),
+          reason: replayReason,
           previousStatus: delivery.status,
           previousAttempts: delivery.attempts,
           previousError: delivery.lastError,
