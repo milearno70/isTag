@@ -593,7 +593,7 @@ test("expired waitlist offer is promoted once to the oldest compatible waiter un
 
 test("customer SMS opt-in creates transactional outbox jobs and opt-out suppresses future jobs", async ({ page }) => {
   const db = new PrismaClient();
-  const phone = "+994501112233";
+  const phone = "+994501234567";
   const createdNotificationIds: string[] = [];
   let previousPreference: { smsEnabled: boolean; smsConsentAt: Date | null; smsConsentSource: string | null } | null = null;
   let userId: string | null = null;
