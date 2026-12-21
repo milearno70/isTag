@@ -24,7 +24,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!dbUser) return error("USER_NOT_FOUND", "Partnyor hesabı tapılmadı.", 404);
   const venue = await prisma.venue.findFirst({
     where: { id: venueId, OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] },
-    select: { id: true, name: true, description: true, district: true, address: true, phone: true, website: true, coverUrl: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true, verifiedAt: true },
+    select: { id: true, name: true, description: true, district: true, address: true, phone: true, website: true, coverUrl: true, coverImageStatus: true, coverImageRejectionReason: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true, verifiedAt: true },
   });
   if (!venue) return error("FORBIDDEN", "Bu restoranın profilini görmək icazəniz yoxdur.", 403);
   return NextResponse.json({ venue });
@@ -40,7 +40,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!dbUser) return error("USER_NOT_FOUND", "Partnyor hesabı tapılmadı.", 404);
   const venue = await prisma.venue.findFirst({
     where: { id: venueId, OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] },
-    select: { id: true },
+    select: { id: true, coverUrl: true },
   });
   if (!venue) return error("FORBIDDEN", "Bu restoranın profilini dəyişmək icazəniz yoxdur.", 403);
 
@@ -76,7 +76,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   if ("coverUrl" in input) {
     if (input.coverUrl !== null && (typeof input.coverUrl !== "string" || input.coverUrl.length > 500 || !/^https:\/\//i.test(input.coverUrl))) return error("INVALID_COVER_URL", "Şəkil linki HTTPS olmalıdır.", 422);
-    data.coverUrl = input.coverUrl;
+    const nextCoverUrl = input.coverUrl as string | null;
+    data.coverUrl = nextCoverUrl;
+    if (nextCoverUrl !== venue.coverUrl) {
+      data.coverImageStatus = nextCoverUrl ? "PENDING" : "APPROVED";
+      data.coverImageRejectionReason = null;
+      data.coverImageReviewedAt = null;
+      data.coverImageReviewer = { disconnect: true };
+    }
   }
   if ("priceLevel" in input) {
     if (input.priceLevel !== null && (!Number.isInteger(input.priceLevel) || Number(input.priceLevel) < 1 || Number(input.priceLevel) > 4)) return error("INVALID_PRICE_LEVEL", "Qiymət səviyyəsi 1-4 aralığında olmalıdır.", 422);
@@ -96,7 +103,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const updated = await prisma.venue.update({ where: { id: venueId }, data, select: {
     id: true, name: true, description: true, district: true, address: true, phone: true, website: true,
-    coverUrl: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true,
+    coverUrl: true, coverImageStatus: true, coverImageRejectionReason: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true,
   } });
   return NextResponse.json({ venue: updated });
 }
