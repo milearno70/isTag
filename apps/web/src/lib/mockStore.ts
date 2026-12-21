@@ -1523,8 +1523,10 @@ export function verifyAdminVenue(
   return { status: 200, venue: { ...venue } };
 }
 
-export function listAdminVenueVerificationAudits(venueId: string): MockVenueVerificationAudit[] {
-  return (getStore().verificationAudits.get(venueId) ?? []).map((event) => ({ ...event, actor: { ...event.actor } }));
+export function listAdminVenueVerificationAudits(venueId: string): MockVenueVerificationAudit[] | null {
+  const store = getStore();
+  if (!store.adminVenues.some((venue) => venue.id === venueId)) return null;
+  return (store.verificationAudits.get(venueId) ?? []).map((event) => ({ ...event, actor: { ...event.actor } }));
 }
 
 export function setAdminVenueCommission(
