@@ -266,3 +266,20 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **Exact next action:** inspect partner/customer reservation response shapes and staff/owner authorization patterns. Add an append-only internal-note model scoped to reservation and venue, with author and timestamp, migration, partner-only create/list endpoints and partner UI. Ensure customer reservation APIs and public responses never select or serialize internal note content. Test cross-venue denial, customer denial, note length validation, author attribution and no leakage to customer APIs.
 - **Unfinished changes:** none. Latest application commit `5154e6536d6304318875cefc7673d63770b3d031`; docs update follows separately.
 - **Release posture:** not production-ready; external provider, staging, legal and pilot gates remain open.
+
+
+## P1 — internal staff reservation notes (2026-12-21)
+
+- **Status: IMPLEMENTED; CI 3/4 passed, production configuration workflow pending at checkpoint.** Application commit: `8d1af2175c399465b4663c44ec53c02b7dcc71c7`.
+- Added additive migration `20261221250000_table_reservation_internal_notes` and Prisma model `TableReservationInternalNote`. Notes are append-only, max 2,000 characters, with reservation, author and timestamp; indexes support reservation/author history.
+- Added partner-only `GET/POST /api/v1/partner/table-reservations/:reservationId/notes`. Requests require a partner session and database `VENUE_ADMIN` or `VENUE_STAFF` role, then verify the actor owns or is assigned to the reservation venue. POST locks the reservation row, creates the note and writes an `INTERNAL_NOTE_ADDED` audit event with note ID (not note text) in one serializable transaction. GET returns at most the latest 100 notes.
+- Partner reservation cards now have a private notes panel with author/time display and a 2,000-character input. Customer reservation GET/PATCH responses do not select or serialize internal notes; E2E verifies customer response has no note field/content and an unrelated partner receives 403.
+- **Rollback:** revert routes/service/UI only; preserve note rows and audit history. Do not drop the notes table as a code rollback. Existing reservations are unaffected. No existing user data was rewritten.
+- **Tests:** four service tests cover authorized list, append-only create/audit, cross-venue denial and body validation. Playwright E2E 25 passed on commit `8d1af2175c399465b4663c44ec53c02b7dcc71c7`. Database integration and Platform validation passed; Production configuration validation was still pending when this checkpoint was written.
+
+## Session checkpoint — next P1 item
+
+- **Current next item:** partner reservation dashboard calendar, filters, history and cursor pagination; customer reservation history pagination.
+- **Exact next action:** inspect current GET query shapes and UI. Preserve current response compatibility while adding bounded cursor pagination and date/time/status/party-size filters for partner history and customer history. Add a calendar view based on venue timezone, loading/empty/error states, stable ordering and index-backed query plans. Add tests for cursor stability, invalid filters, tenant scoping, no duplicate/omitted rows across pages and customer ownership.
+- **Unfinished changes:** none. Latest application commit `8d1af2175c399465b4663c44ec53c02b7dcc71c7`; documentation update follows separately.
+- **Release posture:** not production-ready; external provider, staging, legal and pilot gates remain open.
