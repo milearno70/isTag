@@ -172,3 +172,21 @@ Current-head CI at this update: Database integration checks success (50815902820
   - Playwright E2E: [50827581134](https://github.com/milearno70/isTag/actions/runs/50827581134) — customer, partner and admin browser tests passed.
 
 No production migration, live provider payment/refund, staging deployment or production deployment was performed. Draft PR #13 remains unmerged.
+
+## Phase 3 — reservation domain separation (in progress)
+
+- [x] Confirm and preserve separate event/hall `Booking` and restaurant `TableReservation` aggregates; event slot/menu/deposit logic is not merged into restaurant table logic.
+- [x] Add separate `TableReservationPolicy` model and PostgreSQL migration; keep event `CancellationPolicy` independent.
+- [x] Add partner-scoped GET/PUT API for restaurant-specific duration, no-show grace and customer cancellation cutoff.
+- [x] Enforce configured duration bounds in table availability and reservation creation; use the policy default when availability is requested without an explicit duration.
+- [x] Enforce no-show grace from reservation start and customer cancellation cutoff; partner staff retain a pre-start cancellation override.
+- [x] Add pure policy helper boundary tests.
+- [ ] Add dedicated partner UI and customer-facing policy disclosure.
+- [ ] Align scheduled no-show maintenance with the per-venue grace setting.
+- [ ] Implement a database-enforced table turnover/cleaning buffer.
+- [ ] Define and implement overnight restaurant hours with timezone boundary tests.
+- [ ] Implement a separate table-reservation payment/deposit/refund lifecycle before enabling table deposits.
+- [ ] Run all four CI workflows on the final Phase 3 application-code head and review any failures before marking the phase complete.
+- [ ] Obtain restaurant-operator approval for policy defaults and complete external staging/pilot gates.
+
+See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and limitations.
