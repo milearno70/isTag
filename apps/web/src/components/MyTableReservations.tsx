@@ -63,7 +63,7 @@ export function MyTableReservations() {
     setBusy(false);
   }, [user, headers, from, to, statusFilter, partySizeFilter, startsAfter, startsBefore]);
 
-  useEffect(() => { if (user) void Promise.resolve().then(load); }, [user, load]);
+  useEffect(() => { if (user) void Promise.resolve().then(() => load()); }, [user, load]);
 
   async function cancel(id: string) {
     const response = await fetch(`/api/v1/table-reservations/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: await headers() });
