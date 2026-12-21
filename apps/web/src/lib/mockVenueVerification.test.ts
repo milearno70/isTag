@@ -14,7 +14,9 @@ describe("mock venue verification audit", () => {
     expect(result.status).toBe(200);
     if (result.status !== 200) return;
     expect(result.venue.status).toBe("REJECTED");
-    expect(listAdminVenueVerificationAudits(venueId)[0]).toMatchObject({
+    const history = listAdminVenueVerificationAudits(venueId);
+    if (!history) throw new Error("Expected mock venue verification history.");
+    expect(history[0]).toMatchObject({
       venueId,
       previousStatus: "PENDING",
       newStatus: "REJECTED",
