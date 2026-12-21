@@ -40,6 +40,11 @@ export async function GET(request: NextRequest) {
   if (partySizeRaw !== null && (!Number.isInteger(partySize) || partySize! < 1 || partySize! > 30)) {
     return error("INVALID_PARTY_SIZE", "Qonaq sayı 1-30 aralığında tam ədəd olmalıdır.", 400);
   }
+  const startsAfterRaw = params.get("startsAfter");
+  const startsBeforeRaw = params.get("startsBefore");
+  const startsAfter = startsAfterRaw ? new Date(startsAfterRaw) : undefined;
+  const startsBefore = startsBeforeRaw ? new Date(startsBeforeRaw) : undefined;
+  if ((startsAfterRaw && Number.isNaN(startsAfter?.getTime())) || (startsBeforeRaw && Number.isNaN(startsBefore?.getTime())) || (startsAfter && startsBefore && startsAfter > startsBefore)) return error("INVALID_TIME_RANGE", "Başlama vaxtı aralığı düzgün deyil.", 400);
   const venueId = params.get("venueId") || undefined;
   const venueIds = venues.map((venue) => venue.id);
   if (venueId && !venueIds.includes(venueId)) return error("FORBIDDEN", "Bu restoran üzrə rezervasiyalara giriş icazəniz yoxdur.", 403);
@@ -54,6 +59,7 @@ export async function GET(request: NextRequest) {
     ...(from || to ? { reservationDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
     ...(status ? { status: status as "HELD" | "CONFIRMED" | "SEATED" | "COMPLETED" | "CANCELLED" | "EXPIRED" | "NO_SHOW" } : {}),
     ...(partySize ? { partySize } : {}),
+    ...(startsAfter || startsBefore ? { startsAt: { ...(startsAfter ? { gte: startsAfter } : {}), ...(startsBefore ? { lte: startsBefore } : {}) } } : {}),
     ...(cursor ? { AND: [reservationCursorWhere(cursor, "asc")] } : {}),
   };
   const rows = await prisma.tableReservation.findMany({
