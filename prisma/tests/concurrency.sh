@@ -38,7 +38,7 @@ expect "block vs booking race x20: overlaps" 0 "$(q "select count(*) from bookin
 q "delete from refunds where booking_id in (select id from bookings where hall_id='$H'); delete from payments where booking_id in (select id from bookings where hall_id='$H'); delete from bookings where hall_id='$H'; delete from venues where id='$V'; delete from users where id='$U'" >/dev/null
 exit $fail
  "$tmp"/* | wc -l)"
-expect "concurrent refund aggregate is capped at captured amount" 30 "$(q "select coalesce(sum(amount),0) from refunds where payment_id='$P' and status <> 'REJECTED'")"
+expect "concurrent refund aggregate is capped at captured amount" 30.00 "$(q "select coalesce(sum(amount),0) from refunds where payment_id='$P' and status <> 'REJECTED'")"
 
 for i in $(seq 1 20); do
   d=$(day $((100+i)))
