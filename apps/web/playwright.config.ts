@@ -23,7 +23,7 @@ export default defineConfig({
     { name: "customer", testMatch: /customer\.spec\.ts/ },
     { name: "partner", testMatch: /partner\.spec\.ts/ },
     { name: "admin", testMatch: /admin.*\.spec\.ts/ },
-    { name: "mobile", testMatch: /mobile\.spec\.ts/, use: { ...devices["iPhone 13"] } },
+    { name: "mobile", testMatch: /mobile\.spec\.ts/, use: { ...devices["iPhone 13"], browserName: "chromium" } },
   ],
   webServer: {
     command: "npm run dev",
