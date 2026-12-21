@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { processNotificationDeliveries } from "@/lib/notificationDelivery";
 
 export async function POST(request: NextRequest) {
   const secret = process.env.CRON_SECRET?.trim();
@@ -284,6 +285,8 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const notificationDeliveries = await processNotificationDeliveries(25);
+
   return NextResponse.json({
     ok: true,
     expiredEventBookingHolds: Number(expired[0]?.count ?? 0),
@@ -294,6 +297,7 @@ export async function POST(request: NextRequest) {
     completedTableReservations: completedTableReservations.count,
     noShowReservations,
     loyaltyRewardsIssued,
+    notificationDeliveries,
     pointsPerCompletedVisit: pointsPerVisit,
     executedAt: new Date().toISOString(),
   });
