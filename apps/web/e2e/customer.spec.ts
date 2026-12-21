@@ -516,10 +516,41 @@ test("expired waitlist offer is promoted once to the oldest compatible waiter un
         idempotencyKey: `waitlist:${expiredEntry.id}`,
       },
     });
+    const competingReservation = await db.tableReservation.create({
+      data: {
+        bookingCode: `IST-CF-${expiredEntry.id.slice(0, 8).toUpperCase()}`,
+        userId: originalUser.id,
+        venueId,
+        tableId,
+        reservationDate,
+        startsAt,
+        endsAt,
+        partySize: 2,
+        status: "CONFIRMED",
+        idempotencyKey: `waitlist-conflict:${expiredEntry.id}`,
+      },
+    });
 
     await page.goto("/");
     const secret = process.env.CRON_SECRET;
     expect(secret).toBeTruthy();
+    const firstPass = await page.evaluate(async (cronSecret) => {
+      const response = await fetch("/api/v1/internal/maintenance", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${cronSecret}` },
+      });
+      return { status: response.status, body: await response.json() };
+    }, secret!);
+    expect(firstPass.status).toBe(200);
+    const pendingAfterConflict = await db.waitlistEntry.findUniqueOrThrow({ where: { id: expiredEntry.id } });
+    expect(pendingAfterConflict.status).toBe("OFFERED");
+    expect(pendingAfterConflict.offeredTableId).toBe(tableId);
+    expect(await db.tableReservation.findUnique({ where: { idempotencyKey: `waitlist:${firstEntry.id}` } })).toBeNull();
+
+    await db.tableReservation.update({
+      where: { id: competingReservation.id },
+      data: { status: "CANCELLED" },
+    });
     const responses = await page.evaluate(async (cronSecret) => {
       const call = async () => {
         const response = await fetch("/api/v1/internal/maintenance", {
@@ -553,6 +584,7 @@ test("expired waitlist offer is promoted once to the oldest compatible waiter un
       where: { idempotencyKey: { in: [`waitlist:${firstEntry.id}`, `waitlist:${secondEntry.id}`] } },
     });
     expect(createdForWaiters).toBe(1);
+    await db.tableReservation.delete({ where: { id: competingReservation.id } });
   } finally {
     await db.$disconnect();
   }
