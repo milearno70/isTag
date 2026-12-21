@@ -242,15 +242,17 @@ export async function POST(request: NextRequest) {
     });
     if (changed.count) {
       noShowReservations += 1;
-      await prisma.notification.create({
-        data: {
-          userId: candidate.userId,
-          type: "BOOKING_UPDATE",
-          title: "Rezervasiya no-show kimi qeyd edildi",
-          body: `Rezervasiya başlanğıcından ${graceMinutes} dəqiqəlik check-in güzəşti bitdi və restoran check-in qeydə almadı.`,
-          data: { tableReservationId: candidate.id, bookingCode: candidate.bookingCode },
-        },
-      });
+      if (candidate.userId) {
+        await prisma.notification.create({
+          data: {
+            userId: candidate.userId,
+            type: "BOOKING_UPDATE",
+            title: "Rezervasiya no-show kimi qeyd edildi",
+            body: `Rezervasiya başlanğıcından ${graceMinutes} dəqiqəlik check-in güzəşti bitdi və restoran check-in qeydə almadı.`,
+            data: { tableReservationId: candidate.id, bookingCode: candidate.bookingCode },
+          },
+        });
+      }
     }
   }
 
@@ -259,18 +261,20 @@ export async function POST(request: NextRequest) {
     ? configuredPoints
     : 10;
   const rewardCandidates = await prisma.tableReservation.findMany({
-    where: { status: "COMPLETED", loyaltyTransaction: { is: null } },
+    where: { status: "COMPLETED", userId: { not: null }, loyaltyTransaction: { is: null } },
     select: { id: true, userId: true },
     take: 500,
     orderBy: { endsAt: "asc" },
   });
   let loyaltyRewardsIssued = 0;
   for (const visit of rewardCandidates) {
+    const customerUserId = visit.userId;
+    if (!customerUserId) continue;
     try {
       const issued = await prisma.$transaction(async (tx) => {
         const account = await tx.loyaltyAccount.upsert({
-          where: { userId: visit.userId },
-          create: { userId: visit.userId },
+          where: { userId: customerUserId },
+          create: { userId: customerUserId },
           update: {},
         });
         const existing = await tx.loyaltyTransaction.findUnique({
