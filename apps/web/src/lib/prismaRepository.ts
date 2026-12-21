@@ -621,7 +621,6 @@ export async function reviewPrismaVenueCoverImage(
     if (!existing.coverUrl) return { status: 409 as const, code: "NO_COVER_IMAGE", message: "Yoxlanılacaq örtük şəkli yoxdur." };
     if (existing.coverImageStatus !== "PENDING") return { status: 409 as const, code: "NOT_PENDING", message: "Yalnız yoxlama gözləyən şəkillər üzrə qərar verilə bilər." };
     const nextStatus = decision === "APPROVE" ? "APPROVED" as const : "REJECTED" as const;
-    if (existing.coverImageStatus === nextStatus) return { status: 409 as const, code: "ALREADY_DECIDED", message: `Şəkil artıq "${nextStatus}" statusundadır.` };
 
     const updated = await tx.venue.update({
       where: { id: venueId },
