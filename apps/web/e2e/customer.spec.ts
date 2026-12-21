@@ -1,3 +1,4 @@
+import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 test.use({ storageState: "e2e/.auth/customer.json" });
@@ -420,5 +421,129 @@ test("OTP request and verification enforce Redis resend and attempt limits", asy
     expect(locked.body.code).toBe("TOO_MANY_ATTEMPTS");
   } finally {
     await context.close();
+  }
+});
+
+
+test("expired waitlist offer is promoted once to the oldest compatible waiter under concurrent maintenance", async ({ page }, testInfo) => {
+  const db = new PrismaClient();
+  const venueId = "00000000-0000-4000-8000-000000000005";
+  const tableId = "00000000-0000-4000-8300-000000000005";
+  const suffix = `${testInfo.retry}-${Date.now()}`;
+  const future = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Baku",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(future);
+  const date = [
+    parts.find((part) => part.type === "year")?.value,
+    parts.find((part) => part.type === "month")?.value,
+    parts.find((part) => part.type === "day")?.value,
+  ].join("-");
+  const reservationDate = new Date(`${date}T00:00:00.000Z`);
+  const startsAt = new Date(`${date}T19:00:00+04:00`);
+  const endsAt = new Date(`${date}T20:00:00+04:00`);
+  const expiredAt = new Date(Date.now() - 60_000);
+
+  try {
+    const [originalUser, firstWaiter, secondWaiter] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { phone: "+994501112233" }, select: { id: true } }),
+      db.user.findUniqueOrThrow({ where: { phone: "+994501234567" }, select: { id: true } }),
+      db.user.findUniqueOrThrow({ where: { phone: "+994501112244" }, select: { id: true } }),
+    ]);
+
+    const expiredEntry = await db.waitlistEntry.create({
+      data: {
+        userId: originalUser.id,
+        venueId,
+        offeredTableId: tableId,
+        reservationDate,
+        requestedStart: startsAt,
+        requestedEnd: endsAt,
+        partySize: 2,
+        status: "OFFERED",
+        offerExpiresAt: expiredAt,
+      },
+    });
+    const firstEntry = await db.waitlistEntry.create({
+      data: {
+        userId: firstWaiter.id,
+        venueId,
+        reservationDate,
+        requestedStart: startsAt,
+        requestedEnd: endsAt,
+        partySize: 2,
+        status: "WAITING",
+        createdAt: new Date(Date.now() - 2_000),
+      },
+    });
+    const secondEntry = await db.waitlistEntry.create({
+      data: {
+        userId: secondWaiter.id,
+        venueId,
+        reservationDate,
+        requestedStart: startsAt,
+        requestedEnd: endsAt,
+        partySize: 2,
+        status: "WAITING",
+        createdAt: new Date(Date.now() - 1_000),
+      },
+    });
+    await db.tableReservation.create({
+      data: {
+        bookingCode: `IST-WL-${expiredEntry.id.slice(0, 8).toUpperCase()}`,
+        userId: originalUser.id,
+        venueId,
+        tableId,
+        reservationDate,
+        startsAt,
+        endsAt,
+        partySize: 2,
+        status: "HELD",
+        expiresAt: expiredAt,
+        idempotencyKey: `waitlist:${expiredEntry.id}`,
+      },
+    });
+
+    await page.goto("/");
+    const secret = process.env.CRON_SECRET;
+    expect(secret).toBeTruthy();
+    const responses = await page.evaluate(async (cronSecret) => {
+      const call = async () => {
+        const response = await fetch("/api/v1/internal/maintenance", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${cronSecret}` },
+        });
+        return { status: response.status, body: await response.json() };
+      };
+      return Promise.all([call(), call()]);
+    }, secret!);
+
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    const [expiredAfter, firstAfter, secondAfter, promotedReservation, oldReservation] = await Promise.all([
+      db.waitlistEntry.findUniqueOrThrow({ where: { id: expiredEntry.id } }),
+      db.waitlistEntry.findUniqueOrThrow({ where: { id: firstEntry.id } }),
+      db.waitlistEntry.findUniqueOrThrow({ where: { id: secondEntry.id } }),
+      db.tableReservation.findUnique({ where: { idempotencyKey: `waitlist:${firstEntry.id}` } }),
+      db.tableReservation.findUniqueOrThrow({ where: { idempotencyKey: `waitlist:${expiredEntry.id}` } }),
+    ]);
+
+    expect(expiredAfter.status).toBe("EXPIRED");
+    expect(oldReservation.status).toBe("EXPIRED");
+    expect(firstAfter.status).toBe("OFFERED");
+    expect(firstAfter.offeredTableId).toBe(tableId);
+    expect(firstAfter.offerExpiresAt?.getTime()).toBeGreaterThan(Date.now());
+    expect(secondAfter.status).toBe("WAITING");
+    expect(promotedReservation?.status).toBe("HELD");
+    expect(promotedReservation?.tableId).toBe(tableId);
+
+    const createdForWaiters = await db.tableReservation.count({
+      where: { idempotencyKey: { in: [`waitlist:${firstEntry.id}`, `waitlist:${secondEntry.id}`] } },
+    });
+    expect(createdForWaiters).toBe(1);
+  } finally {
+    await db.$disconnect();
   }
 });
