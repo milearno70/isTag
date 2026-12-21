@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { isCustomerCancellationWindowClosed } from "@/lib/tableReservationPolicy";
 
 function error(code: string, message: string, status: number) {
   return NextResponse.json({ code, message, details: [] }, { status });
@@ -33,7 +34,7 @@ export async function POST(
     const policy = await prisma.tableReservationPolicy.findUnique({ where: { venueId: reservation.venueId } });
     const cutoffMinutes = policy?.customerCancellationCutoffMinutes ?? 60;
     const cancellationDeadline = new Date(reservation.startsAt.getTime() - cutoffMinutes * 60_000);
-    if (now >= cancellationDeadline) {
+    if (isCustomerCancellationWindowClosed(reservation.startsAt, now, cutoffMinutes)) {
       return error("CANCELLATION_WINDOW_CLOSED", `Müştəri ləğvi rezervasiya başlamazdan ən azı ${cutoffMinutes} dəqiqə əvvəl edilməlidir. Restoran əməkdaşı rezervasiyanı idarə edə bilər.`, 409);
     }
   }
