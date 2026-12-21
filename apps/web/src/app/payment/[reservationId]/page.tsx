@@ -134,9 +134,7 @@ export default function PaymentGatewayPage() {
       if (data.refundQueued) {
         setRefundQueued(true);
         if (data.bookingStatus === "EXPIRED") {
-          if (data.bookingStatus === "EXPIRED") {
           setReservation((prev) => (prev ? { ...prev, status: "EXPIRED" } : prev));
-        }
         }
         return;
       }
@@ -235,10 +233,12 @@ export default function PaymentGatewayPage() {
         );
         return;
       }
-      const data = (await res.json().catch(() => ({}))) as { refundQueued?: boolean; refundQueued?: boolean; bookingStatus?: string };
-      if (data.refundQueued || data.refundQueued) {
+      const data = (await res.json().catch(() => ({}))) as { refundQueued?: boolean; lateRefundQueued?: boolean; bookingStatus?: string };
+      if (data.refundQueued || data.lateRefundQueued) {
         setRefundQueued(true);
-        setReservation((prev) => (prev ? { ...prev, status: "EXPIRED" } : prev));
+        if (data.bookingStatus === "EXPIRED") {
+          setReservation((prev) => (prev ? { ...prev, status: "EXPIRED" } : prev));
+        }
         return;
       }
       router.push(`/reservations/${encodeURIComponent(reservationId)}`);
