@@ -37,6 +37,9 @@
 - [x] Add customer waitlist leave/cancel endpoint.
 - [x] Implement maintenance-time expiry handling that locks expired offers with `FOR UPDATE SKIP LOCKED`, expires the matching temporary table hold, and attempts a FIFO promotion to the next compatible waiter on the same table/interval.
 - [x] Serialize customer offer acceptance against maintenance expiry by locking the same waitlist row before confirming the HELD reservation; stale offers are expired consistently.
+- [x] Keep an expired offer as a retry marker when another active reservation temporarily occupies its table; maintenance can retry promotion after that reservation clears.
+- [x] Exclude waitlist holds from the global HELD-expiry update so maintenance and customer acceptance follow the same waitlist-row-then-reservation lock order.
+- [x] Extend the PostgreSQL-backed browser scenario to verify a conflicting reservation delays promotion, then cancellation allows FIFO promotion under concurrent maintenance.
 - [ ] Add and pass PostgreSQL concurrency/integration coverage for simultaneous maintenance runs, multiple waiters, and conflicting reservations; do not treat the promotion feature as fully verified until these tests pass.
 - [x] Optimize availability calculation to avoid one database count query per time slot; one bounded relation query now feeds all 30-minute slot calculations.
 - [ ] Define overnight opening hours, turnover buffers and no-show grace with restaurant operators.
