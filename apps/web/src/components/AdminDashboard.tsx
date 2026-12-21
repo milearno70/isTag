@@ -36,6 +36,7 @@ interface NotificationDelivery {
   providerMessageId: string | null;
   lastError: string | null;
   createdAt: string;
+  updatedAt: string;
   notification: { id: string; type: string; title: string; createdAt: string };
   auditEvents: Array<{ id: string; action: string; reason: string; previousStatus: DeliveryStatus; previousAttempts: number; createdAt: string; actor: { name: string } }>;
 }
