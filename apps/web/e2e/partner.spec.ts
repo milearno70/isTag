@@ -234,7 +234,7 @@ test("partner can register a walk-in and see the guest in the reservation list",
     const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(weekdayName);
     const response = await fetch(`/api/v1/partner/venues/${venueId}/opening-hours`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ hours: [{ weekday, isClosed: false, opensAt: "00:00", closesAt: "23:59" }] }),
+      body: JSON.stringify({ hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, isClosed: false, opensAt: "12:00", closesAt: "11:59" })) }),
     });
     return response.status;
   }, venueId);
