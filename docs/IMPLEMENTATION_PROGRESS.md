@@ -125,3 +125,17 @@ The maintenance handler now processes expired waitlist offers individually. The 
 - Added unit coverage for Stripe Checkout idempotency, trusted redirect validation, amount validation and sandbox isolation, plus E2E coverage for admin pagination boundaries.
 
 **Validation caveat:** the previous head's Playwright run exposed the waitlist expiry race. The current head includes the fix and additional coverage; its fresh CI result is still required before closing the finding. Live Stripe/Epoint sandbox tests remain outstanding.
+
+
+## Latest head verification — 2026-12-21
+
+- Latest branch head: `2d2c1a76fc29a6d49244bfbd50d4af4ce427d138`.
+- All four required GitHub Actions workflows passed on this exact head:
+  - Database integration checks — run `50814973625`.
+  - Production configuration validation — run `50814973531`.
+  - Restaurant Platform Validation — run `50814973535`.
+  - Playwright E2E — run `50814973859`.
+- The Playwright mobile project explicitly selects Chromium with the iPhone 13 device/viewport profile, matching the browser installed in CI.
+- The previously noted waitlist expiry/promotion and acceptance race fix is included in this head and the current full E2E workflow passed.
+- This is CI evidence from disposable GitHub Actions environments, not proof of live provider, staging, physical-device, off-host recovery or pilot execution.
+- Draft PR #13 remains open and unmerged. No production deployment or live payment/refund was performed.
