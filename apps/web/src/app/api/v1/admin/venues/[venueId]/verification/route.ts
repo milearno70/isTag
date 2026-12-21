@@ -23,7 +23,9 @@ export async function GET(
   if (!isPrismaPersistenceEnabled()) {
     const { venueId } = await params;
     if (!UUID_PATTERN.test(venueId)) return apiError(400, "INVALID_VENUE_ID", "Məkan identifikatoru düzgün deyil.");
-    return NextResponse.json({ items: listAdminVenueVerificationAudits(venueId) });
+    const items = listAdminVenueVerificationAudits(venueId);
+    if (!items) return apiError(404, "NOT_FOUND", "Məkan tapılmadı.");
+    return NextResponse.json({ items });
   }
   const databaseAdmin = await getDatabaseAdmin(auth.user.phone);
   if (!databaseAdmin) return apiError(403, "FORBIDDEN", "Verifikasiya audit tarixçəsinə giriş üçün administrator bazada təsdiqlənməlidir.");
