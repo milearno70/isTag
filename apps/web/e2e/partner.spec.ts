@@ -350,4 +350,19 @@ test("partner can register a walk-in and see the guest in the reservation list",
   expect(list.status).toBe(200);
   expect(list.body.items.some((item: { id: string; customerName: string | null }) =>
     item.id === result.body.reservation.id && item.customerName === "E2E Walk-in Guest")).toBe(true);
+
+  const filteredHistory = await page.evaluate(async ({ venueId }) => {
+    const response = await fetch(`/api/v1/partner/table-reservations?venueId=${venueId}&partySize=2&status=SEATED&pageSize=1`);
+    return { status: response.status, body: await response.json() };
+  }, { venueId });
+  expect(filteredHistory.status).toBe(200);
+  expect(filteredHistory.body.items.some((item: { id: string }) => item.id === result.body.reservation.id)).toBe(true);
+  expect(filteredHistory.body.items.length).toBeLessThanOrEqual(1);
+
+  const invalidPartySize = await page.evaluate(async () => (await fetch("/api/v1/partner/table-reservations?partySize=99")).status);
+  expect(invalidPartySize).toBe(400);
+  const invalidCursor = await page.evaluate(async () => (await fetch("/api/v1/partner/table-reservations?cursor=invalid")).status);
+  expect(invalidCursor).toBe(400);
+  const unownedVenue = await page.evaluate(async () => (await fetch("/api/v1/partner/table-reservations?venueId=00000000-0000-4000-8000-000000000099")).status);
+  expect(unownedVenue).toBe(403);
 });
