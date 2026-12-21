@@ -17,11 +17,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!reservation) return NextResponse.json({ code: "NOT_FOUND", message: "Rezervasiya tapılmadı.", details: [] }, { status: 404 });
   const authorized = reservation.venue.ownerId === dbUser.id || reservation.venue.staff.some((staff) => staff.id === dbUser.id);
   if (!authorized) return NextResponse.json({ code: "FORBIDDEN", message: "Bu restoranın rezervasiyasını idarə etmək icazəniz yoxdur.", details: [] }, { status: 403 });
-  if (reservation.status !== "CONFIRMED" || reservation.endsAt > new Date()) {
-    return NextResponse.json({ code: "INVALID_STATE", message: "No-show yalnız rezervasiya vaxtı bitdikdən sonra qeyd edilə bilər.", details: [] }, { status: 409 });
+  const policy = await prisma.tableReservationPolicy.findUnique({ where: { venueId: reservation.venueId } });
+  const graceMinutes = policy?.noShowGraceMinutes ?? 15;
+  const noShowEligibleAt = new Date(reservation.startsAt.getTime() + graceMinutes * 60_000);
+  const now = new Date();
+  if (reservation.status !== "CONFIRMED" || noShowEligibleAt > now) {
+    return NextResponse.json({
+      code: "NO_SHOW_GRACE_ACTIVE",
+      message: `No-show yalnız başlanğıc vaxtından ${graceMinutes} dəqiqə sonra qeyd edilə bilər.`,
+      eligibleAt: noShowEligibleAt.toISOString(),
+      details: [],
+    }, { status: 409 });
   }
   const result = await prisma.tableReservation.updateMany({
-    where: { id: reservation.id, status: "CONFIRMED", endsAt: { lte: new Date() } },
+    where: { id: reservation.id, status: "CONFIRMED", startsAt: { lte: new Date(now.getTime() - graceMinutes * 60_000) } },
     data: { status: "NO_SHOW" },
   });
   if (!result.count) return NextResponse.json({ code: "INVALID_STATE", message: "Rezervasiya statusu dəyişib.", details: [] }, { status: 409 });
