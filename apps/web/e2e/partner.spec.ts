@@ -144,7 +144,14 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     const scannedTokenInput = page.getByRole("textbox", { name: "Müştərinin birdəfəlik QR tokeni" });
     await expect(scannedTokenInput).toHaveValue(booking.body.qrToken);
     await expect(scanner.getByRole("status")).toContainText("QR token oxundu");
-    await scannedTokenInput.fill("");
+    await scannedTokenInput.focus();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.insertText(booking.body.qrToken);
+    await expect(scannedTokenInput).toHaveValue(booking.body.qrToken);
+    await page.keyboard.press("Control+A");
+    await page.keyboard.press("Backspace");
+    await expect(scannedTokenInput).toHaveValue("");
     await expect(page.getByText("Xüsusi iş saatları, bayramlar və bağlanmalar")).toBeVisible();
     // Wait for the partner's venue list and client hydration before editing controlled inputs.
     await expect(page.getByTestId("special-hours-save")).toBeEnabled();
