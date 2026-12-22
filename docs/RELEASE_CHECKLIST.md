@@ -67,3 +67,24 @@ Record approver, role, date/time UTC, commit SHA, environment, evidence links an
 - [x] Playwright E2E, including the configured mobile Chromium project — run `50814973859`.
 
 This closes the source/CI execution gate for the current head only. PR review, branch synchronization assessment, staging verification, provider sandbox execution, off-host recovery, manual accessibility, legal review and pilot acceptance remain open. PR #13 remains Draft and unmerged.
+
+
+## Current branch checkpoint — 2026-12-22
+
+Reviewed PR #13 head: `67ab5dda3daa97d872b7f775fb78c0b63227f86f`.
+
+- [x] Restaurant Platform Validation — run 50994929240.
+- [x] Database integration checks — run 50994929372.
+- [x] Production configuration validation — run 50994929449.
+- [x] Playwright E2E — run 50994929318.
+- [x] QR local rendering/scanning implementation and manual fallback covered by CI; physical device validation remains open.
+- [x] Responsive and keyboard smoke coverage at 320/375/430px; this is not a WCAG 2.2 AA certification.
+- [x] CI backup encryption/decryption round-trip and Redis AOF recovery checks are included in production configuration validation.
+- [ ] Real off-host backup restore on a separate disposable database; record RPO/RTO.
+- [ ] Staging host, DNS/TLS, private network, migration and role-based smoke journeys.
+- [ ] Stripe/Epoint sandbox payment, webhook and refund execution; Twilio OTP/SMS delivery.
+- [ ] Approve and reconcile commission rate and refund commission accounting.
+- [ ] Physical iOS/Android, Safari/Firefox, screen-reader and full WCAG 2.2 AA review.
+- [ ] Legal/business policy approval and supervised restaurant pilot.
+
+**Decision:** keep PR #13 Draft and unmerged. All four CI workflows pass on the reviewed head, but external operational and approval gates remain. Do not describe the platform as production-ready.
