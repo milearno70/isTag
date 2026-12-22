@@ -78,6 +78,14 @@ jobs:
         run: ISTAG_DB_INTEGRATION=true npm run test:db --workspace=apps/web
       - name: Install age for backup verification
         run: sudo apt-get update && sudo apt-get install -y age
+      - name: Locate PostgreSQL 16 service client
+        run: |
+          container_id="$(docker ps --filter ancestor=public.ecr.aws/docker/library/postgres:16 --format '{{.ID}}' | head -n 1)"
+          if [[ -z "$container_id" ]]; then
+            echo "PostgreSQL 16 service container was not found." >&2
+            exit 1
+          fi
+          echo "PG_CLIENT_DOCKER_CONTAINER=$container_id" >> "$GITHUB_ENV"
       - name: Encrypted PostgreSQL backup and restore smoke test
         env:
           PGHOST: localhost
@@ -86,4 +94,6 @@ jobs:
           PGPASSWORD: istag_test
           PGDATABASE: istag_test
           BACKUP_VERIFY_TARGET_DB: istag_restore_ci
-        run: bash scripts/verify-postgres-backup.sh
+        run: |
+          bash -n scripts/verify-postgres-backup.sh
+          bash scripts/verify-postgres-backup.sh
