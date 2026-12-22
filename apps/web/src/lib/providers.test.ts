@@ -109,7 +109,7 @@ describe("Outbound notification SMS provider is independent from OTP verificatio
   it("does not treat Twilio Verify as an outbound notification sender", () => {
     const keys = [
       "NODE_ENV", "SMS_PROVIDER", "SMS_NOTIFICATION_PROVIDER",
-      "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER",
+      "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER", "TWILIO_VERIFY_SERVICE_SID",
       "SMS_WEBHOOK_URL", "SMS_WEBHOOK_TOKEN",
     ] as const;
     const previous = Object.fromEntries(keys.map((key) => [key, mutableEnv[key]]));
@@ -139,7 +139,6 @@ describe("Outbound notification SMS provider is independent from OTP verificatio
         if (value === undefined) delete mutableEnv[key];
         else mutableEnv[key] = value;
       }
-      delete mutableEnv.TWILIO_VERIFY_SERVICE_SID;
     }
   });
 });
