@@ -27,7 +27,8 @@ The follow-up branch `feature/customer-ready-release-2026-12` addresses a config
 - `SMS_NOTIFICATION_PROVIDER` now explicitly selects the outbound notification channel (`twilio` or authenticated HTTPS webhook).
 - The notification worker does not claim outbox rows until a valid outbound provider is configured.
 - `/api/ready` returns 503 until outbound transactional SMS delivery is configured, in addition to database, Redis, payment, OTP, HTTPS origin and cron checks.
-- Unit and PostgreSQL worker tests now distinguish OTP verification from notification delivery.
+- Signed Epoint callback declines now mark their matching payment attempt `FAILED`; successful callbacks mark it `VERIFIED`. The authenticated return-verification path also records declined attempts instead of leaving them `PENDING`.
+- Unit and PostgreSQL worker tests now distinguish OTP verification from notification delivery; webhook route tests cover Epoint attempt-state reconciliation.
 - Production environment and operations documentation now state the separate configuration and fail-closed backup behaviour.
 
 This follow-up branch must pass CI and be reviewed/merged before these changes are part of `main`.
