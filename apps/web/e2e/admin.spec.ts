@@ -187,6 +187,12 @@ test("partner cover images stay hidden until admin moderation", async ({ page, b
   const partnerPage = await partnerContext.newPage();
   await partnerPage.goto("/");
   try {
+    const initialProfile = await partnerPage.evaluate(async (venueId) => {
+      const response = await fetch(`/api/v1/partner/venues/${venueId}/profile`);
+      return { status: response.status, body: await response.json() };
+    }, venueId);
+    expect(initialProfile.status).toBe(200);
+    const previouslyApprovedCover = initialProfile.body.venue.approvedCoverUrl ?? null;
     const firstCover = "https://images.example.test/e2e-approved-cover.jpg";
     const changed = await partnerPage.evaluate(async ({ venueId, coverUrl }) => {
       const response = await fetch(`/api/v1/partner/venues/${venueId}/profile`, {
@@ -204,14 +210,14 @@ test("partner cover images stay hidden until admin moderation", async ({ page, b
       const body = await response.json();
       return body.items.find((item: { id: string }) => item.id === venueId);
     }, venueId);
-    expect(hidden.coverUrl).toBe("");
+    expect(hidden.coverUrl).toBe(previouslyApprovedCover ?? "");
 
     const discoverHidden = await page.evaluate(async (venueId) => {
       const response = await fetch("/api/v1/discover?category=RESTAURANT&pageSize=50");
       const body = await response.json();
       return body.items.find((item: { id: string }) => item.id === venueId);
     }, venueId);
-    expect(discoverHidden.coverUrl).toBeNull();
+    expect(discoverHidden.coverUrl).toBe(previouslyApprovedCover);
     expect(discoverHidden).not.toHaveProperty("coverImageStatus");
     expect(discoverHidden).not.toHaveProperty("isVerified");
 
@@ -261,19 +267,29 @@ test("partner cover images stay hidden until admin moderation", async ({ page, b
       const body = await response.json();
       return body.items.find((item: { id: string }) => item.id === venueId);
     }, venueId);
-    expect(rejectedHidden.coverUrl).toBe("");
+    expect(rejectedHidden.coverUrl).toBe(firstCover);
+
+    const discoverAfterReject = await page.evaluate(async (venueId) => {
+      const response = await fetch("/api/v1/discover?category=RESTAURANT&pageSize=50");
+      const body = await response.json();
+      return body.items.find((item: { id: string }) => item.id === venueId);
+    }, venueId);
+    expect(discoverAfterReject.coverUrl).toBe(firstCover);
 
     const history = await page.evaluate(async (venueId) => {
       const response = await fetch(`/api/v1/admin/venues/${venueId}/cover-image-review`);
       return { status: response.status, body: await response.json() };
     }, venueId);
     expect(history.status).toBe(200);
-    expect(history.body.items).toHaveLength(2);
+    expect(history.body.items).toHaveLength(4);
     expect(history.body.items[0]).toMatchObject({
       previousStatus: "PENDING",
       newStatus: "REJECTED",
       reason: "Image is unrelated to the venue.",
     });
+    expect(history.body.items[1]).toMatchObject({ action: "SUBMITTED", newStatus: "PENDING" });
+    expect(history.body.items[2]).toMatchObject({ action: "APPROVED", newStatus: "APPROVED" });
+    expect(history.body.items[3]).toMatchObject({ action: "SUBMITTED", newStatus: "PENDING" });
     const anonymousAuditStatus = await page.evaluate(async (venueId) => (
       await fetch(`/api/v1/admin/venues/${venueId}/cover-image-review`, { credentials: "omit" })
     ).status, venueId);
