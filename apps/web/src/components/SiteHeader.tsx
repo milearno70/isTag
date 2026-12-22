@@ -230,7 +230,6 @@ export function SiteHeader() {
             <button
               type="button"
               onClick={() => setLangMenuOpen((v) => !v)}
-              aria-haspopup="listbox"
               aria-expanded={langMenuOpen}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-900"
             >
