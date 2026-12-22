@@ -494,3 +494,19 @@ This is CI evidence on disposable infrastructure, not staging, live provider, pr
 ### Release decision
 
 **NOT PRODUCTION READY.** PR #13 remains Draft and unmerged. Remaining go-live gates: staging deployment and migration; Stripe/Epoint sandbox checkout, webhook and refund evidence; Twilio OTP/SMS delivery evidence; off-host backup restore and RPO/RTO; physical-device and screen-reader/WCAG review; approved commission/refund and operating policies; legal review; and a supervised restaurant pilot. Keep live payments and public launch disabled until the responsible owners sign off.
+
+
+## P2-004 — automated encrypted PostgreSQL backup/restore verification (2026-12-22)
+
+- **Status: CI IMPLEMENTED; external recovery remains OPEN.**
+- Added `scripts/verify-postgres-backup.sh`: creates a disposable encrypted archive using age, validates its checksum, decrypts it, restores it into a separate temporary PostgreSQL database, and compares critical table/migration counts against the source. The temporary restore database and key material are cleaned up on exit.
+- Added the backup verification to Database integration checks, including installation of age and use of the PostgreSQL 16 service container client.
+- This validates encryption/decryption and a database restore inside CI. It does **not** establish off-host backup durability, separate-host recovery, key escrow, alerting, or measured RPO/RTO.
+- **Remaining external work:** provision protected off-host storage, transfer an actual encrypted backup, restore it on a separate host/database, run application-level smoke checks, and record RPO/RTO.
+
+## Latest documentation commit verification — 2026-12-22
+
+- Branch: `audit/product-transformation-2026-12`; PR #13 remains Draft/open and unmerged.
+- Latest documentation commit before this addendum: `d0cf9711152bf23a185dda29cbf80d13f1f14e6f`.
+- Four PR workflows were triggered for that head and were still `in_progress` at the time of this update: Database integration checks (50998986206), Restaurant Platform Validation (50998986183), Production configuration validation (50998986319), and Playwright E2E (50998986094). Do not treat earlier green runs as verification of this later head.
+- No production deployment, live provider transaction, external backup restore, legal approval or restaurant pilot is claimed.
