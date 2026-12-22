@@ -125,7 +125,26 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     }, { venueId, reservationId: booking.body.id, qrToken: booking.body.qrToken });
     expect(denied).toEqual([403, 403, 403, 403]);
 
+    await page.addInitScript((qrToken) => {
+      class TestBarcodeDetector {
+        async detect() { return [{ rawValue: qrToken }]; }
+      }
+      Object.defineProperty(window, "BarcodeDetector", { configurable: true, value: TestBarcodeDetector });
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: { getUserMedia: async () => new MediaStream() },
+      });
+      HTMLMediaElement.prototype.play = async function () { return; };
+    }, booking.body.qrToken);
+
     await page.goto("/partner/table-reservations");
+    const scanner = page.getByRole("region", { name: "QR kamera skaneri" });
+    await expect(scanner).toBeVisible();
+    await scanner.getByRole("button", { name: "Kamera ilə QR skan et" }).click();
+    const scannedTokenInput = page.getByRole("textbox", { name: "Müştərinin birdəfəlik QR tokeni" });
+    await expect(scannedTokenInput).toHaveValue(booking.body.qrToken);
+    await expect(scanner.getByRole("status")).toContainText("QR token oxundu");
+    await scannedTokenInput.fill("");
     await expect(page.getByText("Xüsusi iş saatları, bayramlar və bağlanmalar")).toBeVisible();
     // Wait for the partner's venue list and client hydration before editing controlled inputs.
     await expect(page.getByTestId("special-hours-save")).toBeEnabled();
