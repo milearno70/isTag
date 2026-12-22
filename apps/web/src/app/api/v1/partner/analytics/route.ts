@@ -1,7 +1,7 @@
-import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { buildPeakReservationQuery } from "@/lib/partnerAnalyticsMetrics";
 import { deriveRepeatCustomerMetrics, deriveTableReservationMetrics, selectPeakReservationHour } from "@/lib/partnerAnalyticsMetrics";
 
 function error(code: string, message: string, status: number) {
@@ -92,20 +92,7 @@ export async function GET(request: NextRequest) {
       _count: { _all: true },
       _avg: { overallScore: true },
     }),
-    prisma.$queryRaw<Array<{ venueId: string; hour: number; count: number }>>(Prisma.sql`
-      SELECT
-        tr."venue_id" AS "venueId",
-        EXTRACT(HOUR FROM (tr."starts_at" AT TIME ZONE COALESCE(v."time_zone", 'Asia/Baku')))::int AS "hour",
-        COUNT(*)::int AS "count"
-      FROM "table_reservations" tr
-      INNER JOIN "venues" v ON v."id" = tr."venue_id"
-      WHERE tr."venue_id" IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
-        AND tr."status" IN ('CONFIRMED', 'SEATED', 'COMPLETED', 'CANCELLED', 'NO_SHOW')
-        ${from ? Prisma.sql`AND tr."reservation_date" >= ${from}::date` : Prisma.empty}
-        ${to ? Prisma.sql`AND tr."reservation_date" <= ${to}::date` : Prisma.empty}
-      GROUP BY tr."venue_id", EXTRACT(HOUR FROM (tr."starts_at" AT TIME ZONE COALESCE(v."time_zone", 'Asia/Baku')))
-      ORDER BY tr."venue_id" ASC, COUNT(*) DESC, "hour" ASC
-    `),
+    prisma.$queryRaw<Array<{ venueId: string; hour: number; count: number }>>(buildPeakReservationQuery(ids, from, to)),
   ]);
 
   const countMap = (rows: Array<{ venueId: string; _count: { _all: number } }>) =>

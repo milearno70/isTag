@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { POST as runMaintenance } from "../app/api/v1/internal/maintenance/route";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "./prisma";
+import { buildPeakReservationQuery, selectPeakReservationHour } from "./partnerAnalyticsMetrics";
 
 const databaseAvailable = Boolean(process.env.DATABASE_URL?.trim());
 
@@ -269,6 +270,64 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
       await prisma.tableReservation.deleteMany({ where: { id: { in: reservationIds } } });
       await prisma.restaurantTable.deleteMany({ where: { id: { in: tableIds } } });
       await prisma.tableReservationPolicy.deleteMany({ where: { venueId: { in: venueIds } } });
+      await prisma.venue.deleteMany({ where: { id: { in: venueIds } } });
+    }
+  }, 30_000);
+
+
+  it("groups peak reservation starts by each venue's local time and respects inclusive date filters", async () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const venues = await Promise.all([
+      prisma.venue.create({ data: { name: `Peak Baku ${suffix}`, slug: `peak-baku-${suffix}`, category: "RESTAURANT", district: "Bakı", address: "Test", description: "Peak-hour fixture", status: "APPROVED", timeZone: "Asia/Baku" } }),
+      prisma.venue.create({ data: { name: `Peak UTC ${suffix}`, slug: `peak-utc-${suffix}`, category: "RESTAURANT", district: "Test", address: "Test", description: "Peak-hour fixture", status: "APPROVED", timeZone: "UTC" } }),
+    ]);
+    const venueIds = venues.map((venue) => venue.id);
+    const tableSpecs = [
+      { venueId: venues[0].id, name: "Baku 1" },
+      { venueId: venues[0].id, name: "Baku 2" },
+      { venueId: venues[0].id, name: "Baku next day" },
+      { venueId: venues[1].id, name: "UTC 1" },
+      { venueId: venues[1].id, name: "UTC 2" },
+    ];
+    const tables = await Promise.all(tableSpecs.map((spec) => prisma.restaurantTable.create({
+      data: { venueId: spec.venueId, name: `${spec.name} ${suffix}`, minCapacity: 1, capacity: 4, isActive: true },
+    })));
+    const day = "2027-06-15";
+    const nextDay = "2027-06-16";
+    const starts = [
+      new Date("2027-06-15T18:30:00.000Z"),
+      new Date("2027-06-15T18:45:00.000Z"),
+      new Date("2027-06-16T18:30:00.000Z"),
+      new Date("2027-06-15T18:30:00.000Z"),
+      new Date("2027-06-15T18:45:00.000Z"),
+    ];
+    const reservations = await Promise.all(tables.map((table, index) => {
+      const startsAt = starts[index];
+      const endsAt = new Date(startsAt.getTime() + 60 * 60_000);
+      const dateText = index === 2 ? nextDay : day;
+      return prisma.tableReservation.create({
+        data: {
+          bookingCode: `IST-PH-${suffix}-${index}`, userId: null, customerName: "Peak hour guest", source: "WALK_IN",
+          venueId: table.venueId, tableId: table.id, reservationDate: new Date(`${dateText}T00:00:00.000Z`),
+          startsAt, endsAt, blockedUntil: endsAt, partySize: 2, status: "CONFIRMED",
+          idempotencyKey: `peak-hour-${suffix}-${index}`,
+        },
+        select: { id: true },
+      });
+    }));
+    try {
+      const rows = await prisma.$queryRaw<Array<{ venueId: string; hour: number; count: number }>>(buildPeakReservationQuery(venueIds, new Date(`${day}T00:00:00.000Z`), new Date(`${day}T00:00:00.000Z`)));
+      const byVenue = new Map<string, Array<{ hour: number; count: number }>>();
+      for (const row of rows) {
+        const venueRows = byVenue.get(row.venueId) ?? [];
+        venueRows.push({ hour: row.hour, count: row.count });
+        byVenue.set(row.venueId, venueRows);
+      }
+      expect(selectPeakReservationHour(byVenue.get(venues[0].id) ?? [])).toEqual({ hour: 22, count: 2 });
+      expect(selectPeakReservationHour(byVenue.get(venues[1].id) ?? [])).toEqual({ hour: 18, count: 2 });
+    } finally {
+      await prisma.tableReservation.deleteMany({ where: { id: { in: reservations.map((reservation) => reservation.id) } } });
+      await prisma.restaurantTable.deleteMany({ where: { id: { in: tables.map((table) => table.id) } } });
       await prisma.venue.deleteMany({ where: { id: { in: venueIds } } });
     }
   }, 30_000);
