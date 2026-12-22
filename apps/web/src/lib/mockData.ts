@@ -300,7 +300,7 @@ export const venues: VenueCard[] = [
   },
 ];
 
-export const DEFAULT_COMPARE_IDS = [id(1), id(2), id(3)];
+export const DEFAULT_COMPARE_IDS: string[] = [];
 
 function toDetail(v: VenueCard): Venue {
   const meta = VENUE_META[v.id];
