@@ -175,3 +175,12 @@ A branch-specific workflow is available at `.github/workflows/restaurant-platfor
 5. Verify SMS/OTP, Redis rate limiting, scheduled maintenance and backup/restore.
 6. Review the provisional cancellation policy with the product owner.
 7. Only then approve and merge the draft PR; deploy separately after environment/secrets review.
+
+
+### Partner analytics — operational metrics (2026-12-22)
+
+The partner analytics page and `GET /api/v1/partner/analytics` now expose cancellation/no-show rates with a confirmed-or-later denominator, identified repeat completed customers, and peak table-reservation start hour in the venue's local IANA time zone. Existing event-booking, review, current waitlist-status and successful gross-paid metrics remain. Waitlist counts are not represented as conversion. Gross paid is pre-commission and not net venue revenue.
+
+The cancellation/no-show denominator includes `CONFIRMED`, `SEATED`, `COMPLETED`, `CANCELLED` and `NO_SHOW`; it excludes `HELD` and `EXPIRED`. Repeat customers are identified user accounts with at least two completed table reservations in the selected period; anonymous walk-ins are excluded. Peak hour uses reservation start time converted to the venue's configured time zone.
+
+Table utilization, discovery conversion and waitlist conversion remain unavailable pending a validated operating-capacity denominator or persisted funnel/offer transition events. CI on `de5cab9d64e13bb08915139cd3a4758a990abe28`: all four workflows passed (Database `50989942547`, Platform `50989942539`, Production `50989942468`, Playwright `50989942462`); 146 unit tests, 17 PostgreSQL integration tests and 26 browser tests passed. No production deployment or pilot was performed.
