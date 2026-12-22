@@ -12,7 +12,7 @@ PR #17 and PR #18 were merged into `main`; the latest merge commit is `f8713d55c
 | Workflow | Run | Result |
 |---|---:|---|
 | Database integration, tests and production build | [51019696178](https://github.com/milearno70/isTag/actions/runs/51019696178) | Success |
-| Production configuration validation and Docker image builds | [51019696554](https://github.com/milear70/isTag/actions/runs/51019696554) | Success |
+| Production configuration validation and Docker image builds | [51019696554](https://github.com/milearno70/isTag/actions/runs/51019696554) | Success |
 | Restaurant Platform Validation | [51019696043](https://github.com/milearno70/isTag/actions/runs/51019696043) | Success |
 | Customer, partner and admin Playwright E2E | [51019696291](https://github.com/milearno70/isTag/actions/runs/51019696291) | Success |
 
