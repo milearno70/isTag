@@ -274,13 +274,14 @@ export function VenueDetailView({ venue, menu, meta }: VenueDetailViewProps) {
 
         <form onSubmit={handleReviewSubmit} className="mt-4 space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1" role="group" aria-label={pickLang(lang, { az: "Ulduz reytinqi", en: "Star rating", ru: "Оценка в звёздах" })}>
               {[1, 2, 3, 4, 5].map((star) => (
                 <button
                   key={star}
                   type="button"
                   onClick={() => setRating(star)}
                   aria-label={`${star} stars`}
+                  aria-pressed={rating === star}
                   className={`text-lg transition ${
                     star <= rating ? "text-[#F59E0B]" : "text-slate-300 dark:text-slate-600"
                   }`}
@@ -289,7 +290,9 @@ export function VenueDetailView({ venue, menu, meta }: VenueDetailViewProps) {
                 </button>
               ))}
             </div>
+            <label htmlFor="review-event-type" className="sr-only">{pickLang(lang, { az: "Tədbir növü", en: "Event type", ru: "Тип события" })}</label>
             <input
+              id="review-event-type"
               type="text"
               value={eventType}
               onChange={(e) => setEventType(e.target.value)}
@@ -303,7 +306,9 @@ export function VenueDetailView({ venue, menu, meta }: VenueDetailViewProps) {
             />
           </div>
 
+          <label htmlFor="review-comment" className="sr-only">{pickLang(lang, { az: "Rəy mətni", en: "Review comment", ru: "Текст отзыва" })}</label>
           <textarea
+            id="review-comment"
             rows={2}
             value={comment}
             onChange={(e) => setComment(e.target.value)}

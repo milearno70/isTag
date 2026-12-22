@@ -57,7 +57,8 @@ export function VenueCardView({ venue }: { venue: VenueCard }) {
         <button
           type="button"
           onClick={() => toggleFavorite(venue.id)}
-          aria-label={isFav ? "Remove from saved" : "Save venue"}
+          aria-label={isFav ? pickLang(lang, { az: "Seçilmişlərdən çıxar", en: "Remove from saved", ru: "Убрать из избранного" }) : pickLang(lang, { az: "Seçilmişlərə əlavə et", en: "Save venue", ru: "Добавить в избранное" })}
+          aria-pressed={isFav}
           className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-slate-600 shadow-xs transition hover:scale-105 hover:text-rose-500 dark:bg-slate-900/90 dark:text-slate-200"
         >
           <svg
@@ -76,7 +77,8 @@ export function VenueCardView({ venue }: { venue: VenueCard }) {
         <button
           type="button"
           onClick={() => toggleCompare(venue.id)}
-          className={`absolute bottom-3 right-3 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-xs transition ${
+          aria-pressed={isCompared}
+          className={`absolute bottom-3 right-3 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-xs transition opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 ${
             isCompared
               ? "bg-[#153375] text-white"
               : "bg-white/90 text-slate-700 opacity-0 group-hover:opacity-100 focus:opacity-100 dark:bg-slate-900/90 dark:text-slate-200"

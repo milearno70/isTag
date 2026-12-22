@@ -71,8 +71,8 @@ const STORE_EVENT = "istag-storage-update";
 
 const EMPTY_FAVS: string[] = [];
 const DEFAULT_PROFILE_META: ProfileMeta = {
-  name: "Aysel Mammadova",
-  email: "aysel@example.com",
+  name: "",
+  email: "",
 };
 
 let cachedCompareRaw: string | null = null;

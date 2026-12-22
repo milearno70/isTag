@@ -96,6 +96,12 @@ export function SiteFooter() {
               ru: SHOW_DEMO_HINTS ? "SMS-код отправлен (Демо: 123456)" : "SMS-код отправлен.",
             }),
       );
+    } catch {
+      setOtpError(pickLang(lang, {
+        az: "Şəbəkə xətası: SMS kodu göndərilmədi. Yenidən cəhd edin.",
+        en: "Network error: the verification code was not sent. Try again.",
+        ru: "Ошибка сети: код не отправлен. Попробуйте ещё раз.",
+      }));
     } finally {
       setOtpBusy(false);
     }
@@ -144,6 +150,12 @@ export function SiteFooter() {
         }),
       );
       completeOtpSuccess(data);
+    } catch {
+      setOtpError(pickLang(lang, {
+        az: "Şəbəkə xətası: kod yoxlanılmadı. Yenidən cəhd edin.",
+        en: "Network error: the code could not be verified. Try again.",
+        ru: "Ошибка сети: код не удалось проверить. Попробуйте ещё раз.",
+      }));
     } finally {
       setOtpBusy(false);
     }
@@ -224,7 +236,7 @@ export function SiteFooter() {
       {/* OTP Sign-in / Account Modal */}
       {profileOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
                 {user
@@ -494,7 +506,7 @@ export function SiteFooter() {
 
       {partnerOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
                 {pickLang(lang, {
@@ -554,6 +566,12 @@ export function SiteFooter() {
                   setPartnerName("");
                   setPartnerPhone("");
                   setPartnerOpen(false);
+                } catch {
+                  setPartnerError(pickLang(lang, {
+                    az: "Şəbəkə xətası: müraciət göndərilmədi. Yenidən cəhd edin.",
+                    en: "Network error: the application was not sent. Try again.",
+                    ru: "Ошибка сети: заявка не отправлена. Попробуйте ещё раз.",
+                  }));
                 } finally {
                   setPartnerBusy(false);
                 }

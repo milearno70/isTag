@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useApp } from "@/components/AppProvider";
 import { formatWholeAzn } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
@@ -11,6 +11,14 @@ import { RATINGS_ARE_DEMO } from "@/lib/demo";
 
 export default function ComparePage() {
   const { lang, compareIds, removeCompare, guestEstimateCount, setGuestEstimateCount } = useApp();
+  const [guestEstimateDraft, setGuestEstimateDraft] = useState(String(guestEstimateCount));
+
+  const submitGuestEstimate = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const nextCount = Number(guestEstimateDraft);
+    if (!Number.isInteger(nextCount) || nextCount < 10 || nextCount > 1000 || nextCount % 10 !== 0) return;
+    setGuestEstimateCount(nextCount);
+  };
 
   const comparedVenues = useMemo(
     () => compareIds.map((id) => venues.find((v) => v.id === id)).filter((v): v is NonNullable<typeof v> => Boolean(v)),
@@ -56,19 +64,43 @@ export default function ComparePage() {
           </p>
         </div>
 
-        {/* Adjustable guest estimate input */}
-        <label className="inline-flex items-center gap-2.5 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-          <span>{pickLang(lang, { az: "Qonaq sayı:", en: "Guests:", ru: "Гости:" })}</span>
+        {/* Adjustable guest estimate input: keep the draft as text so it can be cleared while editing. */}
+        <form
+          onSubmit={submitGuestEstimate}
+          className="inline-flex items-center gap-2.5 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+        >
+          <label htmlFor="compare-guest-count">{pickLang(lang, { az: "Qonaq sayı:", en: "Guests:", ru: "Гости:" })}</label>
           <input
+            id="compare-guest-count"
+            name="guestCount"
             type="number"
+            inputMode="numeric"
             min={10}
             max={1000}
             step={10}
-            value={guestEstimateCount}
-            onChange={(e) => setGuestEstimateCount(Math.max(1, Number(e.target.value) || 150))}
-            className="w-16 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-center font-bold text-slate-900 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            required
+            value={guestEstimateDraft}
+            onChange={(event) => {
+              const rawValue = event.target.value;
+              setGuestEstimateDraft(rawValue);
+              const nextCount = Number(rawValue);
+              if (rawValue !== "" && Number.isInteger(nextCount) && nextCount >= 10 && nextCount <= 1000 && nextCount % 10 === 0) {
+                setGuestEstimateCount(nextCount);
+              }
+            }}
+            aria-describedby="compare-guest-count-hint"
+            className="w-20 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-center font-bold text-slate-900 outline-none focus:border-[#153375] focus:ring-2 focus:ring-[#153375]/15 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
           />
-        </label>
+          <button
+            type="submit"
+            className="rounded-md bg-[#153375] px-2.5 py-1.5 font-semibold text-white transition hover:bg-[#0E265A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#153375]"
+          >
+            {pickLang(lang, { az: "Tətbiq et", en: "Apply", ru: "Применить" })}
+          </button>
+          <span id="compare-guest-count-hint" className="sr-only">
+            {pickLang(lang, { az: "10-dan 1000-dək, 10 nəfərlik addımlarla. Enter düyməsi ilə tətbiq edin.", en: "Enter 10 to 1000 in steps of 10. Press Enter to apply.", ru: "Введите от 10 до 1000 с шагом 10. Нажмите Enter для применения." })}
+          </span>
+        </form>
       </header>
 
       {/* Empty State or 3-Column Grid */}

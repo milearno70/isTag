@@ -122,9 +122,12 @@ export function SearchBar({
               name="guests"
               min={1}
               max={9999}
+              step={1}
+              required
+              inputMode="numeric"
               value={guests}
               onChange={(e) => setGuests(e.target.value)}
-              className="w-full bg-transparent text-sm font-medium text-slate-800 outline-none dark:text-slate-100"
+              className="w-full bg-transparent text-sm font-medium text-slate-800 outline-none focus-visible:ring-2 focus-visible:ring-[#153375] dark:text-slate-100"
             />
           </span>
         </label>

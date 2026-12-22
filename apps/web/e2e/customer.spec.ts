@@ -1079,3 +1079,47 @@ test("customer can reveal an accessible locally rendered QR code for a confirmed
     await fetch("/api/v1/table-reservations/" + encodeURIComponent(reservationId) + "/cancel", { method: "POST" });
   }, created.body.id);
 });
+
+
+test("compare guest count can be cleared and submitted with Enter", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("istag_compare_ids", JSON.stringify([
+      "00000000-0000-4000-8000-000000000001",
+    ]));
+  });
+
+  const response = await page.goto("/compare");
+  expect(response?.status()).toBe(200);
+
+  const guestCount = page.getByLabel("Qonaq sayı:");
+  await expect(guestCount).toHaveValue("150");
+
+  await guestCount.fill("");
+  await expect(guestCount).toHaveValue("");
+
+  await guestCount.fill("250");
+  await guestCount.press("Enter");
+  await expect(guestCount).toHaveValue("250");
+  await expect(page.getByText("21,250 ₼")).toBeVisible();
+});
+
+
+test("new visitors start with an empty compare shortlist", async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem("istag_compare_ids"));
+  const response = await page.goto("/compare");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByText(/compare shortlist is empty|müqayisə siyahınız boşdur|список сравнения пуст/i)).toBeVisible();
+});
+
+test("mobile navigation exposes account links and venue compare actions", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const response = await page.goto("/venues");
+  expect(response?.status()).toBe(200);
+
+  await page.getByRole("button", { name: /open menu|menyunu aç|открыть меню/i }).click();
+  const mobileNavigation = page.getByRole("navigation", { name: /primary navigation|əsas menyu|основная навигация/i });
+  await expect(mobileNavigation).toBeVisible();
+  await expect(mobileNavigation.getByRole("link", { name: /profile|profil|профиль/i })).toBeVisible();
+
+  await expect(page.getByRole("button", { name: /\+ compare|\+ müqayisə|\+ сравнить/i }).first()).toBeVisible();
+});

@@ -81,7 +81,7 @@ export function SiteHeader() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
         <BrandLogo />
 
-        <nav aria-label="Primary" className="hidden md:flex items-center gap-6 text-sm font-medium">
+        <nav aria-label="Primary" className="hidden lg:flex items-center gap-4 text-sm font-medium">
           <Link
             href="/"
             className={`py-1.5 transition-colors ${
@@ -244,8 +244,8 @@ export function SiteHeader() {
 
             {langMenuOpen && (
               <div
-                role="listbox"
-                aria-label="Language selector"
+                role="group"
+                aria-label={pickLang(lang, { az: "Dil seçimi", en: "Choose language", ru: "Выбор языка" })}
                 className="absolute right-0 mt-1.5 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
               >
                 {LANG_OPTIONS.map((opt) => {
@@ -254,8 +254,7 @@ export function SiteHeader() {
                     <button
                       key={opt.code}
                       type="button"
-                      role="option"
-                      aria-selected={selected}
+                      aria-pressed={selected}
                       onClick={() => {
                         setLang(opt.code);
                         setLangMenuOpen(false);
@@ -293,8 +292,10 @@ export function SiteHeader() {
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            aria-label="Toggle menu"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 md:hidden dark:border-slate-700 dark:text-slate-200"
+            aria-label={mobileOpen ? pickLang(lang, { az: "Menyunu bağla", en: "Close menu", ru: "Закрыть меню" }) : pickLang(lang, { az: "Menyunu aç", en: "Open menu", ru: "Открыть меню" })}
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-primary-navigation"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 lg:hidden dark:border-slate-700 dark:text-slate-200"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               {mobileOpen ? <path d="M18 6 6 18M6 6l12 12" /> : <path d="M3 12h18M3 6h18M3 18h18" />}
@@ -303,8 +304,7 @@ export function SiteHeader() {
         </div>
       </div>
 
-      {mobileOpen && (
-        <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden dark:border-slate-800 dark:bg-slate-950">
+      <nav id="mobile-primary-navigation" hidden={!mobileOpen} aria-label={pickLang(lang, { az: "Əsas menyu", en: "Primary navigation", ru: "Основная навигация" })} className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden dark:border-slate-800 dark:bg-slate-950">
           <div className="flex flex-col gap-2 text-sm font-medium">
             <Link href="/" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-900">
               {t.home}
@@ -356,8 +356,7 @@ export function SiteHeader() {
               {user ? user.name ?? user.phone : t.profile}
             </Link>
           </div>
-        </div>
-      )}
+      </nav>
     </header>
   );
 }

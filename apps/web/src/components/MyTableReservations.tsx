@@ -45,32 +45,45 @@ export function MyTableReservations() {
   const load = useCallback(async (reset = true) => {
     if (!user) return;
     setBusy(true);
-    const params = new URLSearchParams();
-    if (from) params.set("from", from);
-    if (to) params.set("to", to);
-    if (statusFilter) params.set("status", statusFilter);
-    if (partySizeFilter) params.set("partySize", partySizeFilter);
-    if (startsAfter) params.set("startsAfter", new Date(startsAfter).toISOString());
-    if (startsBefore) params.set("startsBefore", new Date(startsBefore).toISOString());
-    params.set("pageSize", "25");
-    if (!reset && nextCursorRef.current) params.set("cursor", nextCursorRef.current);
-    const response = await fetch(`/api/v1/table-reservations?${params.toString()}`, { cache: "no-store", headers: await headers() });
-    const data = await response.json().catch(() => null);
-    if (response.ok) {
-      setItems((current) => reset ? (data.items ?? []) : [...current, ...(data.items ?? [])]);
+    setMessage("");
+    try {
+      const params = new URLSearchParams();
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
+      if (statusFilter) params.set("status", statusFilter);
+      if (partySizeFilter) params.set("partySize", partySizeFilter);
+      if (startsAfter) params.set("startsAfter", new Date(startsAfter).toISOString());
+      if (startsBefore) params.set("startsBefore", new Date(startsBefore).toISOString());
+      params.set("pageSize", "25");
+      if (!reset && nextCursorRef.current) params.set("cursor", nextCursorRef.current);
+      const response = await fetch(`/api/v1/table-reservations?${params.toString()}`, { cache: "no-store", headers: await headers() });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(data?.items)) {
+        throw new Error(data?.message || "Rezervasiyalar yüklənmədi.");
+      }
+      setItems((current) => reset ? data.items : [...current, ...data.items]);
       nextCursorRef.current = data.nextCursor ?? null;
       setHasMore(Boolean(data.hasMore));
-    } else setMessage(data?.message || "Rezervasiyalar yüklənmədi.");
-    setBusy(false);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Rezervasiyalar yüklənmədi. Şəbəkəni yoxlayın.");
+    } finally {
+      setBusy(false);
+    }
   }, [user, headers, from, to, statusFilter, partySizeFilter, startsAfter, startsBefore]);
 
   useEffect(() => { if (user) void Promise.resolve().then(() => load()); }, [user, load]);
 
   async function cancel(id: string) {
-    const response = await fetch(`/api/v1/table-reservations/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: await headers() });
-    const data = await response.json().catch(() => null);
-    setMessage(response.ok ? "Rezervasiya ləğv edildi." : data?.message || "Ləğv etmək mümkün olmadı.");
-    await load();
+    setMessage("");
+    try {
+      const response = await fetch(`/api/v1/table-reservations/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: await headers() });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.message || "Ləğv etmək mümkün olmadı.");
+      setMessage("Rezervasiya ləğv edildi.");
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Şəbəkə xətası: rezervasiya ləğv edilmədi.");
+    }
   }
 
   function toVenueInput(value: string, timeZone: string) {
