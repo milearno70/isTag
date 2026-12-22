@@ -1,11 +1,10 @@
 # IS-TAG — Restaurant Platform Upgrade Status
 
-**Branch:** `feature/restaurant-platform-upgrades`  
-**Base:** `db/backend-integration`  
-**Draft PR:** https://github.com/milearno70/isTag/pull/2  
-**Release status:** Not merged; not deployed.
+**Current release status:** The historical restaurant-platform implementation has since been merged into `main`; the original branch and draft PR references below are historical implementation context, not current Git status.  
+**Current main verification:** `d032f762f6e0a3f3422da1ff1408f266109e0c53`; see [current customer readiness and release status](STAGING_HARDENING_STATUS.md).  
+**Deployment status:** No live staging or production deployment is verified.
 
-This document distinguishes implemented code from features that still require verification or additional work. A route or Prisma model existing in the repository does not by itself prove that it is production-ready.
+This document preserves the feature implementation ledger and its known limitations. A route or Prisma model existing in the repository does not by itself prove production readiness. For current CI evidence and the external customer-launch gates, use `docs/STAGING_HARDENING_STATUS.md`.
 
 ## P0 — Core correctness and safety
 
