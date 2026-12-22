@@ -1068,7 +1068,7 @@ export function PartnerDashboard() {
       {/* Unblock confirmation modal */}
       {unblockConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
               {pickLang(lang, { az: "Bloku ləğv etmək?", en: "Remove offline block?", ru: "Снять блокировку?" })}
             </h2>
