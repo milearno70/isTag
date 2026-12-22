@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   isPrismaPersistenceEnabled: vi.fn(() => true),
   confirmPrismaPayment: vi.fn(),
+  paymentAttemptUpdateMany: vi.fn(),
   applyPaymentWebhook: vi.fn(),
   verifyGenericHmacWebhookSignature: vi.fn((raw: string, signature: string) => signature === "test-signature"),
   verifyStripeWebhookSignature: vi.fn(() => false),
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/prisma", () => ({
   isPrismaPersistenceEnabled: mocks.isPrismaPersistenceEnabled,
+  prisma: { paymentAttempt: { updateMany: mocks.paymentAttemptUpdateMany } },
 }));
 
 vi.mock("@/lib/prismaRepository", () => ({
@@ -55,7 +57,69 @@ describe("POST /api/v1/payments/webhook", () => {
     vi.clearAllMocks();
     mocks.isPrismaPersistenceEnabled.mockReturnValue(true);
     mocks.confirmPrismaPayment.mockResolvedValue({ booking_status: "CONFIRMED" });
+    mocks.paymentAttemptUpdateMany.mockResolvedValue({ count: 1 });
     mocks.applyPaymentWebhook.mockReturnValue({ status: 204 });
+  });
+
+  it("marks a signed Epoint decline as FAILED without confirming a payment", async () => {
+    mocks.verifyEpointWebhook.mockReturnValue({
+      ok: true,
+      reservationId: "reservation-epoint",
+      outcome: "FAILED",
+      amountQepik: 0,
+      providerTransactionId: "epoint-tx-declined",
+      payload: { status: "failed" },
+    });
+    const response = await POST(new NextRequest("http://localhost/api/v1/payments/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ data: "signed-data", signature: "valid-signature" }),
+    }));
+
+    expect(response.status).toBe(204);
+    expect(mocks.confirmPrismaPayment).not.toHaveBeenCalled();
+    expect(mocks.paymentAttemptUpdateMany).toHaveBeenCalledWith({
+      where: {
+        bookingId: "reservation-epoint",
+        provider: "epoint",
+        providerTxId: "epoint-tx-declined",
+        status: { in: ["CREATED", "PENDING"] },
+      },
+      data: { status: "FAILED" },
+    });
+  });
+
+  it("marks an Epoint attempt VERIFIED after the signed payment is persisted", async () => {
+    mocks.verifyEpointWebhook.mockReturnValue({
+      ok: true,
+      reservationId: "reservation-epoint",
+      outcome: "PAID",
+      amountQepik: 2500,
+      providerTransactionId: "epoint-tx-paid",
+      payload: { status: "success", amount: "25.00" },
+    });
+    const response = await POST(new NextRequest("http://localhost/api/v1/payments/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ data: "signed-data", signature: "valid-signature" }),
+    }));
+
+    expect(response.status).toBe(204);
+    expect(mocks.confirmPrismaPayment).toHaveBeenCalledWith(expect.objectContaining({
+      reservationId: "reservation-epoint",
+      provider: "epoint",
+      providerTransactionId: "epoint-tx-paid",
+      amountQepik: 2500,
+    }));
+    expect(mocks.paymentAttemptUpdateMany).toHaveBeenCalledWith({
+      where: {
+        bookingId: "reservation-epoint",
+        provider: "epoint",
+        providerTxId: "epoint-tx-paid",
+        status: { in: ["CREATED", "PENDING"] },
+      },
+      data: { status: "VERIFIED" },
+    });
   });
 
   it("rejects an invalid signature before processing the payment", async () => {
