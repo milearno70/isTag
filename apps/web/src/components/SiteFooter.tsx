@@ -7,6 +7,7 @@ import { venues } from "@/lib/mockData";
 import { isValidAzPhone, isValidOtpCode } from "@/lib/reservation";
 import { useApp, type User } from "./AppProvider";
 import { BrandLogo } from "./BrandLogo";
+import { SHOW_DEMO_HINTS } from "@/lib/demo";
 
 export function SiteFooter() {
   const {
@@ -30,7 +31,7 @@ export function SiteFooter() {
   const [partnerError, setPartnerError] = useState<string | null>(null);
 
   // OTP Modal state
-  const [phoneInput, setPhoneInput] = useState("+994501234567");
+  const [phoneInput, setPhoneInput] = useState(SHOW_DEMO_HINTS ? "+994501234567" : "");
   const [otpStep, setOtpStep] = useState<"phone" | "code">("phone");
   const [otpCode, setOtpCode] = useState("");
   const [resendTimer, setResendTimer] = useState(0);
@@ -90,9 +91,9 @@ export function SiteFooter() {
               ru: "SMS с кодом отправлено на ваш номер.",
             })
           : pickLang(lang, {
-              az: "SMS təsdiq kodu göndərildi (Demo: 123456)",
-              en: "OTP sent (Demo code: 123456)",
-              ru: "SMS-код отправлен (Демо: 123456)",
+              az: SHOW_DEMO_HINTS ? "SMS təsdiq kodu göndərildi (Demo: 123456)" : "SMS təsdiq kodu göndərildi.",
+              en: SHOW_DEMO_HINTS ? "OTP sent (Demo code: 123456)" : "OTP sent.",
+              ru: SHOW_DEMO_HINTS ? "SMS-код отправлен (Демо: 123456)" : "SMS-код отправлен.",
             }),
       );
     } finally {
@@ -338,6 +339,7 @@ export function SiteFooter() {
                           className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                         />
                       </label>
+                      {SHOW_DEMO_HINTS && (
                       <div className="flex flex-wrap gap-1.5 text-[11px]">
                         <button
                           type="button"
@@ -361,6 +363,7 @@ export function SiteFooter() {
                           {pickLang(lang, { az: "Demo Admin", en: "Demo Admin", ru: "Демо Админ" })}
                         </button>
                       </div>
+                      )}
                       <button
                         type="submit"
                         disabled={otpBusy}
@@ -382,9 +385,9 @@ export function SiteFooter() {
                             ru: `Код подтверждения отправлен по SMS на ${phoneInput}.`,
                           })
                         : pickLang(lang, {
-                            az: `${phoneInput} nömrəsinə kod göndərildi. Demo kod: 123456`,
-                            en: `Code sent to ${phoneInput}. Demo code: 123456`,
-                            ru: `Код отправлен на ${phoneInput}. Демо-код: 123456`,
+                            az: `${phoneInput} nömrəsinə kod göndərildi.${SHOW_DEMO_HINTS ? " Demo kod: 123456" : ""}`,
+                            en: `Code sent to ${phoneInput}.${SHOW_DEMO_HINTS ? " Demo code: 123456" : ""}`,
+                            ru: `Код отправлен на ${phoneInput}.${SHOW_DEMO_HINTS ? " Демо-код: 123456" : ""}`,
                           })}
                     </p>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
@@ -400,7 +403,7 @@ export function SiteFooter() {
                         required
                         value={otpCode}
                         onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                        placeholder="123456"
+                        placeholder="000000"
                         className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-center text-lg font-bold tracking-[0.35em] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                       />
                     </label>

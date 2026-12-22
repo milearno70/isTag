@@ -7,6 +7,7 @@ import { useApp } from "@/components/AppProvider";
 import { formatWholeAzn } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 import { VENUE_META, venues } from "@/lib/mockData";
+import { RATINGS_ARE_DEMO } from "@/lib/demo";
 
 export default function ComparePage() {
   const { lang, compareIds, removeCompare, guestEstimateCount, setGuestEstimateCount } = useApp();
@@ -162,7 +163,7 @@ export default function ComparePage() {
                         {pickLang(lang, { az: "Qonaq reytinqi", en: "Guest rating", ru: "Рейтинг" })}
                       </dt>
                       <dd className="font-bold text-slate-900 dark:text-white">
-                        <span className="text-[#F59E0B]">★</span> {venue.rating.toFixed(1)} ({venue.reviewCount})
+                        <span className="text-[#F59E0B]">★</span> {venue.rating.toFixed(1)} ({venue.reviewCount}) {RATINGS_ARE_DEMO && <span className="text-[10px] font-medium uppercase text-slate-400">demo</span>}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between py-3">

@@ -9,6 +9,7 @@ import type { VenueRichMeta } from "@/lib/mockData";
 import type { VenueReview } from "@/lib/mockStore";
 import { useApp } from "./AppProvider";
 import { MenuCalculator } from "./MenuCalculator";
+import { RATINGS_ARE_DEMO } from "@/lib/demo";
 
 type Venue = components["schemas"]["Venue"];
 type Menu = components["schemas"]["Menu"];
@@ -185,7 +186,7 @@ export function VenueDetailView({ venue, menu, meta }: VenueDetailViewProps) {
           <span className="font-normal text-slate-400">
             ({venue.reviewCount}{" "}
             {pickLang(lang, { az: "rəy", en: "reviews", ru: "отзывов" })})
-          </span>
+          </span> {RATINGS_ARE_DEMO && <span className="text-[10px] font-medium uppercase text-slate-400">demo</span>}
         </div>
       </header>
 

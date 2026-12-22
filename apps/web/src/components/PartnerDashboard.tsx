@@ -6,6 +6,7 @@ import type { components } from "@/lib/api/schema";
 import { formatMoney } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 import { useApp } from "./AppProvider";
+import { SHOW_DEMO_HINTS } from "@/lib/demo";
 
 type Venue = components["schemas"]["Venue"];
 type Availability = components["schemas"]["Availability"];
@@ -482,9 +483,11 @@ export function PartnerDashboard() {
               ru: "Войдите по SMS OTP с аккаунтом PARTNER для управления календарём, меню и заказами.",
             })}
           </p>
+          {SHOW_DEMO_HINTS && (
           <p className="mt-3 rounded-xl bg-[#EEF3FC] px-3 py-2 text-xs font-medium text-[#153375] dark:bg-slate-800 dark:text-[#F2B84B]">
             Demo Partnyor: <strong>+994502223344</strong> · OTP: <strong>123456</strong>
           </p>
+          )}
           <button
             type="button"
             onClick={() => openOtpModal()}
@@ -514,9 +517,11 @@ export function PartnerDashboard() {
               ru: `Текущий аккаунт (${user.phone}) имеет роль "${user.role}". Доступ открыт только для PARTNER.`,
             })}
           </p>
+          {SHOW_DEMO_HINTS && (
           <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             Demo Partnyor: <strong>+994502223344</strong> (OTP: 123456)
           </p>
+          )}
           <button
             type="button"
             onClick={async () => {
