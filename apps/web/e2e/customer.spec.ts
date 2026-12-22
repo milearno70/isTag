@@ -1029,7 +1029,7 @@ test("customer SMS opt-in creates transactional outbox jobs and opt-out suppress
 
 
 test("customer can reveal an accessible locally rendered QR code for a confirmed reservation", async ({ page }, testInfo) => {
-  const future = new Date(Date.now() + (35 + testInfo.retry) * 24 * 60 * 60 * 1000);
+  const future = new Date(Date.now() + (20 + testInfo.retry) * 24 * 60 * 60 * 1000);
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Baku",
     year: "numeric",
