@@ -12,7 +12,7 @@ IS-TAG is a restaurant and event-venue discovery and booking platform. The appli
 
 ## Local development
 
-Requirements: Node.js 22+, npm 10+, Docker Desktop or Docker Engine.
+Requirements: Node.js 24.12+, npm 10+, Docker Desktop or Docker Engine.
 
 1. Install dependencies from the repository root:
    ```bash
