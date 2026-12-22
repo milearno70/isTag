@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { NextRequest } from "next/server";
+import { POST as runMaintenance } from "../app/api/v1/internal/maintenance/route";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "./prisma";
 
@@ -186,4 +188,82 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
     expect(rejected).toHaveLength(1);
     expect(String(rejected[0].reason)).toMatch(/23P01|already|bron|slot/i);
   });
+
+
+  it("applies each venue's no-show grace and never overwrites a seated reservation", async () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const venues = await Promise.all([
+      prisma.venue.create({ data: { name: `No-show short grace ${suffix}`, slug: `no-show-short-${suffix}`, category: "RESTAURANT", district: "Bakı", address: "Test address", description: "No-show grace integration fixture", status: "APPROVED", timeZone: "Asia/Baku" } }),
+      prisma.venue.create({ data: { name: `No-show long grace ${suffix}`, slug: `no-show-long-${suffix}`, category: "RESTAURANT", district: "Bakı", address: "Test address", description: "No-show grace integration fixture", status: "APPROVED", timeZone: "Asia/Baku" } }),
+    ]);
+    const [shortVenue, longVenue] = venues;
+    const venueIds = venues.map((venue) => venue.id);
+    const policies = await Promise.all([
+      prisma.tableReservationPolicy.create({ data: { venueId: shortVenue.id, noShowGraceMinutes: 5 } }),
+      prisma.tableReservationPolicy.create({ data: { venueId: longVenue.id, noShowGraceMinutes: 30 } }),
+    ]);
+    const tables = await Promise.all([
+      prisma.restaurantTable.create({ data: { venueId: shortVenue.id, name: `Short grace ${suffix}`, minCapacity: 1, capacity: 4, isActive: true } }),
+      prisma.restaurantTable.create({ data: { venueId: shortVenue.id, name: `Already seated ${suffix}`, minCapacity: 1, capacity: 4, isActive: true } }),
+      prisma.restaurantTable.create({ data: { venueId: longVenue.id, name: `Long grace ${suffix}`, minCapacity: 1, capacity: 4, isActive: true } }),
+    ]);
+    const tableIds = tables.map((table) => table.id);
+    const now = new Date();
+    const startsAt = new Date(now.getTime() - 10 * 60_000);
+    const endsAt = new Date(now.getTime() + 50 * 60_000);
+    const dateParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+    const reservationDateText = [dateParts.find((part) => part.type === "year")?.value, dateParts.find((part) => part.type === "month")?.value, dateParts.find((part) => part.type === "day")?.value].join("-");
+    const reservationDate = new Date(`${reservationDateText}T00:00:00.000Z`);
+    const createReservation = (index: number, venueId: string, tableId: string, status: "CONFIRMED" | "SEATED") => prisma.tableReservation.create({
+      data: {
+        bookingCode: `IST-NS-${suffix}-${index}`,
+        userId: null,
+        customerName: "No-show Grace Test",
+        source: "WALK_IN",
+        venueId,
+        tableId,
+        reservationDate,
+        startsAt,
+        endsAt,
+        partySize: 2,
+        status,
+        idempotencyKey: `no-show-grace-${suffix}-${index}`,
+      },
+      select: { id: true },
+    });
+    const reservations = await Promise.all([
+      createReservation(1, shortVenue.id, tables[0].id, "CONFIRMED"),
+      createReservation(2, longVenue.id, tables[2].id, "CONFIRMED"),
+      createReservation(3, shortVenue.id, tables[1].id, "SEATED"),
+    ]);
+    const reservationIds = reservations.map((reservation) => reservation.id);
+    const previousSecret = process.env.CRON_SECRET;
+    const testSecret = `no-show-grace-test-${crypto.randomUUID()}-secret`;
+    process.env.CRON_SECRET = testSecret;
+    try {
+      const response = await runMaintenance(new NextRequest("http://localhost/api/v1/internal/maintenance", {
+        method: "POST",
+        headers: { authorization: `Bearer ${testSecret}` },
+      }));
+      expect(response.status).toBe(200);
+      const body = await response.json() as { noShowReservations: number };
+      expect(body.noShowReservations).toBeGreaterThanOrEqual(1);
+      const updated = await prisma.tableReservation.findMany({
+        where: { id: { in: reservationIds } },
+        select: { id: true, status: true },
+      });
+      const statusById = new Map(updated.map((reservation) => [reservation.id, reservation.status]));
+      expect(statusById.get(reservations[0].id)).toBe("NO_SHOW");
+      expect(statusById.get(reservations[1].id)).toBe("CONFIRMED");
+      expect(statusById.get(reservations[2].id)).toBe("SEATED");
+    } finally {
+      if (previousSecret === undefined) delete process.env.CRON_SECRET;
+      else process.env.CRON_SECRET = previousSecret;
+      await prisma.notification.deleteMany({ where: { data: { path: ["tableReservationId"], string_contains: reservations[0].id } } });
+      await prisma.tableReservation.deleteMany({ where: { id: { in: reservationIds } } });
+      await prisma.restaurantTable.deleteMany({ where: { id: { in: tableIds } } });
+      await prisma.tableReservationPolicy.deleteMany({ where: { venueId: { in: venueIds } } });
+      await prisma.venue.deleteMany({ where: { id: { in: venueIds } } });
+    }
+  }, 30_000);
 });
