@@ -1026,3 +1026,53 @@ test("customer SMS opt-in creates transactional outbox jobs and opt-out suppress
     await db.$disconnect();
   }
 });
+
+
+test("customer can reveal an accessible locally rendered QR code for a confirmed reservation", async ({ page }, testInfo) => {
+  const future = new Date(Date.now() + (35 + testInfo.retry) * 24 * 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Baku",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(future);
+  const date = [
+    parts.find((part) => part.type === "year")?.value,
+    parts.find((part) => part.type === "month")?.value,
+    parts.find((part) => part.type === "day")?.value,
+  ].join("-");
+  const startsAt = new Date(date + "T19:00:00+04:00").toISOString();
+  const endsAt = new Date(date + "T20:00:00+04:00").toISOString();
+
+  const created = await page.evaluate(async ({ date, startsAt, endsAt, key }) => {
+    const response = await fetch("/api/v1/table-reservations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+      body: JSON.stringify({
+        venueId: "00000000-0000-4000-8000-000000000005",
+        date,
+        startsAt,
+        endsAt,
+        partySize: 2,
+        customerNote: "QR SVG rendering E2E",
+      }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, { date, startsAt, endsAt, key: "qr-svg-" + Date.now() + "-" + testInfo.retry });
+  expect(created.status).toBe(201);
+  expect(typeof created.body.id).toBe("string");
+
+  await page.goto("/table-reservations");
+  const card = page.locator("article").filter({ hasText: created.body.bookingCode });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Check-in tokenini göstər" }).click();
+
+  const qr = card.getByRole("img", { name: "Check-in QR kodu " + created.body.bookingCode });
+  await expect(qr).toBeVisible();
+  await expect(qr.locator("path")).toHaveAttribute("d", /^M/);
+  await expect(card.getByText("Birdəfəlik check-in QR kodu")).toBeVisible();
+
+  await page.evaluate(async (reservationId) => {
+    await fetch("/api/v1/table-reservations/" + encodeURIComponent(reservationId) + "/cancel", { method: "POST" });
+  }, created.body.id);
+});
