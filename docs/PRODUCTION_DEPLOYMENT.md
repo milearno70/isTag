@@ -44,7 +44,7 @@ Do not deploy with sandbox payment/SMS providers, demo accounts, mock persistenc
 3. Set `DATABASE_URL` to the internal hostname `postgres`, using a URL-encoded database password.
 4. Set `APP_URL` to the final HTTPS origin.
 5. Configure live payment and OTP provider credentials. Never put credentials in Git or in frontend `NEXT_PUBLIC_*` variables.
-6. Configure outbound transactional notifications separately with `SMS_NOTIFICATION_PROVIDER=twilio` plus `TWILIO_FROM_NUMBER`, or `SMS_NOTIFICATION_PROVIDER=webhook` plus the HTTPS webhook URL/token. Twilio Verify is OTP-only and does not send booking notification messages.
+6. Configure outbound transactional notifications separately with `SMS_NOTIFICATION_PROVIDER=twilio` plus `TWILIO_SENDER_ID` (preferred for Azerbaijan) or legacy `TWILIO_FROM_NUMBER`, or `SMS_NOTIFICATION_PROVIDER=webhook` plus the HTTPS webhook URL/token. Twilio Verify is OTP-only and does not send booking notification messages. For Azerbaijan, enable the destination in both Messaging and Verify Geo Permissions, use a branded alphanumeric sender ID (numeric sender IDs are not supported for Azercell), and test OTP/notification delivery to authorized local SIMs. Two-way SMS is not supported, so opt-out must remain available in the account UI.
 7. Set `PRISMA_PERSISTENCE=true`, `PAYMENT_PROVIDER`, `SMS_PROVIDER` and `SMS_NOTIFICATION_PROVIDER` to the selected live providers.
 7. Quote shell-sensitive values in `.env.production` so the backup scripts can safely source the file.
 8. Lock down the file:
