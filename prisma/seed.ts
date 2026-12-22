@@ -1,5 +1,5 @@
-// Development seed. Catalogue IDs are the ones the HTTP API serves (apps/web/src/lib/mockData.ts),
-// so bookings made through the API resolve to real rows. Idempotent.
+// Development/test-only seed. Catalogue IDs are the ones the HTTP API serves
+// (apps/web/src/lib/mockData.ts), so API bookings resolve to real rows. Idempotent.
 import { PrismaClient, Prisma, UserRole, VenueStatus, MenuItemKind, BookingSlot } from "@prisma/client";
 import { getMockVenueMenu, VENUE_META, venues } from "../apps/web/src/lib/mockData";
 
@@ -18,7 +18,10 @@ async function upsertUser(phone: string, name: string, role: UserRole) {
 
 async function main() {
   if (process.env.NODE_ENV === "production") {
-    throw new Error("The seed creates test accounts and must not run in production.");
+    throw new Error("The demo seed is forbidden when NODE_ENV=production.");
+  }
+  if (process.env.ALLOW_DEMO_SEED !== "true") {
+    throw new Error("Demo seed blocked. Set ALLOW_DEMO_SEED=true only for a disposable local or CI database.");
   }
 
   // Phones match the demo accounts in mockStore.
