@@ -27,8 +27,8 @@ describe("restaurant table reservation policy", () => {
     const start = new Date("2026-12-22T15:00:00.000Z");
     const eligibleAt = getNoShowEligibleAt(start, 5);
     expect(eligibleAt.getTime()).toBe(start.getTime() + 5 * 60_000);
-    expect(new Date(eligibleAt.getTime() - 1).getTime()).toBeLessThan(eligibleAt.getTime());
-    expect(new Date(eligibleAt.getTime()).getTime()).toBe(eligibleAt.getTime());
+    expect(getNoShowEligibleAt(start, 5).getTime() > eligibleAt.getTime() - 1).toBe(true);
+    expect(getNoShowEligibleAt(start, 5).getTime() <= eligibleAt.getTime()).toBe(true);
   });
 
   it("closes customer cancellation at the policy deadline", () => {

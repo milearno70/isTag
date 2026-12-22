@@ -198,7 +198,7 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
     ]);
     const [shortVenue, longVenue] = venues;
     const venueIds = venues.map((venue) => venue.id);
-    const policies = await Promise.all([
+    await Promise.all([
       prisma.tableReservationPolicy.create({ data: { venueId: shortVenue.id, noShowGraceMinutes: 5 } }),
       prisma.tableReservationPolicy.create({ data: { venueId: longVenue.id, noShowGraceMinutes: 30 } }),
     ]);
@@ -259,7 +259,6 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
     } finally {
       if (previousSecret === undefined) delete process.env.CRON_SECRET;
       else process.env.CRON_SECRET = previousSecret;
-      await prisma.notification.deleteMany({ where: { data: { path: ["tableReservationId"], string_contains: reservations[0].id } } });
       await prisma.tableReservation.deleteMany({ where: { id: { in: reservationIds } } });
       await prisma.restaurantTable.deleteMany({ where: { id: { in: tableIds } } });
       await prisma.tableReservationPolicy.deleteMany({ where: { venueId: { in: venueIds } } });
