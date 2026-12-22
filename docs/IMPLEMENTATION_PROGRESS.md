@@ -363,3 +363,20 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **Next item: IS-P1-007 — no-show grace policy verification.** The scheduled maintenance route and partner no-show route currently read each venue's `noShowGraceMinutes` and calculate eligibility from reservation start. The default remains 15 minutes and is still a provisional product policy until pilot operators approve it.
 - **Exact next action:** add PostgreSQL-backed integration coverage that runs the authenticated maintenance handler against two venues with different grace values and verifies the shorter/longer boundary, while confirming a reservation already seated/check-in is not changed to NO_SHOW. Inspect and preserve the existing conditional status update so QR check-in and automated no-show cannot overwrite one another. Do not change the default grace without restaurant-operator approval.
 - Draft PR #13 remains open and unmerged; no main-branch changes. Platform is not production-ready: staging deployment, provider sandbox verification, off-host backup restore, full accessibility/device QA, local legal review and a restaurant pilot remain release gates.
+
+
+## P1-007 — venue-specific no-show grace verification (2026-12-22)
+
+- **Technical status: IMPLEMENTED AND CI-VERIFIED; restaurant-operator policy sign-off remains OPEN.**
+- Revalidated the scheduled maintenance handler and partner no-show endpoint. Both calculate eligibility from reservation `startsAt` plus the venue's `TableReservationPolicy.noShowGraceMinutes`, falling back to 15 minutes only when no policy row exists.
+- Added PostgreSQL-backed coverage that invokes the authenticated maintenance handler with a valid cron bearer secret and persistence enabled. Two isolated venues use different configured grace periods (5 and 30 minutes); a reservation 10 minutes past start becomes `NO_SHOW` at the short-grace venue but remains `CONFIRMED` at the long-grace venue. A reservation already in `SEATED` remains unchanged.
+- Preserved the conditional status update (`id` + `status = CONFIRMED` + eligibility timestamp) so maintenance cannot overwrite a QR/manual check-in that has already changed the reservation state. The partner no-show endpoint uses the same conditional transition.
+- No schema change or migration was needed. The 15-minute default was not changed; it remains provisional until restaurant operators approve the operational policy.
+- **Final CI: 4/4 passed** on application/test commit `f943ed75c02ea9d325248072544a5de40ab89f6d`: Database integration `50987994062`, Restaurant Platform Validation `50987994072`, Production configuration `50987993888`, Playwright E2E `50987994170`.
+- No production migration, live provider transaction or restaurant pilot was performed.
+
+## Session checkpoint — next P1 item
+
+- **Next item: IS-P1-008 — partner operational analytics.**
+- **Exact next action:** inspect the persisted booking, table-reservation, payment and waitlist event/status models and the existing partner analytics UI. Add only metrics with defensible source data and explicit denominators (starting with cancellation/no-show status rates and repeat completed customers where customer identity exists). Do not invent discovery-to-booking conversion, table utilization or waitlist conversion if the underlying event history/operating-hours denominator is not persisted. Keep gross payments explicitly labelled as gross, not net revenue.
+- Draft PR #13 remains open and unmerged. No changes to `main`. Production readiness remains blocked on provider sandbox verification, staging deployment/migration, off-host backup restore, accessibility/device QA, local legal review and supervised restaurant pilot.
