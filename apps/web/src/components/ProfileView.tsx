@@ -160,7 +160,7 @@ export function ProfileView() {
     setNotifRead(true);
   };
 
-  const displayName = user?.name || profileMeta.name;
+  const displayName = user?.name || profileMeta.name || pickLang(lang, { az: "Qonaq", en: "Guest", ru: "Гость" });
   const displaySub = user
     ? `${user.phone}${profileMeta.email ? ` · ${profileMeta.email}` : ""}`
     : profileMeta.email;
