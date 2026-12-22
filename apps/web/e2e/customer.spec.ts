@@ -1100,5 +1100,5 @@ test("compare guest count can be cleared and submitted with Enter", async ({ pag
   await guestCount.fill("250");
   await guestCount.press("Enter");
   await expect(guestCount).toHaveValue("250");
-  await expect(page.getByText("21250 ₼")).toBeVisible();
+  await expect(page.getByText("21,250 ₼")).toBeVisible();
 });
