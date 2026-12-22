@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
-import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone } from "@/lib/openingHours";
+import { addCalendarDays, fitsOpeningSchedule, localDateInTimeZone } from "@/lib/openingHours";
 
 function error(code: string, message: string, status: number) {
   return NextResponse.json({ code, message, details: [] }, { status });
@@ -66,11 +66,7 @@ export async function POST(request: NextRequest) {
     prisma.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: previousDateValue.getUTCDay() } } }),
   ]);
   const hours = specialHours ?? weeklyHours, previousHours = previousSpecialHours ?? previousWeeklyHours;
-  const currentMatch = Boolean(hours && !hours.isClosed && hours.opensAt && hours.closesAt &&
-    isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone));
-  const previousMatch = Boolean(!specialHours && previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt &&
-    isWithinOpeningHours(date, startsAt, endsAt, previousHours.opensAt, previousHours.closesAt, venue.timeZone, -1));
-  if (!currentMatch && !previousMatch) {
+  if (!fitsOpeningSchedule(date, startsAt, endsAt, hours, previousHours, venue.timeZone)) {
     if ((!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) &&
         (!previousHours || previousHours.isClosed || !previousHours.opensAt || !previousHours.closesAt)) return error("VENUE_CLOSED", "Restoran seçilmiş tarixdə bağlıdır.", 409);
     return error("OUTSIDE_OPENING_HOURS", "Gözləmə vaxtı restoranın yerli saat qurşağında iş saatlarına uyğun deyil.", 422);
