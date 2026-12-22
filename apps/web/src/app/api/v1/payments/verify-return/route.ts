@@ -101,6 +101,12 @@ export async function POST(request: NextRequest) {
     if (check.outcome === "PENDING") {
       return NextResponse.json({ verified: false, outcome: "PENDING", message: "Epoint ödəniş statusu hələ emal olunur." }, { status: 202 });
     }
+    if (gateway === "epoint" && epointAttemptId) {
+      await prisma.paymentAttempt.updateMany({
+        where: { id: epointAttemptId, status: { in: ["CREATED", "PENDING"] } },
+        data: { status: "FAILED" },
+      });
+    }
     return NextResponse.json({ verified: false, outcome: "FAILED" }, { status: 200 });
   }
 
