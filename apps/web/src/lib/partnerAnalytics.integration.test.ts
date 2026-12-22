@@ -49,7 +49,7 @@ describe.skipIf(!enabled)("partner operational analytics PostgreSQL integration"
       const reservationDate = new Date("2026-12-15T00:00:00.000Z");
       const reservationCases = [
         { key: "completed-a1", userId: customers[0].id, status: "COMPLETED" as const, utcHour: 15 },
-        { key: "completed-a2", userId: customers[0].id, status: "COMPLETED" as const, utcHour: 16 },
+        { key: "completed-a2", userId: customers[0].id, status: "COMPLETED" as const, utcHour: 15 },
         { key: "completed-b1", userId: customers[1].id, status: "COMPLETED" as const, utcHour: 17 },
         { key: "cancelled-a", userId: customers[0].id, status: "CANCELLED" as const, utcHour: 18 },
         { key: "no-show-b", userId: customers[1].id, status: "NO_SHOW" as const, utcHour: 19 },
@@ -120,10 +120,12 @@ describe.skipIf(!enabled)("partner operational analytics PostgreSQL integration"
       expect(body.venues).toHaveLength(1);
       expect(body.venues[0]).toMatchObject({
         venueId: venue.id,
-        tableReservations: 5,
+        tableReservations: 6,
         terminalTableReservations: 5,
-        cancellationRate: 0.2,
-        noShowRate: 0.2,
+        cancellationRate: 1 / 6,
+        noShowRate: 1 / 6,
+        peakReservationHour: 19,
+        peakReservationCount: 2,
         identifiedCompletedCustomers: 2,
         repeatCustomers: 1,
         repeatCustomerRate: 0.5,
@@ -145,8 +147,8 @@ describe.skipIf(!enabled)("partner operational analytics PostgreSQL integration"
         terminalTableReservations: 5,
         cancelledTableReservations: 1,
         noShowTableReservations: 1,
-        cancellationRate: 0.2,
-        noShowRate: 0.2,
+        cancellationRate: 1 / 6,
+        noShowRate: 1 / 6,
         waitlistAccepted: 1,
         waitlistOffered: 1,
         waitlistWaiting: 1,
