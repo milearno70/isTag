@@ -27,3 +27,32 @@ describe("venue-local opening hours", () => {
   it("chooses earlier fall DST occurrence", () => expect(localDateTimeToUtc("2026-11-01", "01:30", "America/New_York")?.toISOString()).toBe("2026-11-01T05:30:00.000Z"));
   it("adds calendar days independent of server timezone", () => expect(addCalendarDays("2026-12-31", 1)).toBe("2027-01-01"));
 });
+
+
+describe("opening-hours boundary and calendar semantics", () => {
+  it("accepts a reservation ending exactly at the overnight closing time", () => {
+    const start = localDateTimeToUtc("2026-12-21", "23:00", "Asia/Baku")!;
+    const end = localDateTimeToUtc("2026-12-22", "02:00", "Asia/Baku")!;
+    expect(isWithinOpeningHours("2026-12-21", start, end, "18:00", "02:00", "Asia/Baku")).toBe(true);
+  });
+
+  it("rejects a reservation starting before the opening time", () => {
+    const start = localDateTimeToUtc("2026-12-21", "17:30", "Asia/Baku")!;
+    const end = localDateTimeToUtc("2026-12-21", "18:30", "Asia/Baku")!;
+    expect(isWithinOpeningHours("2026-12-21", start, end, "18:00", "23:00", "Asia/Baku")).toBe(false);
+  });
+
+  it("rejects invalid wall-clock values and invalid calendar dates", () => {
+    expect(localDateTimeToUtc("2026-02-31", "18:00", "Asia/Baku")).toBeNull();
+    expect(localDateTimeToUtc("2026-12-21", "24:00", "Asia/Baku")).toBeNull();
+    expect(openingIntervalMinutes("25:00", "02:00")).toBeNull();
+    expect(openingIntervalMinutes("18:00", "18:00")).toBeNull();
+  });
+
+  it("uses 23-hour and 25-hour local calendar days across DST transitions", () => {
+    const spring = localDayBounds("2026-03-08", "America/New_York")!;
+    const autumn = localDayBounds("2026-11-01", "America/New_York")!;
+    expect(spring.end.getTime() - spring.start.getTime()).toBe(23 * 60 * 60 * 1000);
+    expect(autumn.end.getTime() - autumn.start.getTime()).toBe(25 * 60 * 60 * 1000);
+  });
+});
