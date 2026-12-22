@@ -207,6 +207,10 @@ export function SiteFooter() {
               ru: "Создано для особенных событий. © 2026 İS-TAG.",
             })}
           </p>
+          <nav className="flex gap-4">
+            <Link href="/privacy" className="hover:underline">{pickLang(lang, { az: "Məxfilik", en: "Privacy", ru: "Конфиденциальность" })}</Link>
+            <Link href="/terms" className="hover:underline">{pickLang(lang, { az: "Şərtlər", en: "Terms", ru: "Условия" })}</Link>
+          </nav>
           <p className="font-medium text-slate-600 dark:text-slate-300">
             {pickLang(lang, {
               az: "Bakı, Azərbaycan · AZN ₼",
