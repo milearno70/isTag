@@ -345,3 +345,21 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 
 - Revalidate photo moderation CI and fix any failures before advancing.
 - Then continue the remaining open P1/P2 audit findings and release gates from `docs/COMPREHENSIVE_AUDIT.md`; do not treat the platform as production-ready while staging/provider/legal/backup/accessibility/pilot gates remain open.
+
+
+## P1-012 — cover image moderation: verified complete (2026-12-22)
+
+- **Status: COMPLETED on Draft PR #13 branch.** Final application/test head: `02fb9ed3839ebc94739533c093f22743938e91cd`.
+- Data model keeps the public approved asset in `cover_url` and stores an unreviewed replacement in `cover_image_pending_url`. Existing approved covers remain visible until approval; rejection clears only the candidate. Admin approval promotes the candidate atomically.
+- Partner submissions and removals and admin decisions are recorded in append-only actor-attributed `VenueMediaAudit` rows. Partner updates lock and re-read the venue before applying media changes; review decisions serialize on the venue row.
+- Public catalog/discovery reads serialize only the approved cover URL. The pending candidate is returned only to the authorized partner profile and admin review surfaces. The admin dashboard shows the pending candidate and current published image distinctly.
+- Migration: `20261221300000_venue_cover_image_pending_candidate` (additive, with a backfill for previously pending development records). No production migration was run.
+- Playwright verifies submission, public preservation while pending, approval, a subsequent rejected replacement, preservation after rejection, and the four audit actions. It also verifies partner special-hours controls on their actual route; the test now waits for venue controls to hydrate and uses a fixed future date so it cannot close the current service day.
+- **Final CI: 4/4 passed** on `02fb9ed3839ebc94739533c093f22743938e91cd`: Database integration `50985966234`; Restaurant Platform Validation `50985966313`; Production configuration `50985966242`; Playwright E2E `50985966268` (**26 browser tests passed**). Earlier failures were corrected before this final run.
+- No production migration, external image-hosting review, staging rollout or restaurant pilot was performed.
+
+## Session checkpoint — next P1 item
+
+- **Next item: IS-P1-007 — no-show grace policy verification.** The scheduled maintenance route and partner no-show route currently read each venue's `noShowGraceMinutes` and calculate eligibility from reservation start. The default remains 15 minutes and is still a provisional product policy until pilot operators approve it.
+- **Exact next action:** add PostgreSQL-backed integration coverage that runs the authenticated maintenance handler against two venues with different grace values and verifies the shorter/longer boundary, while confirming a reservation already seated/check-in is not changed to NO_SHOW. Inspect and preserve the existing conditional status update so QR check-in and automated no-show cannot overwrite one another. Do not change the default grace without restaurant-operator approval.
+- Draft PR #13 remains open and unmerged; no main-branch changes. Platform is not production-ready: staging deployment, provider sandbox verification, off-host backup restore, full accessibility/device QA, local legal review and a restaurant pilot remain release gates.
