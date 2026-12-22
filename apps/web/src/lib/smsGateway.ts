@@ -7,6 +7,51 @@ export interface SmsGatewayConfig {
   provider: SmsProviderType;
 }
 
+export type SmsNotificationProviderType = "twilio" | "webhook" | "disabled";
+
+export interface SmsNotificationDeliveryConfig {
+  mode: "live" | "disabled";
+  provider: SmsNotificationProviderType;
+}
+
+/**
+ * OTP verification and transactional notification delivery are separate
+ * capabilities. Twilio Verify can deliver OTPs, but it cannot send arbitrary
+ * booking/update messages from the notification outbox.
+ */
+export function getSmsNotificationDeliveryStatus(): SmsNotificationDeliveryConfig {
+  const configured = process.env.SMS_NOTIFICATION_PROVIDER?.trim().toLowerCase();
+  const otpProvider = process.env.SMS_PROVIDER?.trim().toLowerCase();
+  const provider = configured || (otpProvider === "twilio" || otpProvider === "webhook" ? otpProvider : "disabled");
+
+  if (provider === "disabled") return { mode: "disabled", provider: "disabled" };
+
+  if (provider === "twilio") {
+    const configuredTwilio = Boolean(
+      process.env.TWILIO_ACCOUNT_SID?.trim() &&
+      process.env.TWILIO_AUTH_TOKEN?.trim() &&
+      process.env.TWILIO_FROM_NUMBER?.trim(),
+    );
+    return configuredTwilio
+      ? { mode: "live", provider: "twilio" }
+      : { mode: "disabled", provider: "disabled" };
+  }
+
+  if (provider === "webhook") {
+    const webhookUrl = process.env.SMS_WEBHOOK_URL?.trim() ?? "";
+    const configuredWebhook = Boolean(
+      webhookUrl &&
+      isSafeHttpsWebhookUrl(webhookUrl) &&
+      process.env.SMS_WEBHOOK_TOKEN?.trim(),
+    );
+    return configuredWebhook
+      ? { mode: "live", provider: "webhook" }
+      : { mode: "disabled", provider: "disabled" };
+  }
+
+  return { mode: "disabled", provider: "disabled" };
+}
+
 const RUNTIME_OTP_SECRET = crypto.randomBytes(32).toString("hex");
 
 function getOtpSecret(): string {
