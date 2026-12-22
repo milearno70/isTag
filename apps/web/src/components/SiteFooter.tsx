@@ -96,6 +96,12 @@ export function SiteFooter() {
               ru: SHOW_DEMO_HINTS ? "SMS-код отправлен (Демо: 123456)" : "SMS-код отправлен.",
             }),
       );
+    } catch {
+      setOtpError(pickLang(lang, {
+        az: "Şəbəkə xətası: SMS kodu göndərilmədi. Yenidən cəhd edin.",
+        en: "Network error: the verification code was not sent. Try again.",
+        ru: "Ошибка сети: код не отправлен. Попробуйте ещё раз.",
+      }));
     } finally {
       setOtpBusy(false);
     }
@@ -144,6 +150,12 @@ export function SiteFooter() {
         }),
       );
       completeOtpSuccess(data);
+    } catch {
+      setOtpError(pickLang(lang, {
+        az: "Şəbəkə xətası: kod yoxlanılmadı. Yenidən cəhd edin.",
+        en: "Network error: the code could not be verified. Try again.",
+        ru: "Ошибка сети: код не удалось проверить. Попробуйте ещё раз.",
+      }));
     } finally {
       setOtpBusy(false);
     }
@@ -554,6 +566,12 @@ export function SiteFooter() {
                   setPartnerName("");
                   setPartnerPhone("");
                   setPartnerOpen(false);
+                } catch {
+                  setPartnerError(pickLang(lang, {
+                    az: "Şəbəkə xətası: müraciət göndərilmədi. Yenidən cəhd edin.",
+                    en: "Network error: the application was not sent. Try again.",
+                    ru: "Ошибка сети: заявка не отправлена. Попробуйте ещё раз.",
+                  }));
                 } finally {
                   setPartnerBusy(false);
                 }
