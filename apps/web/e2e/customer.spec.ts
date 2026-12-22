@@ -1044,6 +1044,7 @@ test("customer can reveal an accessible locally rendered QR code for a confirmed
   const startsAt = new Date(date + "T19:00:00+04:00").toISOString();
   const endsAt = new Date(date + "T20:00:00+04:00").toISOString();
 
+  await page.goto("/");
   const created = await page.evaluate(async ({ date, startsAt, endsAt, key }) => {
     const response = await fetch("/api/v1/table-reservations", {
       method: "POST",
