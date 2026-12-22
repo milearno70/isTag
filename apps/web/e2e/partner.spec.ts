@@ -125,7 +125,7 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     }, { venueId, reservationId: booking.body.id, qrToken: booking.body.qrToken });
     expect(denied).toEqual([403, 403, 403, 403]);
 
-    await page.goto("/partner");
+    await page.goto("/partner/table-reservations");
     await expect(page.getByText("Xüsusi iş saatları, bayramlar və bağlanmalar")).toBeVisible();
     const specialDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
     const specialParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(specialDate);

@@ -180,7 +180,7 @@ test("admin refund request is idempotent and non-Stripe settlement stays manual"
   expect(process.body.code).toBe("MANUAL_PROVIDER_REFUND");
 });
 
-test("partner cover images stay hidden until admin moderation", async ({ page, browser }) => {
+test("partner cover replacements preserve the approved image until admin moderation", async ({ page, browser }) => {
   const venueId = "00000000-0000-4000-8000-000000000005";
   await page.goto("/admin");
   const partnerContext = await browser.newContext({ storageState: "e2e/.auth/partner.json" });
