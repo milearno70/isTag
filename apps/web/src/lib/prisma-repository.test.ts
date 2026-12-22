@@ -78,7 +78,9 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
     expect(owned.some((venue) => venue.id === venueId)).toBe(true);
     const menu = await getPrismaPartnerVenueMenu(partner, venueId);
     expect(menu.status).toBe(200);
-    expect((await listPrismaAdminPayments()).some((payment) => payment.id)).toBe(true);
+    const payments = await listPrismaAdminPayments({ skip: 0, take: 50 });
+    expect(payments.items.some((payment) => payment.id)).toBe(true);
+    expect(payments.total).toBeGreaterThanOrEqual(payments.items.length);
   });
 
   it("does not grant or rewrite privileged roles from a session payload", async () => {
@@ -170,7 +172,8 @@ describe.skipIf(!enabled)("PostgreSQL repository integration", () => {
         expect(persistedRefund?.status).toBe("PROCESSED");
         const paymentAfterPartialRefund = await prisma.payment.findUnique({ where: { id: firstPayment!.payment_id } });
         expect(paymentAfterPartialRefund?.status).toBe("PARTIALLY_REFUNDED");
-        const listedPayment = (await listPrismaAdminPayments()).find((item) => item.id === firstPayment!.payment_id);
+        const paymentPage = await listPrismaAdminPayments({ skip: 0, take: 50 });
+        const listedPayment = paymentPage.items.find((item) => item.id === firstPayment!.payment_id);
         expect(listedPayment?.refundableAmount).toBe(reservation.quote.deposit - refundAmountQepik);
         const replayedRefund = await createPrismaAdminRefund(firstPayment!.payment_id, refundAmountQepik, refundKey);
         expect(replayedRefund.status).toBe(200);

@@ -1,19 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone } from "@/lib/openingHours";
 
 function error(code: string, message: string, status: number) {
   return NextResponse.json({ code, message, details: [] }, { status });
-}
-
-function localDateInBaku(value: Date): string {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
-  return `${parts.find((p) => p.type === "year")?.value}-${parts.find((p) => p.type === "month")?.value}-${parts.find((p) => p.type === "day")?.value}`;
-}
-
-function localTimeInBaku(value: Date): string {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(value);
-  return `${parts.find((p) => p.type === "hour")?.value}:${parts.find((p) => p.type === "minute")?.value}`;
 }
 
 export async function GET(request: NextRequest) {
@@ -24,11 +15,14 @@ export async function GET(request: NextRequest) {
   if (!dbUser) return NextResponse.json({ items: [] });
   const items = await prisma.waitlistEntry.findMany({
     where: { userId: dbUser.id },
-    include: { venue: { select: { id: true, name: true, slug: true, coverUrl: true } }, offeredTable: { select: { name: true, area: true } } },
+    include: { venue: { select: { id: true, name: true, slug: true, coverUrl: true, coverImageStatus: true } }, offeredTable: { select: { name: true, area: true } } },
     orderBy: { createdAt: "desc" },
     take: 30,
   });
-  return NextResponse.json({ items });
+  return NextResponse.json({ items: items.map(({ venue, ...entry }) => ({
+    ...entry,
+    venue: { ...venue, coverUrl: venue.coverImageStatus === "APPROVED" ? venue.coverUrl : null, coverImageStatus: undefined },
+  })) });
 }
 
 export async function POST(request: NextRequest) {
@@ -58,26 +52,55 @@ export async function POST(request: NextRequest) {
     create: { phone: user.phone, name: user.name || `Müştəri ${user.phone.slice(-4)}`, isVerified: true, role: "CUSTOMER" },
     select: { id: true },
   });
-  const venue = await prisma.venue.findFirst({ where: { id: venueId, status: "APPROVED", category: "RESTAURANT" }, select: { id: true } });
+  const venue = await prisma.venue.findFirst({ where: { id: venueId, status: "APPROVED", category: "RESTAURANT" }, select: { id: true, timeZone: true } });
   if (!venue) return error("VENUE_NOT_FOUND", "Təsdiqlənmiş restoran tapılmadı.", 404);
   const dateValue = new Date(`${date}T00:00:00.000Z`);
-  if (localDateInBaku(startsAt) !== date || localDateInBaku(endsAt) !== date) {
-    return error("DATE_MISMATCH", "Gözləmə vaxtı seçilmiş Bakı tarixinə düşməlidir.", 422);
-  }
-  const specialHours = await prisma.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: dateValue } } });
-  const hours = specialHours ?? await prisma.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: dateValue.getUTCDay() } } });
-  if (!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) return error("VENUE_CLOSED", "Restoran seçilmiş tarixdə bağlıdır.", 409);
-  const localStart = localTimeInBaku(startsAt);
-  const localEnd = localTimeInBaku(endsAt);
-  if (localStart < hours.opensAt || localEnd > hours.closesAt || localEnd <= localStart) {
-    return error("OUTSIDE_OPENING_HOURS", "Gözləmə vaxtı restoranın iş saatlarına uyğun deyil.", 422);
+  if (localDateInTimeZone(startsAt, venue.timeZone) !== date) return error("DATE_MISMATCH", "Gözləmə vaxtının başlanğıcı restoranın yerli tarixinə uyğun olmalıdır.", 422);
+  const previousDate = addCalendarDays(date, -1), previousDateValue = new Date(previousDate + "T00:00:00.000Z");
+  const [specialHours, previousSpecialHours] = await Promise.all([
+    prisma.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: dateValue } } }),
+    prisma.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: previousDateValue } } }),
+  ]);
+  const [weeklyHours, previousWeeklyHours] = await Promise.all([
+    prisma.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: dateValue.getUTCDay() } } }),
+    prisma.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: previousDateValue.getUTCDay() } } }),
+  ]);
+  const hours = specialHours ?? weeklyHours, previousHours = previousSpecialHours ?? previousWeeklyHours;
+  const currentMatch = Boolean(hours && !hours.isClosed && hours.opensAt && hours.closesAt &&
+    isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone));
+  const previousMatch = Boolean(!specialHours && previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt &&
+    isWithinOpeningHours(date, startsAt, endsAt, previousHours.opensAt, previousHours.closesAt, venue.timeZone, -1));
+  if (!currentMatch && !previousMatch) {
+    if ((!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) &&
+        (!previousHours || previousHours.isClosed || !previousHours.opensAt || !previousHours.closesAt)) return error("VENUE_CLOSED", "Restoran seçilmiş tarixdə bağlıdır.", 409);
+    return error("OUTSIDE_OPENING_HOURS", "Gözləmə vaxtı restoranın yerli saat qurşağında iş saatlarına uyğun deyil.", 422);
   }
   const existing = await prisma.waitlistEntry.findFirst({
     where: { userId: dbUser.id, venueId, reservationDate: dateValue, requestedStart: startsAt, requestedEnd: endsAt, partySize, status: { in: ["WAITING", "OFFERED"] } },
   });
   if (existing) return NextResponse.json(existing, { status: 200 });
-  const entry = await prisma.waitlistEntry.create({
-    data: { userId: dbUser.id, venueId, reservationDate: dateValue, requestedStart: startsAt, requestedEnd: endsAt, partySize },
-  });
-  return NextResponse.json(entry, { status: 201 });
+  try {
+    const entry = await prisma.waitlistEntry.create({
+      data: { userId: dbUser.id, venueId, reservationDate: dateValue, requestedStart: startsAt, requestedEnd: endsAt, partySize },
+    });
+    return NextResponse.json(entry, { status: 201 });
+  } catch (cause) {
+    const code = cause && typeof cause === "object" && "code" in cause ? String(cause.code) : "";
+    if (code !== "P2002") throw cause;
+
+    // The partial unique index resolves two simultaneous joins for the same active request.
+    const racedEntry = await prisma.waitlistEntry.findFirst({
+      where: {
+        userId: dbUser.id,
+        venueId,
+        reservationDate: dateValue,
+        requestedStart: startsAt,
+        requestedEnd: endsAt,
+        partySize,
+        status: { in: ["WAITING", "OFFERED"] },
+      },
+    });
+    if (!racedEntry) throw cause;
+    return NextResponse.json(racedEntry, { status: 200 });
+  }
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "venues" ADD COLUMN "time_zone" VARCHAR(64) NOT NULL DEFAULT 'Asia/Baku';

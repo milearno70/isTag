@@ -6,9 +6,11 @@ const mocks = vi.hoisted(() => ({
   isPrismaPersistenceEnabled: vi.fn(),
   userFindUnique: vi.fn(),
   reservationFindUnique: vi.fn(),
+  tablePolicyFindUnique: vi.fn(),
   reservationUpdateMany: vi.fn(),
   waitlistFindFirst: vi.fn(),
   notificationCreate: vi.fn(),
+  transaction: vi.fn(),
 }));
 
 vi.mock("@/lib/firebaseServerAuth", () => ({
@@ -22,8 +24,10 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: mocks.reservationFindUnique,
       updateMany: mocks.reservationUpdateMany,
     },
+    tableReservationPolicy: { findUnique: mocks.tablePolicyFindUnique },
     waitlistEntry: { findFirst: mocks.waitlistFindFirst },
     notification: { create: mocks.notificationCreate },
+    $transaction: mocks.transaction,
   },
 }));
 
@@ -43,19 +47,25 @@ describe("POST /api/v1/table-reservations/:reservationId/cancel", () => {
     });
     mocks.isPrismaPersistenceEnabled.mockReturnValue(true);
     mocks.userFindUnique.mockResolvedValue({ id: userId });
+    mocks.tablePolicyFindUnique.mockResolvedValue(null);
     mocks.reservationFindUnique.mockResolvedValue({
       id: reservationId,
       userId,
       venueId: "7d90f7ea-7f2f-48ad-8df6-36a75bfa4f03",
       tableId: "a7f9eeb4-cd13-4b9a-a7db-1b2e1a0d54f4",
       reservationDate: new Date("2027-01-15T00:00:00.000Z"),
-      startsAt: new Date(Date.now() + 60 * 60 * 1000),
+      startsAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
       endsAt: new Date(Date.now() + 3 * 60 * 60 * 1000),
       status: "CONFIRMED",
       venue: { ownerId: null, staff: [] },
       table: { capacity: 4, minCapacity: 1, isActive: true },
     });
     mocks.reservationUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.notificationCreate.mockResolvedValue({ id: "notification-1" });
+    mocks.transaction.mockImplementation(async (callback: (tx: unknown) => unknown) => callback({
+      tableReservation: { updateMany: mocks.reservationUpdateMany },
+      notification: { create: mocks.notificationCreate },
+    }));
     mocks.waitlistFindFirst.mockResolvedValue(null);
   });
 
@@ -74,6 +84,9 @@ describe("POST /api/v1/table-reservations/:reservationId/cancel", () => {
       },
       data: { status: "CANCELLED" },
     });
+    expect(mocks.notificationCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ userId, type: "BOOKING_UPDATE" }),
+    }));
   });
 
   it("returns conflict when the reservation changes or starts before the update commits", async () => {
@@ -86,4 +99,33 @@ describe("POST /api/v1/table-reservations/:reservationId/cancel", () => {
     expect(response.status).toBe(409);
     expect(mocks.waitlistFindFirst).not.toHaveBeenCalled();
   });
+
+
+  it("blocks customer cancellation inside the configured cutoff", async () => {
+    mocks.tablePolicyFindUnique.mockResolvedValue({
+      customerCancellationCutoffMinutes: 120,
+    });
+    mocks.reservationFindUnique.mockResolvedValue({
+      id: reservationId,
+      userId,
+      venueId: "7d90f7ea-7f2f-48ad-8df6-36a75bfa4f03",
+      tableId: "a7f9eeb4-cd13-4b9a-a7db-1b2e1a0d54f4",
+      reservationDate: new Date("2027-01-15T00:00:00.000Z"),
+      startsAt: new Date(Date.now() + 60 * 60 * 1000),
+      endsAt: new Date(Date.now() + 3 * 60 * 60 * 1000),
+      status: "CONFIRMED",
+      venue: { ownerId: null, staff: [] },
+      table: { capacity: 4, minCapacity: 1, isActive: true },
+    });
+    const request = new NextRequest("http://localhost/api/v1/table-reservations/" + reservationId + "/cancel", {
+      method: "POST",
+    });
+    const response = await POST(request, { params: Promise.resolve({ reservationId }) });
+    const body = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(body.code).toBe("CANCELLATION_WINDOW_CLOSED");
+    expect(mocks.reservationUpdateMany).not.toHaveBeenCalled();
+  });
+
 });

@@ -50,6 +50,55 @@ export function ProfileView() {
   const [notificationsOwnerId, setNotificationsOwnerId] = useState<string | null>(null);
   const [loyalty, setLoyalty] = useState<{ account: { pointsBalance: number; lifetimePoints: number }; transactions: Array<{ id: string; type: string; points: number; description: string | null; createdAt: string }> } | null>(null);
   const [loyaltyOwnerId, setLoyaltyOwnerId] = useState<string | null>(null);
+  const [smsPreference, setSmsPreference] = useState<{ phoneVerified: boolean; smsEnabled: boolean; smsConsentAt: string | null } | null>(null);
+  const [smsPreferenceLoading, setSmsPreferenceLoading] = useState(false);
+  const [smsPreferenceSaving, setSmsPreferenceSaving] = useState(false);
+
+  useEffect(() => {
+    if (!user || drawer !== "settings") return;
+    let cancelled = false;
+    void (async () => {
+      const headers: Record<string, string> = {};
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
+      const response = await fetch("/api/v1/notifications/preferences", { cache: "no-store", headers }).catch(() => null);
+      if (!response?.ok) throw new Error("Could not load notification preferences");
+      const data = await response.json() as { phoneVerified: boolean; smsEnabled: boolean; smsConsentAt: string | null };
+      if (!cancelled) setSmsPreference(data);
+    })().catch(() => {
+      if (!cancelled) setSmsPreference(null);
+    }).finally(() => {
+      if (!cancelled) setSmsPreferenceLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [user, firebaseUser, drawer]);
+
+  const updateSmsPreference = async (enabled: boolean) => {
+    if (!user || smsPreferenceSaving) return;
+    setSmsPreferenceSaving(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
+      const response = await fetch("/api/v1/notifications/preferences", {
+        method: "PATCH", headers, body: JSON.stringify({ smsEnabled: enabled }),
+      });
+      const data = await response.json().catch(() => ({})) as { phoneVerified?: boolean; smsEnabled?: boolean; smsConsentAt?: string | null; message?: string };
+      if (!response.ok) throw new Error(data.message || "SMS preference update failed");
+      setSmsPreference({
+        phoneVerified: data.phoneVerified ?? smsPreference?.phoneVerified ?? false,
+        smsEnabled: data.smsEnabled ?? enabled,
+        smsConsentAt: data.smsConsentAt ?? null,
+      });
+      notify(pickLang(lang, {
+        az: enabled ? "SMS bildirişlərinə razılıq aktiv edildi." : "SMS bildirişləri söndürüldü.",
+        en: enabled ? "SMS notifications enabled." : "SMS notifications disabled.",
+        ru: enabled ? "SMS-уведомления включены." : "SMS-уведомления отключены.",
+      }));
+    } catch (error) {
+      notify(error instanceof Error ? error.message : pickLang(lang, { az: "Parametr dəyişdirilə bilmədi.", en: "Could not update preference.", ru: "Не удалось обновить настройку." }));
+    } finally {
+      setSmsPreferenceSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -117,6 +166,12 @@ export function ProfileView() {
   const initials = getInitials(displayName);
   const favoriteVenues = venues.filter((v) => favoriteIds.includes(v.id));
   const activeReservations = user ? liveReservations : [];
+
+  const openSettingsDrawer = () => {
+    setSmsPreference(null);
+    setSmsPreferenceLoading(Boolean(user));
+    setDrawer("settings");
+  };
 
   const openEditDrawer = () => {
     setEditName(user?.name || profileMeta.name);
@@ -325,7 +380,7 @@ export function ProfileView() {
     {
       id: "settings",
       label: pickLang(lang, { az: "Hesab tənzimləmələri", en: "Account Settings", ru: "Настройки аккаунта" }),
-      action: () => setDrawer("settings"),
+      action: openSettingsDrawer,
       icon: (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
           <circle cx="12" cy="12" r="3" />
@@ -367,7 +422,7 @@ export function ProfileView() {
         </h1>
         <button
           type="button"
-          onClick={() => setDrawer("settings")}
+          onClick={openSettingsDrawer}
           aria-label={pickLang(lang, { az: "Tənzimləmələr", en: "Settings", ru: "Настройки" })}
           className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
         >
@@ -474,7 +529,7 @@ export function ProfileView() {
           </button>
           <button
             type="button"
-            onClick={() => setDrawer("settings")}
+            onClick={openSettingsDrawer}
             className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-[#153375] transition hover:bg-slate-50 dark:border-slate-700 dark:text-[#F2B84B] dark:hover:bg-slate-800"
           >
             <span>{pickLang(lang, { az: "Tənzimləmələr", en: "Settings", ru: "Настройки" })}</span>
@@ -833,6 +888,48 @@ export function ProfileView() {
                   ))}
                 </div>
               </div>
+
+              <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-700" aria-labelledby="sms-preferences-title">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 id="sms-preferences-title" className="text-sm font-bold text-slate-900 dark:text-white">
+                      {pickLang(lang, { az: "SMS bildirişləri", en: "SMS notifications", ru: "SMS-уведомления" })}
+                    </h3>
+                    <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                      {pickLang(lang, {
+                        az: "Rezervasiya təsdiqi, ödəniş və gözləmə siyahısı ilə bağlı vacib xidmət SMS-ləri. Marketinq mesajları daxil deyil.",
+                        en: "Important service SMS about booking updates, payments and waitlist offers. Marketing messages are not included.",
+                        ru: "Важные сервисные SMS о бронировании, платежах и листе ожидания. Рекламные сообщения не включены.",
+                      })}
+                    </p>
+                  </div>
+                  {smsPreferenceLoading ? <span className="text-xs text-slate-400">{pickLang(lang, { az: "Yüklənir…", en: "Loading…", ru: "Загрузка…" })}</span> : (
+                    <button type="button" role="switch" aria-label={pickLang(lang, { az: "SMS bildirişləri", en: "SMS notifications", ru: "SMS-уведомления" })} aria-checked={Boolean(smsPreference?.smsEnabled)} disabled={!smsPreference?.phoneVerified || smsPreferenceSaving}
+                      onClick={() => void updateSmsPreference(!smsPreference?.smsEnabled)}
+                      className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-40 ${smsPreference?.smsEnabled ? "bg-[#153375]" : "bg-slate-300 dark:bg-slate-600"}`}>
+                      <span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition ${smsPreference?.smsEnabled ? "left-6" : "left-1"}`} />
+                    </button>
+                  )}
+                </div>
+                {!smsPreferenceLoading && !smsPreference?.phoneVerified && (
+                  <p className="mt-3 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                    {pickLang(lang, { az: "SMS bildirişlərini aktivləşdirmək üçün telefon nömrəniz təsdiqlənməlidir.", en: "Verify your phone number before enabling SMS notifications.", ru: "Подтвердите номер телефона, чтобы включить SMS." })}
+                  </p>
+                )}
+                {smsPreference?.smsEnabled && (
+                  <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
+                    {pickLang(lang, { az: "Razılıq verdiyiniz tarix: ", en: "Consent recorded: ", ru: "Согласие записано: " })}
+                    {smsPreference.smsConsentAt ? new Date(smsPreference.smsConsentAt).toLocaleString() : "—"}
+                  </p>
+                )}
+                <p className="mt-2 text-[11px] leading-4 text-slate-400">
+                  {pickLang(lang, {
+                    az: "SMS operator tariflərinə uyğun ödəniş yarada bilər. İstənilən vaxt bu parametrdən imtina edə bilərsiniz. Söndürdükdə növbədə olan göndərilməmiş SMS-lər ləğv edilir; artıq provayderə ötürülən mesaj geri çağırıla bilməz.",
+                    en: "Your carrier may charge for SMS. You can opt out at any time. Turning this off cancels queued messages, but cannot recall a message already handed to the provider.",
+                    ru: "Оператор может взимать плату за SMS. Отказаться можно в любое время. Отключение отменяет ожидающие сообщения, но не отзывает уже переданные провайдеру.",
+                  })}
+                </p>
+              </section>
 
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-500">

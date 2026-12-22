@@ -41,9 +41,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  let shouldExtendLock = false;
+  let refundQueued = false;
+  let bookingStatus: string | undefined;
   if (isPrismaPersistenceEnabled()) {
     if (outcome === "PAID" && owned.status === 200) {
-      await confirmPrismaPayment({
+      const payment = await confirmPrismaPayment({
         reservationId,
         provider: "sandbox",
         providerTransactionId: "sandbox:" + reservationId,
@@ -51,6 +54,9 @@ export async function POST(request: NextRequest) {
         amountQepik: owned.reservation.quote.deposit,
         rawPayload: { source: "local-sandbox", reservationId },
       });
+      bookingStatus = payment.booking_status;
+      refundQueued = payment.refund_requested;
+      shouldExtendLock = payment.booking_status === "CONFIRMED";
     }
   } else {
     const res = applyPaymentWebhook(getWebhookSecret(), reservationId, outcome);
@@ -59,20 +65,22 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  if (outcome === "PAID") {
+  const after = isPrismaPersistenceEnabled()
+    ? await getPrismaReservation(user, reservationId)
+    : getUserReservation(user.id, reservationId);
+  if (!isPrismaPersistenceEnabled()) {
+    bookingStatus = after.status === 200 ? after.reservation.status : undefined;
+    refundQueued = outcome === "PAID" && after.status === 200 &&
+      (after.reservation.status === "EXPIRED" || after.reservation.status === "CANCELLED");
+    shouldExtendLock = outcome === "PAID" && after.status === 200 && after.reservation.status === "CONFIRMED";
+  }
+
+  if (shouldExtendLock) {
     const lock = getReservationLockContext(reservationId);
     if (lock) {
       await extendReservationLock({ hallId: lock.hallId, date: lock.date, slot: "FULL_DAY" }, lock.token, 24 * 60 * 60);
     }
   }
 
-  const after = isPrismaPersistenceEnabled()
-    ? await getPrismaReservation(user, reservationId)
-    : getUserReservation(user.id, reservationId);
-  const lateRefundQueued =
-    outcome === "PAID" &&
-    after.status === 200 &&
-    (after.reservation.status === "EXPIRED" || after.reservation.status === "CANCELLED");
-
-  return NextResponse.json({ ok: true, lateRefundQueued }, { status: 200 });
+  return NextResponse.json({ ok: true, refundQueued, lateRefundQueued: refundQueued, bookingStatus }, { status: 200 });
 }

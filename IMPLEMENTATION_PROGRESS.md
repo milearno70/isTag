@@ -74,3 +74,10 @@ Phase 3 now has a reversible persistence seam: set `PRISMA_PERSISTENCE=true` wit
 - [x] Previous `npm run test` passed: 6 files, 43 tests.
 - [x] Previous `npm run build` passed with Next.js 16.5.1.
 - [x] Previous HTTP route and screenshot checks passed.
+
+## 2026-12-22: walk-in E2E fixture fix
+
+- Root cause: the fixture used weekly hours 12:00–11:59, so a 60-minute walk-in started between about 10:59 and 11:59 venue time did not fit (`VENUE_CLOSED`). Parallel edits of weekday 0 were a second risk.
+- Fix: the test now sets special hours for the current venue-local date only. Production opening-hours validation is unchanged.
+- Verified locally: the new windows accept a 60-minute visit for all 1440 start minutes; lint (0 errors), typecheck, unit tests (144 passed, 19 DB tests skipped).
+- Not verified locally: PostgreSQL integration tests, Playwright E2E (Prisma engines could not be downloaded). Confirm in GitHub Actions.

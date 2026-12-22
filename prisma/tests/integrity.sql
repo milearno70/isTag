@@ -45,16 +45,27 @@ BEGIN
   PERFORM pg_temp.rejects('direct INSERT on blocked date','23P01',
     format('INSERT INTO bookings(id,booking_code,user_id,venue_id,hall_id,event_date,slot,guests,total_amount,deposit_amount,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,%L,1,0,0,now())','IST-T-Y',u,v,h,d+2,'DAY'));
   PERFORM pg_temp.rejects('booking venue must own hall','23514', format('UPDATE bookings SET venue_id=%L WHERE id=%L',v2,b.booking_id));
-  PERFORM pg_temp.rejects('wrong payment amount','22023', format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,0.01)',b.booking_id,'x','tx0','p0'));
+  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx-under','p-under',0.01);
+  PERFORM pg_temp.check_('underpayment recorded but booking not confirmed', p2.booking_status='HELD'
+    AND EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id AND r.status='REQUESTED' AND r.amount=0.01));
+  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx-over','p-over',1800.01);
+  PERFORM pg_temp.check_('overpayment recorded for refund but booking not confirmed', p2.booking_status='HELD'
+    AND EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id AND r.status='REQUESTED' AND r.amount=1800.01));
+  PERFORM pg_temp.rejects('booking currency constrained to AZN','23514',
+    format('UPDATE bookings SET currency=%L WHERE id=%L','USD',b.booking_id));
 
   SELECT * INTO p FROM istag_confirm_payment(b.booking_id,'x','tx1','p1',1800);
   PERFORM pg_temp.check_('payment confirms + 10% split', p.booking_status='CONFIRMED' AND p.commission_amount=180 AND p.net_venue_amount=1620);
   SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx1','p1',1800);
   PERFORM pg_temp.check_('webhook replay', p2.already_processed AND p2.payment_id=p.payment_id);
+  PERFORM pg_temp.rejects('same webhook key with changed amount rejected','IST01',
+    format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800.01)',b.booking_id,'x','tx1','p1'));
+  PERFORM pg_temp.rejects('same provider transaction with changed key rejected','IST01',
+    format('SELECT * FROM istag_confirm_payment(%L,%L,%L,%L,1800)',b.booking_id,'x','tx1','different-key'));
   PERFORM pg_temp.check_('calendar BOOKED', (SELECT status='BOOKED' FROM availability_calendar WHERE hall_id=h AND date=d AND slot='DAY'));
-  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx2','p2',1800);
-  PERFORM pg_temp.check_('duplicate charge recorded with refund request',
-    EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id AND r.status='REQUESTED' AND r.amount=1800));
+  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx-balance','p-balance',4200);
+  PERFORM pg_temp.check_('balance uses net paid amount after pending refunds', p2.booking_status='CONFIRMED'
+    AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id));
   PERFORM pg_temp.rejects('refunds cannot exceed payment','23514', format('INSERT INTO refunds(id,payment_id,booking_id,amount,reason,updated_at) VALUES (gen_random_uuid(),%L,%L,1800.01,%L,now())',p.payment_id,b.booking_id,'r'));
   rid := gen_random_uuid();
   INSERT INTO refunds(id,payment_id,booking_id,amount,reason,updated_at) VALUES (rid,p.payment_id,b.booking_id,800,'r',now());
@@ -62,9 +73,18 @@ BEGIN
   PERFORM pg_temp.check_('partial refund status', (SELECT status='PARTIALLY_REFUNDED' FROM payments WHERE id=p.payment_id));
   INSERT INTO refunds(id,payment_id,booking_id,amount,reason,status,updated_at) VALUES (gen_random_uuid(),p.payment_id,b.booking_id,1000,'r','PROCESSED',now());
   PERFORM pg_temp.check_('full refund status', (SELECT status='REFUNDED' FROM payments WHERE id=p.payment_id));
+  UPDATE refunds SET status='REJECTED' WHERE payment_id=p.payment_id AND amount=1000;
+  PERFORM pg_temp.check_('rejected refund restores remaining payment status', (SELECT status='PARTIALLY_REFUNDED' FROM payments WHERE id=p.payment_id));
+  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx2','p2',100);
+  PERFORM pg_temp.check_('duplicate charge uses a distinct payment record', p2.payment_id <> p.payment_id);
+  PERFORM pg_temp.check_('duplicate charge recorded with refund request',
+    EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id AND r.status='REQUESTED' AND r.amount=100));
 
   PERFORM pg_temp.rejects('cannot cancel another user booking','P0002', format('SELECT istag_cancel_booking(%L,%L)',b.booking_id,u2));
   PERFORM istag_cancel_booking(b.booking_id,u);
+  SELECT * INTO p2 FROM istag_confirm_payment(b.booking_id,'x','tx-cancelled','p-cancelled',1800);
+  PERFORM pg_temp.check_('payment after cancellation is recorded for refund', p2.booking_status='CANCELLED'
+    AND EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p2.payment_id AND r.status='REQUESTED'));
   PERFORM pg_temp.check_('cancel frees calendar', (SELECT bool_and(status='FREE') FROM availability_calendar WHERE hall_id=h AND date=d));
   PERFORM pg_temp.rejects('cancelled cannot be revived','23514', format('UPDATE bookings SET status=%L WHERE id=%L','CONFIRMED',b.booking_id));
   SELECT * INTO b2 FROM istag_create_booking(u2,h,d,'FULL_DAY',10,ARRAY[m],'t-2');
@@ -96,12 +116,19 @@ BEGIN
 
   INSERT INTO restaurant_tables(id,venue_id,name,capacity,min_capacity,updated_at)
     VALUES (rt,v,'Restaurant Table',4,1,now());
+  INSERT INTO table_reservation_policies(venue_id,turnover_buffer_minutes,updated_at)
+    VALUES (v,15,now());
   INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at)
     VALUES (tr,'IST-TABLE-1',u,v,rt,d+10,(d+10)::timestamp + time '18:00',(d+10)::timestamp + time '20:00',2,'CONFIRMED','table-test-1',now());
   PERFORM pg_temp.check_('restaurant table reservation persisted', EXISTS(SELECT 1 FROM table_reservations WHERE id=tr AND status='CONFIRMED'));
   PERFORM pg_temp.rejects('overlapping table reservation blocked','23P01',
     format('INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,%L,%L,2,%L,%L,now())',
       'IST-TABLE-OVERLAP',u2,v,rt,d+10,(d+10)::timestamp + time '19:00',(d+10)::timestamp + time '21:00','CONFIRMED','table-test-overlap'));
+  PERFORM pg_temp.rejects('turnover buffer blocks next table reservation','23P01',
+    format('INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,%L,%L,2,%L,%L,now())',
+      'IST-TABLE-BUFFER',u2,v,rt,d+10,(d+10)::timestamp + time '20:05',(d+10)::timestamp + time '21:05','CONFIRMED','table-test-buffer'));
+  PERFORM pg_temp.check_('turnover buffer is persisted on reservation',
+    (SELECT blocked_until = ends_at + interval '15 minutes' FROM table_reservations WHERE id=tr));
   PERFORM pg_temp.rejects('table capacity enforced','23514',
     format('INSERT INTO table_reservations(id,booking_code,user_id,venue_id,table_id,reservation_date,starts_at,ends_at,party_size,status,idempotency_key,updated_at) VALUES (gen_random_uuid(),%L,%L,%L,%L,%L,%L,%L,5,%L,%L,now())',
       'IST-TABLE-CAPACITY',u2,v,rt,d+11,(d+11)::timestamp + time '18:00',(d+11)::timestamp + time '20:00','CONFIRMED','table-test-capacity'));

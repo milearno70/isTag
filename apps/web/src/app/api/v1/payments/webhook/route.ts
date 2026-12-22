@@ -9,11 +9,11 @@ import { extendReservationLock } from "@/lib/redisState";
 import { isPrismaPersistenceEnabled } from "@/lib/prisma";
 import { confirmPrismaPayment } from "@/lib/prismaRepository";
 
-async function processVerifiedPayment(input: { reservationId: string; outcome: "PAID" | "FAILED"; provider: string; providerTransactionId: string; idempotencyKey: string; amountQepik: number; rawPayload: Record<string, unknown> }) {
+async function processVerifiedPayment(input: { reservationId: string; outcome: "PAID" | "FAILED"; provider: string; providerTransactionId: string; idempotencyKey: string; amountQepik: number; rawPayload: Record<string, unknown> }): Promise<boolean> {
+  if (input.outcome !== "PAID") return false;
   if (isPrismaPersistenceEnabled()) {
-    if (input.outcome === "FAILED") return;
-    await confirmPrismaPayment({ ...input, rawPayload: input.rawPayload });
-    return;
+    const result = await confirmPrismaPayment({ ...input, rawPayload: input.rawPayload });
+    return result.booking_status === "CONFIRMED";
   }
   const result = applyPaymentWebhook(getWebhookSecret(), input.reservationId, input.outcome);
   if (result.status !== 204) {
@@ -21,10 +21,10 @@ async function processVerifiedPayment(input: { reservationId: string; outcome: "
     Object.assign(error, { status: result.status });
     throw error;
   }
+  return true;
 }
 
-async function extendConfirmedReservationLock(reservationId: string, outcome: "PAID" | "FAILED") {
-  if (outcome !== "PAID") return;
+async function extendConfirmedReservationLock(reservationId: string) {
   const lock = getReservationLockContext(reservationId);
   if (lock) {
     await extendReservationLock({ hallId: lock.hallId, date: lock.date, slot: "FULL_DAY" }, lock.token, 24 * 60 * 60);
@@ -71,20 +71,21 @@ export async function POST(request: NextRequest) {
     if (outcome === "PAID") {
       const amountQepik = event.data?.object?.amount_total;
       const intent = event.data?.object?.payment_intent;
-      const providerTransactionId = typeof intent === "string" ? intent : intent?.id ?? event.id ?? "";
+      const providerTransactionId = typeof intent === "string" ? intent : intent?.id ?? "";
       if (!Number.isSafeInteger(amountQepik) || !providerTransactionId || !event.id || event.data?.object?.currency?.toLowerCase() !== "azn") {
         return NextResponse.json({ code: "BAD_REQUEST", message: "Stripe ödəniş məbləği və identifikatoru yoxdur.", details: [] }, { status: 400 });
       }
       try {
-        await processVerifiedPayment({ reservationId, outcome, provider: "stripe", providerTransactionId, idempotencyKey: `stripe:${event.id}`, amountQepik: amountQepik as number, rawPayload: event as Record<string, unknown> });
+        const shouldExtendLock = await processVerifiedPayment({ reservationId, outcome, provider: "stripe", providerTransactionId, idempotencyKey: `stripe:${providerTransactionId}`, amountQepik: amountQepik as number, rawPayload: event as Record<string, unknown> });
+        if (shouldExtendLock) await extendConfirmedReservationLock(reservationId);
       } catch (error) {
         const status = Number((error as { status?: number })?.status) || 422;
         return NextResponse.json({ code: "PAYMENT_PROCESSING_FAILED", message: error instanceof Error ? error.message : "Ödəniş təsdiqlənmədi.", details: [] }, { status });
       }
     } else if (!isPrismaPersistenceEnabled()) {
-      await processVerifiedPayment({ reservationId, outcome, provider: "stripe", providerTransactionId: event.id ?? reservationId, idempotencyKey: `stripe:${event.id ?? reservationId}`, amountQepik: 1, rawPayload: event as Record<string, unknown> });
+      const shouldExtendLock = await processVerifiedPayment({ reservationId, outcome, provider: "stripe", providerTransactionId: event.id ?? reservationId, idempotencyKey: `stripe:${event.id ?? reservationId}`, amountQepik: 1, rawPayload: event as Record<string, unknown> });
+      if (shouldExtendLock) await extendConfirmedReservationLock(reservationId);
     }
-    await extendConfirmedReservationLock(reservationId, outcome);
     return new NextResponse(null, { status: 204 });
   }
 
@@ -117,12 +118,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ code: "UNAUTHORIZED", message: "Yanlış Epoint webhook imzası.", details: [] }, { status: 401 });
     }
     try {
-      await processVerifiedPayment({ reservationId: epointCheck.reservationId, outcome: epointCheck.outcome, provider: "epoint", providerTransactionId: epointCheck.providerTransactionId, idempotencyKey: `epoint:${epointCheck.providerTransactionId}`, amountQepik: epointCheck.amountQepik, rawPayload: epointCheck.payload });
+      const shouldExtendLock = await processVerifiedPayment({ reservationId: epointCheck.reservationId, outcome: epointCheck.outcome, provider: "epoint", providerTransactionId: epointCheck.providerTransactionId, idempotencyKey: `epoint:${epointCheck.providerTransactionId}`, amountQepik: epointCheck.amountQepik, rawPayload: epointCheck.payload });
+      if (shouldExtendLock) await extendConfirmedReservationLock(epointCheck.reservationId);
     } catch (error) {
       const status = Number((error as { status?: number })?.status) || 422;
       return NextResponse.json({ code: "PAYMENT_PROCESSING_FAILED", message: error instanceof Error ? error.message : "Ödəniş təsdiqlənmədi.", details: [] }, { status });
     }
-    await extendConfirmedReservationLock(epointCheck.reservationId, epointCheck.outcome);
     return new NextResponse(null, { status: 204 });
   }
 
@@ -156,17 +157,20 @@ export async function POST(request: NextRequest) {
   const provider = typeof parsedJsonBody?.provider === "string" ? parsedJsonBody.provider : "generic";
   const providerTransactionId = typeof parsedJsonBody?.providerTransactionId === "string" ? parsedJsonBody.providerTransactionId : "";
   const idempotencyKey = typeof parsedJsonBody?.idempotencyKey === "string" ? parsedJsonBody.idempotencyKey : "";
-  if (isPrismaPersistenceEnabled() && outcome === "PAID" && (!Number.isSafeInteger(amountQepik) || amountQepik <= 0 || !providerTransactionId || !idempotencyKey)) {
-    return NextResponse.json({ code: "BAD_REQUEST", message: "Ödəniş məbləği və idempotency məlumatları tələb olunur.", details: [] }, { status: 400 });
+  const currency = typeof parsedJsonBody?.currency === "string" ? parsedJsonBody.currency.toUpperCase() : "";
+  if (isPrismaPersistenceEnabled() && outcome === "PAID" && (
+    !Number.isSafeInteger(amountQepik) || amountQepik <= 0 ||
+    !providerTransactionId || !idempotencyKey || currency !== "AZN"
+  )) {
+    return NextResponse.json({ code: "BAD_REQUEST", message: "AZN ödəniş məbləği, valyuta və idempotency məlumatları tələb olunur.", details: [] }, { status: 400 });
   }
   try {
-    await processVerifiedPayment({ reservationId, outcome, provider, providerTransactionId: providerTransactionId || reservationId, idempotencyKey: idempotencyKey || `generic:${reservationId}`, amountQepik: Number.isSafeInteger(amountQepik) && amountQepik > 0 ? amountQepik : 1, rawPayload: parsedJsonBody ?? {} });
+    const shouldExtendLock = await processVerifiedPayment({ reservationId, outcome, provider, providerTransactionId: providerTransactionId || reservationId, idempotencyKey: idempotencyKey || `generic:${reservationId}`, amountQepik: Number.isSafeInteger(amountQepik) && amountQepik > 0 ? amountQepik : 1, rawPayload: parsedJsonBody ?? {} });
+    if (shouldExtendLock) await extendConfirmedReservationLock(reservationId);
   } catch (error) {
     const status = Number((error as { status?: number })?.status) || 422;
     return NextResponse.json({ code: "PAYMENT_PROCESSING_FAILED", message: error instanceof Error ? error.message : "Ödəniş təsdiqlənmədi.", details: [] }, { status });
   }
-
-  await extendConfirmedReservationLock(reservationId, outcome);
 
   return new NextResponse(null, { status: 204 });
 }

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isValidAzPhone } from "@/lib/reservation";
 import { dispatchOtpViaSmsGateway } from "@/lib/smsGateway";
-import { claimOtpResend, saveOtpState } from "@/lib/redisState";
+import { claimOtpResend, consumeRateLimit, saveOtpState } from "@/lib/redisState";
+import crypto from "node:crypto";
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -19,6 +20,29 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { code: "INVALID_PHONE", message: "Telefon nömrəsi +994XXXXXXXXX formatında olmalıdır.", details: [] },
       { status: 400 },
+    );
+  }
+
+  const clientIp = request.headers.get("cf-connecting-ip")?.trim() || "unknown";
+  const ipKey = crypto.createHash("sha256").update(clientIp).digest("hex");
+  const phoneKey = crypto.createHash("sha256").update(phone).digest("hex");
+  let allowed: boolean;
+  try {
+    const [ipAllowed, phoneAllowed] = await Promise.all([
+      consumeRateLimit(`otp:request:ip:${ipKey}`, 20, 15 * 60),
+      consumeRateLimit(`otp:request:phone:${phoneKey}`, 5, 60 * 60),
+    ]);
+    allowed = ipAllowed && phoneAllowed;
+  } catch {
+    return NextResponse.json(
+      { code: "AUTH_STORAGE_UNAVAILABLE", message: "Təsdiq xidməti hazırda əlçatan deyil.", details: [] },
+      { status: 503 },
+    );
+  }
+  if (!allowed) {
+    return NextResponse.json(
+      { code: "TOO_MANY_REQUESTS", message: "OTP sorğuları üçün limitə çatmısınız. Bir az sonra yenidən cəhd edin.", details: [] },
+      { status: 429 },
     );
   }
 

@@ -25,6 +25,11 @@ par 10 "select payment_id from istag_confirm_payment('$B','x','tx-$B','pay-$B',3
 expect "10 parallel identical webhooks: payments" 1 "$(q "select count(*) from payments where booking_id='$B'")"
 expect "no webhook errored" 0 "$(grep -l ERROR "$tmp"/* | wc -l)"
 
+P=$(q "select id from payments where booking_id='$B'")
+par 10 "insert into refunds(id,payment_id,booking_id,amount,reason,status,updated_at) values (gen_random_uuid(),'$P','$B',10,'concurrent-refund','REQUESTED',now()) returning id"
+expect "concurrent refund reservations never exceed payment (accepted)" 3 "$(grep -hE '^[0-9a-f-]{36}' "$tmp"/* | wc -l)"
+expect "concurrent refund aggregate is capped at captured amount" 30.00 "$(q "select coalesce(sum(amount),0) from refunds where payment_id='$P' and status <> 'REJECTED'")"
+
 for i in $(seq 1 20); do
   d=$(day $((100+i)))
   q "select istag_create_booking('$U','$H',$d,'DAY',10)" >/dev/null &

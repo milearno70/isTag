@@ -2,29 +2,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { decodeReservationCursor, encodeReservationCursor, reservationCursorWhere } from "@/lib/reservationPagination";
+import { isTableReservationDurationAllowed } from "../../../../lib/tableReservationPolicy";
+import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone } from "@/lib/openingHours";
 
 const ACTIVE_STATUSES = ["HELD", "CONFIRMED", "SEATED"] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_RE = /^\d{2}:\d{2}$/;
-
-function localTimeInBaku(value: Date): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(value);
-  const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
-  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
-  return `${hour}:${minute}`;
-}
-
-function localDateInBaku(value: Date): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(value);
-  const year = parts.find((part) => part.type === "year")?.value ?? "";
-  const month = parts.find((part) => part.type === "month")?.value ?? "";
-  const day = parts.find((part) => part.type === "day")?.value ?? "";
-  return `${year}-${month}-${day}`;
-}
 
 function validDate(value: string): boolean {
   if (!DATE_RE.test(value)) return false;
@@ -42,18 +25,69 @@ export async function GET(request: NextRequest) {
   if (!isPrismaPersistenceEnabled()) return apiError("PERSISTENCE_DISABLED", "Masa rezervasiyası üçün PostgreSQL aktiv olmalıdır.", 503);
 
   const databaseUser = await prisma.user.findUnique({ where: { phone: user.phone }, select: { id: true } });
-  if (!databaseUser) return NextResponse.json({ items: [] });
-  const items = await prisma.tableReservation.findMany({
-    where: { userId: databaseUser.id },
+  if (!databaseUser) return NextResponse.json({ items: [], nextCursor: null, hasMore: false });
+  const params = request.nextUrl.searchParams;
+  const fromRaw = params.get("from");
+  const toRaw = params.get("to");
+  const parseFilterDate = (value: string | null) => {
+    if (!value) return undefined;
+    if (!DATE_RE.test(value)) return null;
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? null : date;
+  };
+  const from = parseFilterDate(fromRaw);
+  const to = parseFilterDate(toRaw);
+  if (from === null || to === null || (from && to && from > to)) return apiError("INVALID_DATE_RANGE", "Tarix aralığı YYYY-MM-DD formatında olmalıdır.", 400);
+  const status = params.get("status");
+  const validStatuses = ["HELD", "CONFIRMED", "SEATED", "COMPLETED", "CANCELLED", "EXPIRED", "NO_SHOW"];
+  if (status && !validStatuses.includes(status)) return apiError("INVALID_STATUS", "Rezervasiya statusu düzgün deyil.", 400);
+  const partySizeRaw = params.get("partySize");
+  const partySize = partySizeRaw === null ? undefined : Number(partySizeRaw);
+  if (partySizeRaw !== null && (!Number.isInteger(partySize) || partySize! < 1 || partySize! > 30)) return apiError("INVALID_PARTY_SIZE", "Qonaq sayı 1-30 aralığında tam ədəd olmalıdır.", 400);
+  const startsAfterRaw = params.get("startsAfter");
+  const startsBeforeRaw = params.get("startsBefore");
+  const startsAfter = startsAfterRaw ? new Date(startsAfterRaw) : undefined;
+  const startsBefore = startsBeforeRaw ? new Date(startsBeforeRaw) : undefined;
+  if ((startsAfterRaw && Number.isNaN(startsAfter?.getTime())) || (startsBeforeRaw && Number.isNaN(startsBefore?.getTime())) || (startsAfter && startsBefore && startsAfter > startsBefore)) return apiError("INVALID_TIME_RANGE", "Başlama vaxtı aralığı düzgün deyil.", 400);
+  const pageSizeRaw = params.get("pageSize");
+  const pageSize = pageSizeRaw === null ? 25 : Number(pageSizeRaw);
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) return apiError("INVALID_PAGE_SIZE", "pageSize 1-100 aralığında olmalıdır.", 400);
+  const cursor = decodeReservationCursor(params.get("cursor"));
+  if (cursor === undefined) return apiError("INVALID_CURSOR", "Səhifələmə göstəricisi düzgün deyil. Siyahını yenidən yükləyin.", 400);
+  const rows = await prisma.tableReservation.findMany({
+    where: {
+      userId: databaseUser.id,
+      ...(from || to ? { reservationDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
+      ...(status ? { status: status as "HELD" | "CONFIRMED" | "SEATED" | "COMPLETED" | "CANCELLED" | "EXPIRED" | "NO_SHOW" } : {}),
+      ...(partySize ? { partySize } : {}),
+      ...(startsAfter || startsBefore ? { startsAt: { ...(startsAfter ? { gte: startsAfter } : {}), ...(startsBefore ? { lte: startsBefore } : {}) } } : {}),
+      ...(cursor ? { AND: [reservationCursorWhere(cursor, "desc")] } : {}),
+    },
     include: {
-      venue: { select: { id: true, name: true, slug: true, coverUrl: true } },
+      venue: { select: { id: true, name: true, slug: true, coverUrl: true, coverImageStatus: true, timeZone: true } },
       table: { select: { name: true, area: true } },
       qrCheckIn: { select: { checkedInAt: true } },
     },
-    orderBy: [{ reservationDate: "desc" }, { startsAt: "desc" }],
-    take: 50,
+    orderBy: [{ reservationDate: "desc" }, { startsAt: "desc" }, { id: "desc" }],
+    take: pageSize + 1,
   });
-  return NextResponse.json({ items });
+  const hasMore = rows.length > pageSize;
+  const items = hasMore ? rows.slice(0, pageSize) : rows;
+  const last = items.at(-1);
+  const nextCursor = hasMore && last ? encodeReservationCursor({
+    reservationDate: last.reservationDate.toISOString().slice(0, 10),
+    startsAt: last.startsAt.toISOString(),
+    id: last.id,
+  }) : null;
+  return NextResponse.json({
+    items: items.map(({ venue, ...reservation }) => ({
+      ...reservation,
+      venue: { ...venue, coverUrl: venue.coverImageStatus === "APPROVED" ? venue.coverUrl : null, coverImageStatus: undefined },
+    })),
+    nextCursor,
+    hasMore,
+    pageSize,
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -84,10 +118,6 @@ export async function POST(request: NextRequest) {
       !Number.isInteger(partySize) || partySize < 1 || partySize > 30) {
     return apiError("VALIDATION_ERROR", "Restoran, gələcək tarix, düzgün vaxt intervalı və 1-30 arası qonaq sayı daxil edin.", 422);
   }
-  if (localDateInBaku(startsAt) !== date || localDateInBaku(endsAt) !== date) {
-    return apiError("DATE_MISMATCH", "Rezervasiya başlanğıcı və sonu seçilmiş Bakı tarixinə düşməlidir.", 422);
-  }
-
   const databaseUser = await prisma.user.upsert({
     where: { phone: user.phone },
     update: { name: user.name || `Müştəri ${user.phone.slice(-4)}`, isVerified: true },
@@ -95,75 +125,114 @@ export async function POST(request: NextRequest) {
     select: { id: true },
   });
 
-  const previous = await prisma.tableReservation.findUnique({ where: { idempotencyKey } });
-  if (previous) {
-    const sameRequest =
-      previous.userId === databaseUser.id &&
-      previous.venueId === venueId &&
-      previous.reservationDate.toISOString().slice(0, 10) === date &&
-      previous.startsAt.getTime() === startsAt.getTime() &&
-      previous.endsAt.getTime() === endsAt.getTime() &&
-      previous.partySize === partySize &&
-      (!tableId || previous.tableId === tableId);
-    if (!sameRequest) return apiError("IDEMPOTENCY_CONFLICT", "Idempotency-Key fərqli rezervasiya məlumatları ilə təkrar istifadə edilib.", 409);
-    return NextResponse.json({ ...previous, qrTokenRequired: true }, { status: 200 });
-  }
-
-  const venue = await prisma.venue.findFirst({
-    where: { id: venueId, status: "APPROVED", category: "RESTAURANT" },
-    select: { id: true },
-  });
-  if (!venue) return apiError("VENUE_NOT_FOUND", "Təsdiqlənmiş restoran tapılmadı.", 404);
-
-  const dateValue = new Date(`${date}T00:00:00.000Z`);
-  const specialHours = await prisma.specialOpeningHour.findUnique({
-    where: { venueId_date: { venueId, date: dateValue } },
-  });
-  const weekday = dateValue.getUTCDay();
-  const hours = specialHours ?? await prisma.openingHour.findUnique({
-    where: { venueId_weekday: { venueId, weekday } },
-  });
-  if (!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) {
-    return apiError("VENUE_CLOSED", "Restoran seçilmiş tarixdə bağlıdır və ya iş saatları təyin edilməyib.", 409);
-  }
-  const localStart = localTimeInBaku(startsAt);
-  const localEnd = localTimeInBaku(endsAt);
-  if (!TIME_RE.test(localStart) || !TIME_RE.test(localEnd) || localStart < hours.opensAt || localEnd > hours.closesAt || localEnd <= localStart) {
-    return apiError("OUTSIDE_OPENING_HOURS", "Rezervasiya restoranın iş saatlarına uyğun deyil.", 422);
-  }
-
-  // Expire old holds before searching. The exclusion constraint remains the final concurrency guard.
-  await prisma.tableReservation.updateMany({
-    where: { venueId, status: "HELD", expiresAt: { lte: new Date() } },
-    data: { status: "EXPIRED" },
-  });
-
-  const candidates = await prisma.restaurantTable.findMany({
-    where: {
-      venueId,
-      isActive: true,
-      minCapacity: { lte: partySize },
-      capacity: { gte: partySize },
-      ...(tableId ? { id: tableId } : {}),
-      reservations: {
-        none: {
-          status: { in: [...ACTIVE_STATUSES] },
-          startsAt: { lt: endsAt },
-          endsAt: { gt: startsAt },
-        },
-      },
-    },
-    orderBy: [{ capacity: "asc" }, { name: "asc" }],
-    take: 1,
-  });
-  const table = candidates[0];
-  if (!table) return apiError("NO_TABLE_AVAILABLE", "Bu vaxt və qonaq sayı üçün boş masa yoxdur.", 409);
-
   try {
-    const qrToken = randomBytes(32).toString("hex");
-    const tokenHash = createHash("sha256").update(qrToken).digest("hex");
-    const reservation = await prisma.$transaction(async (tx) => {
-      const created = await tx.tableReservation.create({
+    // Serialize requests sharing the same idempotency key before availability is read.
+    // This ensures a retry sees the committed winner instead of a false "no table" result.
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ locked: boolean }>>`
+        SELECT pg_advisory_xact_lock(hashtextextended(${idempotencyKey}, 0)) IS NULL AS locked
+      `;
+
+      const previous = await tx.tableReservation.findUnique({ where: { idempotencyKey } });
+      if (previous) {
+        const sameRequest =
+          previous.userId === databaseUser.id &&
+          previous.venueId === venueId &&
+          previous.reservationDate.toISOString().slice(0, 10) === date &&
+          previous.startsAt.getTime() === startsAt.getTime() &&
+          previous.endsAt.getTime() === endsAt.getTime() &&
+          previous.partySize === partySize &&
+          previous.customerNote === customerNote &&
+          (!tableId || previous.tableId === tableId);
+        return sameRequest
+          ? { kind: "replay" as const, reservation: previous }
+          : { kind: "error" as const, code: "IDEMPOTENCY_CONFLICT", message: "Idempotency-Key fərqli rezervasiya məlumatları ilə təkrar istifadə edilib.", status: 409 };
+      }
+
+      const venue = await tx.venue.findFirst({
+        where: { id: venueId, status: "APPROVED", category: "RESTAURANT" },
+        select: { id: true, timeZone: true },
+      });
+      if (!venue) {
+        return { kind: "error" as const, code: "VENUE_NOT_FOUND", message: "Təsdiqlənmiş restoran tapılmadı.", status: 404 };
+      }
+
+      const tablePolicy = await tx.tableReservationPolicy.findUnique({ where: { venueId } });
+      const durationMinutes = Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000);
+      const minimumDuration = tablePolicy?.minimumDurationMinutes ?? 60;
+      const maximumDuration = tablePolicy?.maximumDurationMinutes ?? 240;
+      const turnoverBufferMinutes = tablePolicy?.turnoverBufferMinutes ?? 0;
+      const candidateBlockedUntil = new Date(endsAt.getTime() + turnoverBufferMinutes * 60_000);
+      if (!isTableReservationDurationAllowed(durationMinutes, {
+        minimumDurationMinutes: minimumDuration,
+        maximumDurationMinutes: maximumDuration,
+      })) {
+        return {
+          kind: "error" as const,
+          code: "DURATION_POLICY_VIOLATION",
+          message: `Bu restoran üçün rezervasiya müddəti ${minimumDuration}-${maximumDuration} dəqiqə aralığında, 30 dəqiqəlik addımlarla olmalıdır.`,
+          status: 422,
+        };
+      }
+
+      const dateValue = new Date(`${date}T00:00:00.000Z`);
+      const previousDate = addCalendarDays(date, -1);
+      const previousDateValue = new Date(previousDate + "T00:00:00.000Z");
+      const [specialHours, previousSpecialHours] = await Promise.all([
+        tx.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: dateValue } } }),
+        tx.specialOpeningHour.findUnique({ where: { venueId_date: { venueId, date: previousDateValue } } }),
+      ]);
+      const [weeklyHours, previousWeeklyHours] = await Promise.all([
+        tx.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: dateValue.getUTCDay() } } }),
+        tx.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: previousDateValue.getUTCDay() } } }),
+      ]);
+      const hours = specialHours ?? weeklyHours;
+      const previousHours = previousSpecialHours ?? previousWeeklyHours;
+      const localStartDate = localDateInTimeZone(startsAt, venue.timeZone);
+      const currentHoursMatch = Boolean(hours && !hours.isClosed && hours.opensAt && hours.closesAt &&
+        localStartDate === date && isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone));
+      const previousHoursMatch = Boolean(!specialHours && previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt &&
+        localStartDate === date && isWithinOpeningHours(date, startsAt, endsAt, previousHours.opensAt, previousHours.closesAt, venue.timeZone, -1));
+      if (!currentHoursMatch && !previousHoursMatch) {
+        if ((!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) &&
+            (!previousHours || previousHours.isClosed || !previousHours.opensAt || !previousHours.closesAt)) {
+          return { kind: "error" as const, code: "VENUE_CLOSED", message: "Restoran seçilmiş tarixdə bağlıdır və ya iş saatları təyin edilməyib.", status: 409 };
+        }
+        return { kind: "error" as const, code: "OUTSIDE_OPENING_HOURS", message: "Rezervasiya restoranın yerli saat qurşağında iş saatlarına uyğun deyil.", status: 422 };
+      }
+
+      const now = new Date();
+      await tx.tableReservation.updateMany({
+        where: { venueId, status: "HELD", expiresAt: { lte: now } },
+        data: { status: "EXPIRED" },
+      });
+
+      const candidates = await tx.restaurantTable.findMany({
+        where: {
+          venueId,
+          isActive: true,
+          minCapacity: { lte: partySize },
+          capacity: { gte: partySize },
+          ...(tableId ? { id: tableId } : {}),
+          reservations: {
+            none: {
+              status: { in: [...ACTIVE_STATUSES] },
+              startsAt: { lt: candidateBlockedUntil },
+              blockedUntil: { gt: startsAt },
+            },
+          },
+        },
+        orderBy: [{ capacity: "asc" }, { name: "asc" }],
+        take: 1,
+      });
+      const table = candidates[0];
+      if (!table) {
+        return { kind: "error" as const, code: "NO_TABLE_AVAILABLE", message: "Bu vaxt və qonaq sayı üçün boş masa yoxdur.", status: 409 };
+      }
+
+      const qrToken = randomBytes(32).toString("hex");
+      const tokenHash = createHash("sha256").update(qrToken).digest("hex");
+      const reservation = await tx.tableReservation.create({
         data: {
           bookingCode: `IST-${Date.now().toString(36).toUpperCase()}-${randomBytes(3).toString("hex").toUpperCase()}`,
           userId: databaseUser.id,
@@ -185,8 +254,8 @@ export async function POST(request: NextRequest) {
           userId: databaseUser.id,
           type: "BOOKING_UPDATE",
           title: "Rezervasiyanız təsdiqləndi",
-          body: `${created.venue.name} restoranında ${created.table.name} masası üçün rezervasiyanız təsdiqləndi.`,
-          data: { tableReservationId: created.id, bookingCode: created.bookingCode },
+          body: `${reservation.venue.name} restoranında ${reservation.table.name} masası üçün rezervasiyanız təsdiqləndi.`,
+          data: { tableReservationId: reservation.id, bookingCode: reservation.bookingCode },
         },
       });
       await tx.loyaltyAccount.upsert({
@@ -194,13 +263,41 @@ export async function POST(request: NextRequest) {
         create: { userId: databaseUser.id },
         update: {},
       });
-      return created;
+      return { kind: "created" as const, reservation, qrToken };
     });
+
+    if (result.kind === "error") return apiError(result.code, result.message, result.status);
+    if (result.kind === "replay") {
+      return NextResponse.json({ ...result.reservation, qrTokenRequired: true }, { status: 200 });
+    }
     // The raw token is returned once. Only its SHA-256 hash is stored in PostgreSQL.
-    return NextResponse.json({ ...reservation, qrToken }, { status: 201 });
+    return NextResponse.json({ ...result.reservation, qrToken: result.qrToken }, { status: 201 });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
-    if (code === "P2002" || code === "P2004" || (error instanceof Error && /exclusion|overlap|23P01/i.test(error.message))) {
+
+    // Retain safe replay handling for a writer that does not use the advisory lock.
+    if (code === "P2002") {
+      const racedReservation = await prisma.tableReservation.findUnique({ where: { idempotencyKey } });
+      if (racedReservation) {
+        const sameRequest =
+          racedReservation.userId === databaseUser.id &&
+          racedReservation.venueId === venueId &&
+          racedReservation.reservationDate.toISOString().slice(0, 10) === date &&
+          racedReservation.startsAt.getTime() === startsAt.getTime() &&
+          racedReservation.endsAt.getTime() === endsAt.getTime() &&
+          racedReservation.partySize === partySize &&
+          racedReservation.customerNote === customerNote &&
+          (!tableId || racedReservation.tableId === tableId);
+        if (!sameRequest) return apiError("IDEMPOTENCY_CONFLICT", "Idempotency-Key fərqli rezervasiya məlumatları ilə təkrar istifadə edilib.", 409);
+        return NextResponse.json({ ...racedReservation, qrTokenRequired: true }, { status: 200 });
+      }
+      throw error;
+    }
+
+    const isPostgresExclusion =
+      error instanceof Error &&
+      /table_reservations_no_overlap|23P01|exclusion.*overlap/i.test(error.message);
+    if (isPostgresExclusion) {
       return apiError("NO_TABLE_AVAILABLE", "Bu masa artıq başqa rezervasiya tərəfindən tutulub. Başqa vaxt seçin.", 409);
     }
     throw error;

@@ -24,10 +24,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!dbUser) return error("USER_NOT_FOUND", "Partnyor hesabı tapılmadı.", 404);
   const venue = await prisma.venue.findFirst({
     where: { id: venueId, OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] },
-    select: { id: true, name: true, description: true, district: true, address: true, phone: true, website: true, coverUrl: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true, verifiedAt: true },
+    select: { id: true, name: true, description: true, district: true, address: true, phone: true, website: true, coverUrl: true, coverImagePendingUrl: true, coverImageStatus: true, coverImageRejectionReason: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true, verifiedAt: true },
   });
   if (!venue) return error("FORBIDDEN", "Bu restoranın profilini görmək icazəniz yoxdur.", 403);
-  return NextResponse.json({ venue });
+  return NextResponse.json({ venue: { ...venue, approvedCoverUrl: venue.coverUrl, coverUrl: venue.coverImagePendingUrl ?? venue.coverUrl } });
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ venueId: string }> }) {
@@ -74,9 +74,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (input.website !== null && (typeof input.website !== "string" || input.website.length > 500 || !/^https:\/\//i.test(input.website))) return error("INVALID_WEBSITE", "Vebsayt HTTPS link olmalıdır.", 422);
     data.website = input.website;
   }
+  let requestedCoverUrl: string | null | undefined;
   if ("coverUrl" in input) {
     if (input.coverUrl !== null && (typeof input.coverUrl !== "string" || input.coverUrl.length > 500 || !/^https:\/\//i.test(input.coverUrl))) return error("INVALID_COVER_URL", "Şəkil linki HTTPS olmalıdır.", 422);
-    data.coverUrl = input.coverUrl;
+    requestedCoverUrl = input.coverUrl as string | null;
   }
   if ("priceLevel" in input) {
     if (input.priceLevel !== null && (!Number.isInteger(input.priceLevel) || Number(input.priceLevel) < 1 || Number(input.priceLevel) > 4)) return error("INVALID_PRICE_LEVEL", "Qiymət səviyyəsi 1-4 aralığında olmalıdır.", 422);
@@ -92,11 +93,49 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!tags) return error("INVALID_FEATURES", "Maksimum 20 imkan etiketi göndərin.", 422);
     data.features = tags;
   }
-  if (!Object.keys(data).length) return error("EMPTY_UPDATE", "Yenilənəcək sahə göndərilməyib.", 422);
+  if (!Object.keys(data).length && requestedCoverUrl === undefined) return error("EMPTY_UPDATE", "Yenilənəcək sahə göndərilməyib.", 422);
 
-  const updated = await prisma.venue.update({ where: { id: venueId }, data, select: {
-    id: true, name: true, description: true, district: true, address: true, phone: true, website: true,
-    coverUrl: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true,
-  } });
-  return NextResponse.json({ venue: updated });
+  const updated = await prisma.$transaction(async (tx) => {
+    let mediaAudit: { action: "SUBMITTED" | "REMOVED"; imageUrl: string; previousStatus: "PENDING" | "APPROVED" | "REJECTED"; newStatus: "PENDING" | "APPROVED" } | null = null;
+    if (requestedCoverUrl !== undefined) {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "venues" WHERE "id" = ${venueId}::uuid FOR UPDATE`;
+      if (!locked.length) return null;
+      const latest = await tx.venue.findUnique({ where: { id: venueId }, select: { coverUrl: true, coverImagePendingUrl: true, coverImageStatus: true } });
+      if (!latest) return null;
+      const currentDraft = latest.coverImagePendingUrl ?? latest.coverUrl;
+      if (requestedCoverUrl !== currentDraft) {
+        if (requestedCoverUrl) {
+          data.coverImagePendingUrl = requestedCoverUrl;
+          data.coverImageStatus = "PENDING";
+          data.coverImageRejectionReason = null;
+          data.coverImageReviewedAt = null;
+          data.coverImageReviewer = { disconnect: true };
+          mediaAudit = { action: "SUBMITTED", imageUrl: requestedCoverUrl, previousStatus: latest.coverImageStatus, newStatus: "PENDING" };
+        } else {
+          const removedUrl = latest.coverImagePendingUrl ?? latest.coverUrl;
+          if (removedUrl) {
+            data.coverImagePendingUrl = null;
+            if (!latest.coverImagePendingUrl) data.coverUrl = null;
+            data.coverImageStatus = "APPROVED";
+            data.coverImageRejectionReason = null;
+            data.coverImageReviewedAt = null;
+            data.coverImageReviewer = { disconnect: true };
+            mediaAudit = { action: "REMOVED", imageUrl: removedUrl, previousStatus: latest.coverImageStatus, newStatus: "APPROVED" };
+          }
+        }
+      }
+    }
+    const saved = await tx.venue.update({ where: { id: venueId }, data, select: {
+      id: true, name: true, description: true, district: true, address: true, phone: true, website: true,
+      coverUrl: true, coverImagePendingUrl: true, coverImageStatus: true, coverImageRejectionReason: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true,
+    } });
+    if (mediaAudit) await tx.venueMediaAudit.create({ data: {
+      venueId, actorUserId: dbUser.id, action: mediaAudit.action, imageUrl: mediaAudit.imageUrl,
+      previousStatus: mediaAudit.previousStatus, newStatus: mediaAudit.newStatus,
+      reason: mediaAudit.action === "REMOVED" ? "Removed by venue partner" : null,
+    } });
+    return saved;
+  });
+  if (!updated) return error("NOT_FOUND", "Restoran tapılmadı.", 404);
+  return NextResponse.json({ venue: { ...updated, approvedCoverUrl: updated.coverUrl, coverUrl: updated.coverImagePendingUrl ?? updated.coverUrl } });
 }

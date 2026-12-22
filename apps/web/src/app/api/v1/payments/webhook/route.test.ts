@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   verifyStripeWebhookSignature: vi.fn(() => false),
   verifyEpointWebhook: vi.fn(() => ({ ok: false as const })),
   extendReservationLock: vi.fn(),
+  getReservationLockContext: vi.fn(() => ({ hallId: "hall-1", date: "2026-12-22", token: "lock-token" })),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -21,7 +22,7 @@ vi.mock("@/lib/prismaRepository", () => ({
 
 vi.mock("@/lib/mockStore", () => ({
   applyPaymentWebhook: mocks.applyPaymentWebhook,
-  getReservationLockContext: vi.fn(() => null),
+  getReservationLockContext: mocks.getReservationLockContext,
   getWebhookSecret: vi.fn(() => "test-secret"),
 }));
 
@@ -38,7 +39,7 @@ vi.mock("@/lib/redisState", () => ({
 import { POST } from "./route";
 
 function webhookRequest(payload: Record<string, unknown>, signature = "test-signature") {
-  const rawBody = JSON.stringify(payload);
+  const rawBody = JSON.stringify({ currency: "AZN", ...payload });
   return new NextRequest("http://localhost/api/v1/payments/webhook", {
     method: "POST",
     headers: {
@@ -53,7 +54,7 @@ describe("POST /api/v1/payments/webhook", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.isPrismaPersistenceEnabled.mockReturnValue(true);
-    mocks.confirmPrismaPayment.mockResolvedValue({ status: 204 });
+    mocks.confirmPrismaPayment.mockResolvedValue({ booking_status: "CONFIRMED" });
     mocks.applyPaymentWebhook.mockReturnValue({ status: 204 });
   });
 
@@ -62,6 +63,7 @@ describe("POST /api/v1/payments/webhook", () => {
       reservationId: "reservation-1",
       outcome: "PAID",
       amountQepik: 2500,
+      currency: "AZN",
       provider: "sandbox",
       providerTransactionId: "tx-1",
       idempotencyKey: "evt-1",
@@ -82,6 +84,7 @@ describe("POST /api/v1/payments/webhook", () => {
     }));
 
     expect(response.status).toBe(204);
+    expect(mocks.extendReservationLock).toHaveBeenCalledTimes(1);
     expect(mocks.confirmPrismaPayment).toHaveBeenCalledWith(expect.objectContaining({
       reservationId: "reservation-1",
       outcome: "PAID",
@@ -111,6 +114,86 @@ describe("POST /api/v1/payments/webhook", () => {
     const firstKey = mocks.confirmPrismaPayment.mock.calls[0][0].idempotencyKey;
     const retryKey = mocks.confirmPrismaPayment.mock.calls[1][0].idempotencyKey;
     expect(retryKey).toBe(firstKey);
+  });
+
+  it("does not extend the Redis reservation lock when a late payment is refunded", async () => {
+    mocks.confirmPrismaPayment.mockResolvedValue({ booking_status: "EXPIRED" });
+    const response = await POST(webhookRequest({
+      reservationId: "reservation-late",
+      outcome: "PAID",
+      amountQepik: 2500,
+      provider: "sandbox",
+      providerTransactionId: "tx-late",
+      idempotencyKey: "provider-event-late",
+    }));
+
+    expect(response.status).toBe(204);
+    expect(mocks.extendReservationLock).not.toHaveBeenCalled();
+  });
+
+  it("uses the provider transaction ID as the stable Stripe idempotency identity", async () => {
+    mocks.verifyStripeWebhookSignature.mockReturnValue(true);
+    const payload = {
+      id: "evt-1",
+      type: "checkout.session.completed",
+      data: { object: {
+        metadata: { reservationId: "reservation-1" },
+        payment_status: "paid",
+        amount_total: 2500,
+        currency: "azn",
+        payment_intent: "pi_123",
+      } },
+    };
+    const response = await POST(new NextRequest("http://localhost/api/v1/payments/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": "test-stripe-signature" },
+      body: JSON.stringify(payload),
+    }));
+
+    expect(response.status).toBe(204);
+    expect(mocks.confirmPrismaPayment).toHaveBeenCalledWith(expect.objectContaining({
+      provider: "stripe",
+      providerTransactionId: "pi_123",
+      idempotencyKey: "stripe:pi_123",
+    }));
+  });
+
+  it("rejects a Stripe success callback with a non-AZN currency", async () => {
+    mocks.verifyStripeWebhookSignature.mockReturnValue(true);
+    const payload = {
+      id: "evt-currency",
+      type: "checkout.session.completed",
+      data: { object: {
+        metadata: { reservationId: "reservation-1" },
+        payment_status: "paid",
+        amount_total: 2500,
+        currency: "usd",
+        payment_intent: "pi-currency",
+      } },
+    };
+    const response = await POST(new NextRequest("http://localhost/api/v1/payments/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": "test-stripe-signature" },
+      body: JSON.stringify(payload),
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.confirmPrismaPayment).not.toHaveBeenCalled();
+  });
+
+  it("rejects a generic HMAC payment callback with a non-AZN currency", async () => {
+    const response = await POST(webhookRequest({
+      reservationId: "reservation-1",
+      outcome: "PAID",
+      amountQepik: 2500,
+      currency: "USD",
+      provider: "generic",
+      providerTransactionId: "tx-usd",
+      idempotencyKey: "provider-event-usd",
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.confirmPrismaPayment).not.toHaveBeenCalled();
   });
 
   it("rejects a paid event without an integer amount or provider transaction id", async () => {
