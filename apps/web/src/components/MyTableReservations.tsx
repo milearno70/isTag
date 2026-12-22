@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/AppProvider";
+import { QRCodeSvg } from "./QRCodeSvg";
 
 type Reservation = {
   id: string; bookingCode: string; reservationDate: string; startsAt: string; endsAt: string;
@@ -132,9 +133,15 @@ export function MyTableReservations() {
               <div className="mt-4 rounded-xl bg-[#F8F5EC] p-3 dark:bg-slate-800">
                 {tokens[item.id] ? (
                   <>
-                    <p className="text-xs font-semibold">Birdəfəlik check-in tokeni</p>
-                    <code className="mt-2 block break-all text-xs">{tokens[item.id]}</code>
-                    <button type="button" onClick={() => void navigator.clipboard.writeText(tokens[item.id])} className="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold dark:border-slate-600">Tokeni kopyala</button>
+                    <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-start">
+                      <QRCodeSvg value={tokens[item.id]} label={"Check-in QR kodu " + item.bookingCode} size={176} />
+                      <div>
+                        <p className="text-xs font-semibold">Birdəfəlik check-in QR kodu</p>
+                        <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Restoran əməkdaşı bu kodu skan edə bilər. QR token yalnız bir dəfə istifadə olunur.</p>
+                        <code className="mt-3 block break-all rounded-lg bg-white p-2 text-xs text-slate-700 dark:bg-slate-950 dark:text-slate-200">{tokens[item.id]}</code>
+                        <button type="button" onClick={() => void navigator.clipboard.writeText(tokens[item.id])} className="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold dark:border-slate-600">Tokeni kopyala</button>
+                      </div>
+                    </div>
                   </>
                 ) : <button type="button" onClick={() => void revealToken(item.id)} className="text-xs font-semibold text-[#153375] dark:text-[#F2B84B]">Check-in tokenini göstər</button>}
               </div>
