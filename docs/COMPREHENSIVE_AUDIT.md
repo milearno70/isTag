@@ -286,3 +286,14 @@ Table utilization is deliberately not reported. `OpeningHour` and `SpecialOpenin
 ## Next P1 decision — IS-P1-009 commission policy
 
 The mock venue-application path assigns 800 bps (8%) while PostgreSQL `Venue.commissionRate` defaults to 10.00% (1000 bps). Firestore fixtures also include explicit 800/1000/1200 bps values. The payment SQL consumes the persisted venue rate, so this difference can affect platform and venue economics. Do not normalize the values until the platform owner approves the commercial rate. First finish tracing every mock/Firestore/PostgreSQL default and payment/refund calculation; then either use an explicit centrally configured rate or require an explicit per-venue rate. No rate change is authorized by this audit.
+
+
+## P1-009 addendum — commission and refund-flow trace (2026-12-22)
+
+The commission mismatch is confirmed: mock venue application creates a pending venue at 800 bps (8%); mock seed data contains 800/1000/1200 bps; Firestore has two 800-bps defaults; PostgreSQL `Venue.commissionRate` defaults to 10.00% (1000 bps). Admin updates accept 0–10000 integer basis points. PostgreSQL payment settlement reads the venue's current rate at payment time, rounds commission to two decimal places, and persists gross, commission and net venue amounts on the payment.
+
+Refund rows track gross refund amounts and payment/refund status. The existing schema does not establish a separate commission-clawback or venue-settlement ledger. No rate or refund-accounting change is made: selecting 8% or 10%, or deciding how commission is reversed on refunds, requires platform-owner/finance approval. P1-009 remains open as a commercial policy decision.
+
+## Next technical item — P2-002 QR check-in UX
+
+Inspect current customer token display, partner check-in UI and browser capabilities. Implement local accessible QR rendering and staff scanning with manual fallback only if a vetted implementation is available; keep server-side single-use token validation authoritative. Do not transmit private QR tokens to a third-party QR image service.
