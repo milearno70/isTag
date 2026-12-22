@@ -227,10 +227,11 @@ export function TableBookingForm({ venueId, venueName }: { venueId: string; venu
           <div><p className="text-sm font-bold text-slate-800 dark:text-slate-100">Uyğun masa tapılmadı?</p><p className="mt-1 text-xs text-slate-500">İstədiyiniz vaxt üçün gözləmə siyahısına qoşulun.</p></div>
           <div className="flex items-center gap-2">
             <input type="time" value={waitlistTime} onChange={(e) => setWaitlistTime(e.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-2 py-2 text-sm dark:border-slate-700" />
-            <button type="button" onClick={() => void joinWaitlist()} className="rounded-lg border border-[#142D63] px-3 py-2 text-xs font-semibold text-[#142D63] dark:border-slate-500 dark:text-white">Gözləmə siyahısına qoşul</button>
+            <button type="button" onClick={() => void joinWaitlist()} disabled={!duration || !date}
+              className="rounded-lg border border-[#142D63] px-3 py-2 text-xs font-semibold text-[#142D63] transition hover:bg-[#142D63] hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-500 dark:text-white dark:hover:bg-slate-800">Gözləmə siyahısına qoşul</button>
           </div>
         </div>
-        {waitlistMessage && <p role="status" className="mt-3 text-xs text-slate-600 dark:text-slate-300">{waitlistMessage}</p>}
+        {waitlistMessage && <p role="status" aria-live="polite" className="mt-3 text-xs text-slate-600 dark:text-slate-300">{waitlistMessage}</p>}
       </div>
 
       {reservation && (
