@@ -67,14 +67,14 @@ export async function GET(request: NextRequest) {
       take: pageSize,
       select: {
         id: true, slug: true, name: true, category: true, district: true, address: true,
-        coverUrl: true, coverImageStatus: true, ratingAverage: true, reviewCount: true, cuisineTags: true, features: true,
+        coverUrl: true, ratingAverage: true, reviewCount: true, cuisineTags: true, features: true,
         priceLevel: true, latitude: true, longitude: true,
       },
     }),
     prisma.venue.count({ where }),
   ]);
   return NextResponse.json({
-    items: items.map(({ coverImageStatus, ...item }) => ({
+    items: items.map((item) => ({
       ...item,
       coverUrl: item.coverUrl,
       ratingAverage: Number(item.ratingAverage),

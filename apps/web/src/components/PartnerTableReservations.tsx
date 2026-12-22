@@ -69,7 +69,6 @@ export function PartnerTableReservations() {
   }, [firebaseUser]);
 
   const loadSpecialHours = useCallback(async () => {
-    await Promise.resolve();
     if (!specialHoursVenueId) { setSpecialHours([]); return; }
     setSpecialBusy(true);
     const fromDate = bakuToday();
@@ -84,7 +83,7 @@ export function PartnerTableReservations() {
     finally { setSpecialBusy(false); }
   }, [specialHoursVenueId, headers]);
 
-  useEffect(() => { void loadSpecialHours(); }, [loadSpecialHours]);
+  useEffect(() => { void Promise.resolve().then(loadSpecialHours); }, [loadSpecialHours]);
 
   async function saveSpecialHour(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
