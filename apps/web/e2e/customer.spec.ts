@@ -1079,3 +1079,26 @@ test("customer can reveal an accessible locally rendered QR code for a confirmed
     await fetch("/api/v1/table-reservations/" + encodeURIComponent(reservationId) + "/cancel", { method: "POST" });
   }, created.body.id);
 });
+
+
+test("compare guest count can be cleared and submitted with Enter", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("istag_compare_ids", JSON.stringify([
+      "00000000-0000-4000-8000-000000000001",
+    ]));
+  });
+
+  const response = await page.goto("/compare");
+  expect(response?.status()).toBe(200);
+
+  const guestCount = page.getByLabel("Qonaq sayı:");
+  await expect(guestCount).toHaveValue("150");
+
+  await guestCount.fill("");
+  await expect(guestCount).toHaveValue("");
+
+  await guestCount.fill("250");
+  await guestCount.press("Enter");
+  await expect(guestCount).toHaveValue("250");
+  await expect(page.getByText("21250 ₼")).toBeVisible();
+});
