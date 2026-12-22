@@ -88,3 +88,14 @@ Reviewed PR #13 head: `67ab5dda3daa97d872b7f775fb78c0b63227f86f`.
 - [ ] Legal/business policy approval and supervised restaurant pilot.
 
 **Decision:** keep PR #13 Draft and unmerged. All four CI workflows pass on the reviewed head, but external operational and approval gates remain. Do not describe the platform as production-ready.
+
+
+## Backup verification and latest CI status — 2026-12-22
+
+- [x] CI runs encrypted PostgreSQL backup archive creation, checksum verification, decryption, restore into a separate disposable database, and critical row/migration-count comparison.
+- [ ] Configure protected off-host backup storage and restore a real off-host archive on a separate host.
+- [ ] Record measured RPO/RTO and application-level post-restore smoke results.
+- [ ] Latest documentation-head CI rerun: Database integration checks (50998986206), Restaurant Platform Validation (50998986183), Production configuration validation (50998986319), Playwright E2E (50998986094). These runs were still in progress when recorded; refresh their results before considering the branch verified.
+- [ ] Staging, live Stripe/Epoint/Twilio sandbox execution, approved commission/refund policy, physical-device/screen-reader QA, legal approval and supervised pilot remain release gates.
+
+**Decision remains NO-GO for production.** PR #13 stays Draft and unmerged; passing CI does not substitute for external operational evidence or business approvals.
