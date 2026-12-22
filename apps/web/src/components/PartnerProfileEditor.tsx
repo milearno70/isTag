@@ -31,13 +31,23 @@ export function PartnerProfileEditor() {
 
   useEffect(() => {
     if (user?.role !== "PARTNER") return;
+    let cancelled = false;
     void (async () => {
-      const response = await fetch("/api/v1/partner/venues", { cache: "no-store", headers: await headers() });
-      if (!response.ok) return;
-      const items = await response.json() as VenueOption[];
-      setVenues(items);
-      if (items.length) setVenueId(items[0].id);
+      try {
+        const response = await fetch("/api/v1/partner/venues", { cache: "no-store", headers: await headers() });
+        const items = await response.json().catch(() => null);
+        if (!response.ok || !Array.isArray(items)) {
+          throw new Error(items?.message || "Restoran siyahısı yüklənmədi.");
+        }
+        if (cancelled) return;
+        setVenues(items);
+        setVenueId((current) => current && items.some((venue: VenueOption) => venue.id === current) ? current : items[0]?.id ?? "");
+        if (items.length === 0) setMessage("Hesabınıza bağlı restoran tapılmadı. Administratorla əlaqə saxlayın.");
+      } catch (error) {
+        if (!cancelled) setMessage(error instanceof Error ? error.message : "Restoran siyahısı yüklənmədi. Şəbəkəni yoxlayın.");
+      }
     })();
+    return () => { cancelled = true; };
   }, [user, headers]);
 
   const loadProfile = useCallback(async () => {
