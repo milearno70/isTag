@@ -23,7 +23,8 @@ describe.skipIf(!databaseAvailable)("venue cover-image moderation", () => {
           district: "Nəsimi",
           address: "Media review test address",
           description: "Fixture venue used to verify cover image moderation.",
-          coverUrl: "https://images.example.test/pending-cover.jpg",
+          coverUrl: "https://images.example.test/existing-approved-cover.jpg",
+          coverImagePendingUrl: "https://images.example.test/pending-cover.jpg",
           coverImageStatus: "PENDING",
           status: "APPROVED",
         },
@@ -34,10 +35,13 @@ describe.skipIf(!databaseAvailable)("venue cover-image moderation", () => {
     expect(rejected.status).toBe(200);
     if (rejected.status !== 200) return;
     expect(rejected.venue.coverImageStatus).toBe("REJECTED");
+    expect(rejected.venue.coverUrl).toBe("https://images.example.test/existing-approved-cover.jpg");
+    expect(rejected.venue.coverImagePendingUrl).toBeNull();
 
     const firstEvent = await prisma.venueMediaAudit.findFirst({ where: { venueId: venue.id } });
     expect(firstEvent).toMatchObject({
       actorUserId: admin.id,
+      action: "REJECTED",
       imageUrl: "https://images.example.test/pending-cover.jpg",
       previousStatus: "PENDING",
       newStatus: "REJECTED",
@@ -55,18 +59,20 @@ describe.skipIf(!databaseAvailable)("venue cover-image moderation", () => {
 
     await prisma.venue.update({
       where: { id: venue.id },
-      data: { coverUrl: "https://images.example.test/replacement.jpg", coverImageStatus: "PENDING", coverImageRejectionReason: null },
+      data: { coverImagePendingUrl: "https://images.example.test/replacement.jpg", coverImageStatus: "PENDING", coverImageRejectionReason: null },
     });
     const approved = await reviewPrismaVenueCoverImage(venue.id, "APPROVE", "Replacement image is suitable.", admin.id);
     expect(approved.status).toBe(200);
     if (approved.status !== 200) return;
     expect(approved.venue.coverImageStatus).toBe("APPROVED");
+    expect(approved.venue.coverUrl).toBe("https://images.example.test/replacement.jpg");
+    expect(approved.venue.coverImagePendingUrl).toBeNull();
 
     const history = await listPrismaVenueMediaAudits(venue.id);
     expect(history).toHaveLength(2);
-    expect(history?.map((event) => [event.previousStatus, event.newStatus])).toEqual([
-      ["APPROVED", "APPROVED"],
-      ["PENDING", "REJECTED"],
+    expect(history?.map((event) => [event.action, event.previousStatus, event.newStatus])).toEqual([
+      ["APPROVED", "PENDING", "APPROVED"],
+      ["REJECTED", "PENDING", "REJECTED"],
     ]);
   });
 });
