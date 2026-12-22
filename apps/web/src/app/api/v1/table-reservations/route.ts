@@ -4,7 +4,7 @@ import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { decodeReservationCursor, encodeReservationCursor, reservationCursorWhere } from "@/lib/reservationPagination";
 import { isTableReservationDurationAllowed } from "../../../../lib/tableReservationPolicy";
-import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone } from "@/lib/openingHours";
+import { addCalendarDays, fitsOpeningSchedule, localDateInTimeZone } from "@/lib/openingHours";
 
 const ACTIVE_STATUSES = ["HELD", "CONFIRMED", "SEATED"] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -189,11 +189,7 @@ export async function POST(request: NextRequest) {
       const hours = specialHours ?? weeklyHours;
       const previousHours = previousSpecialHours ?? previousWeeklyHours;
       const localStartDate = localDateInTimeZone(startsAt, venue.timeZone);
-      const currentHoursMatch = Boolean(hours && !hours.isClosed && hours.opensAt && hours.closesAt &&
-        localStartDate === date && isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone));
-      const previousHoursMatch = Boolean(!specialHours && previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt &&
-        localStartDate === date && isWithinOpeningHours(date, startsAt, endsAt, previousHours.opensAt, previousHours.closesAt, venue.timeZone, -1));
-      if (!currentHoursMatch && !previousHoursMatch) {
+      if (localStartDate !== date || !fitsOpeningSchedule(date, startsAt, endsAt, hours, previousHours, venue.timeZone)) {
         if ((!hours || hours.isClosed || !hours.opensAt || !hours.closesAt) &&
             (!previousHours || previousHours.isClosed || !previousHours.opensAt || !previousHours.closesAt)) {
           return { kind: "error" as const, code: "VENUE_CLOSED", message: "Restoran seçilmiş tarixdə bağlıdır və ya iş saatları təyin edilməyib.", status: 409 };

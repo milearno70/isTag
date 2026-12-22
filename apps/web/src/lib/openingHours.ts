@@ -77,3 +77,11 @@ export function localDayBounds(date: string, timeZone: string): { start: Date; e
   const start = localDateTimeToUtc(date, "00:00", timeZone), end = localDateTimeToUtc(addCalendarDays(date, 1), "00:00", timeZone);
   return start && end ? { start, end } : null;
 }
+
+export type DayHours = { isClosed: boolean; opensAt: string | null; closesAt: string | null } | null | undefined;
+/** A visit fits if it is inside today's hours or the after-midnight tail of yesterday's (even when today has special hours). */
+export function fitsOpeningSchedule(date: string, startsAt: Date, endsAt: Date, today: DayHours, yesterday: DayHours, timeZone: string): boolean {
+  const fits = (hours: DayHours, offset: number) => Boolean(hours && !hours.isClosed && hours.opensAt && hours.closesAt &&
+    isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, timeZone, offset));
+  return fits(today, 0) || fits(yesterday, -1);
+}

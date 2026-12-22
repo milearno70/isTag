@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
-import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone } from "@/lib/openingHours";
+import { addCalendarDays, fitsOpeningSchedule, localDateInTimeZone } from "@/lib/openingHours";
 import { countAvailableTables } from "@/lib/tableAvailability";
 import { isTableReservationDurationAllowed } from "../../../../../../../lib/tableReservationPolicy";
 
@@ -64,11 +64,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     prisma.openingHour.findUnique({ where: { venueId_weekday: { venueId, weekday: previousDateValue.getUTCDay() } } }),
   ]);
   const hours = specialHours ?? weeklyHours, previousHours = previousSpecialHours ?? previousWeeklyHours;
-  const currentOpen = Boolean(hours && !hours.isClosed && hours.opensAt && hours.closesAt &&
-    isWithinOpeningHours(date, startsAt, endsAt, hours.opensAt, hours.closesAt, venue.timeZone));
-  const previousOpen = Boolean(!specialHours && previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt &&
-    isWithinOpeningHours(date, startsAt, endsAt, previousHours.opensAt, previousHours.closesAt, venue.timeZone, -1));
-  if (!currentOpen && !previousOpen) return error("VENUE_CLOSED", "Restoran hazırda bağlıdır və ya iş saatları düzgün təyin edilməyib.", 409);
+  if (!fitsOpeningSchedule(date, startsAt, endsAt, hours, previousHours, venue.timeZone)) return error("VENUE_CLOSED", "Restoran hazırda bağlıdır və ya iş saatları düzgün təyin edilməyib.", 409);
 
   try {
     const result = await prisma.$transaction(async (tx) => {

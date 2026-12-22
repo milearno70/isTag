@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addCalendarDays, isWithinOpeningHours, localDateTimeToUtc, localDateInTimeZone, localDayBounds, openingIntervalMinutes } from "./openingHours";
+import { addCalendarDays, isWithinOpeningHours, localDateTimeToUtc, localDateInTimeZone, localDayBounds, openingIntervalMinutes, fitsOpeningSchedule } from "./openingHours";
 describe("venue-local opening hours", () => {
   it("treats earlier close as next-day close", () => expect(openingIntervalMinutes("18:00", "02:00")).toEqual({ open: 1080, close: 1560 }));
   it("accepts a reservation crossing local midnight", () => {
@@ -54,5 +54,19 @@ describe("opening-hours boundary and calendar semantics", () => {
     const autumn = localDayBounds("2026-11-01", "America/New_York")!;
     expect(spring.end.getTime() - spring.start.getTime()).toBe(23 * 60 * 60 * 1000);
     expect(autumn.end.getTime() - autumn.start.getTime()).toBe(25 * 60 * 60 * 1000);
+  });
+});
+
+describe("yesterday's overnight hours", () => {
+  const start = localDateTimeToUtc("2026-12-22", "01:00", "Asia/Baku")!;
+  const end = localDateTimeToUtc("2026-12-22", "02:00", "Asia/Baku")!;
+  const overnight = { isClosed: false, opensAt: "18:00", closesAt: "02:00" };
+  it("still apply when today has special hours", () => {
+    const special = { isClosed: false, opensAt: "12:00", closesAt: "22:00" };
+    expect(fitsOpeningSchedule("2026-12-22", start, end, special, overnight, "Asia/Baku")).toBe(true);
+    expect(fitsOpeningSchedule("2026-12-22", start, end, { isClosed: true, opensAt: null, closesAt: null }, overnight, "Asia/Baku")).toBe(true);
+  });
+  it("do not apply when yesterday was closed", () => {
+    expect(fitsOpeningSchedule("2026-12-22", start, end, null, { ...overnight, isClosed: true }, "Asia/Baku")).toBe(false);
   });
 });

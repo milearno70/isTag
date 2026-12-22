@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone, localDateTimeToUtc } from "./openingHours";
+import { addCalendarDays, fitsOpeningSchedule, localDateInTimeZone, localDateTimeToUtc } from "./openingHours";
 import { isTableReservationDurationAllowed } from "./tableReservationPolicy";
 
 export type ReservationModification = { date: string; startTime: string; endTime: string; partySize: number };
@@ -56,9 +56,8 @@ export async function modifyTableReservation(reservationId: string, actor: Modif
         tx.openingHour.findUnique({ where: { venueId_weekday: { venueId: reservation.venueId, weekday: previousDateValue.getUTCDay() } } }),
       ]);
       const hours = specialHours ?? weeklyHours, previousHours = previousSpecialHours ?? previousWeeklyHours;
-      const currentMatch = Boolean(hours && !hours.isClosed && hours.opensAt && hours.closesAt && isWithinOpeningHours(input.date, startsAt, endsAt, hours.opensAt, hours.closesAt, reservation.venue.timeZone));
-      const previousMatch = Boolean(!specialHours && previousHours && !previousHours.isClosed && previousHours.opensAt && previousHours.closesAt && isWithinOpeningHours(input.date, startsAt, endsAt, previousHours.opensAt, previousHours.closesAt, reservation.venue.timeZone, -1));
-      if (!currentMatch && !previousMatch) return { ok: false, code: "OUTSIDE_OPENING_HOURS", message: "Yeni vaxt restoranın yerli iş saatlarına uyğun deyil.", status: 422 };
+      const fitsHours = fitsOpeningSchedule(input.date, startsAt, endsAt, hours, previousHours, reservation.venue.timeZone);
+      if (!fitsHours) return { ok: false, code: "OUTSIDE_OPENING_HOURS", message: "Yeni vaxt restoranın yerli iş saatlarına uyğun deyil.", status: 422 };
 
       const table = await tx.restaurantTable.findFirst({
         where: {
