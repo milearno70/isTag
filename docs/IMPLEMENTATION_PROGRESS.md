@@ -510,3 +510,11 @@ This is CI evidence on disposable infrastructure, not staging, live provider, pr
 - Latest documentation commit before this addendum: `d0cf9711152bf23a185dda29cbf80d13f1f14e6f`.
 - Four PR workflows were triggered for that head and were still `in_progress` at the time of this update: Database integration checks (50998986206), Restaurant Platform Validation (50998986183), Production configuration validation (50998986319), and Playwright E2E (50998986094). Do not treat earlier green runs as verification of this later head.
 - No production deployment, live provider transaction, external backup restore, legal approval or restaurant pilot is claimed.
+
+
+## P2-005 — opening-hours boundary and DST regression coverage (2026-12-22)
+
+- Added tests for overnight reservations ending exactly at closing time, starts before opening, invalid wall-clock/calendar values, and local-day lengths across spring-forward (23 hours) and fall-back (25 hours) DST transitions.
+- Existing coverage already verifies overnight close semantics, previous-day overnight tails, venue-local Baku conversion, non-existent DST wall times, and deterministic earlier-instant selection for ambiguous fall-back times.
+- These are regression tests for the existing IANA-time-zone implementation; they do not replace testing against every venue's real operating schedule or browser/device QA.
+- Latest test-only commits: `ee36c9aaf94f25a9f74a2a7fde4ec6c83d98a85a` and `bed84d1c45ec2239508a7eb41a39d0a9555077a6`. CI must be checked against the final branch head before this coverage is marked CI-verified.
