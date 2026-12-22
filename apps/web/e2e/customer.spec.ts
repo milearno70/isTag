@@ -1066,7 +1066,9 @@ test("customer can reveal an accessible locally rendered QR code for a confirmed
   await page.goto("/table-reservations");
   const card = page.locator("article").filter({ hasText: created.body.bookingCode });
   await expect(card).toBeVisible();
-  await card.getByRole("button", { name: "Check-in tokenini göstər" }).click();
+  const revealButton = card.getByRole("button", { name: "Check-in tokenini göstər" });
+  await revealButton.focus();
+  await page.keyboard.press("Enter");
 
   const qr = card.getByRole("img", { name: "Check-in QR kodu " + created.body.bookingCode });
   await expect(qr).toBeVisible();
