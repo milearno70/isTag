@@ -36,10 +36,20 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
+      - name: Verify supported Node.js runtime
+        run: |
+          node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major < 24 || (major === 24 && minor < 12)) process.exit(1); console.log(process.version)'
       - name: Install dependencies
         run: npm ci
+      - name: Audit dependency vulnerabilities
+        run: npm audit --audit-level=high
+      - name: Verify patched deepmerge-ts resolution
+        run: |
+          resolved_version="$(node -p "require('./node_modules/deepmerge-ts/package.json').version")"
+          test "$resolved_version" = "8.0.2"
+          npm ls deepmerge-ts
       - name: Validate and generate Prisma Client
         run: |
           npx prisma validate
@@ -47,7 +57,24 @@ jobs:
       - name: Apply migrations
         run: npx prisma migrate deploy
       - name: Seed disposable integration database
+        env:
+          ALLOW_DEMO_SEED: "true"
         run: npm run db:seed
+      - name: Verify demo seed requires explicit opt-in
+        run: |
+          if env -u ALLOW_DEMO_SEED npm run db:seed; then
+            echo "Demo seed unexpectedly ran without ALLOW_DEMO_SEED." >&2
+            exit 1
+          fi
+      - name: Verify demo seed is blocked in production
+        env:
+          NODE_ENV: production
+          ALLOW_DEMO_SEED: "true"
+        run: |
+          if npm run db:seed; then
+            echo "Demo seed unexpectedly ran in production." >&2
+            exit 1
+          fi
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: SQL integrity regression tests

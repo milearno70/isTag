@@ -8,6 +8,7 @@ on:
     branches:
       - main
       - test/playwright-payment-e2e
+      - audit/staging-hardening-2026-12
   workflow_dispatch:
 
 permissions:
@@ -65,7 +66,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install application dependencies
@@ -81,6 +82,8 @@ jobs:
         run: npx prisma migrate deploy
 
       - name: Seed isolated E2E database
+        env:
+          ALLOW_DEMO_SEED: "true"
         run: npm run db:seed
 
       - name: Lint

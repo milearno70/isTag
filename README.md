@@ -12,7 +12,7 @@ IS-TAG is a restaurant and event-venue discovery and booking platform. The appli
 
 ## Local development
 
-Requirements: Node.js 22+, npm 10+, Docker Desktop or Docker Engine.
+Requirements: Node.js 24.12+, npm 10+, Docker Desktop or Docker Engine.
 
 1. Install dependencies from the repository root:
    ```bash
@@ -77,7 +77,9 @@ See [Restaurant Platform Upgrade Status](docs/RESTAURANT_PLATFORM_UPGRADE_STATUS
 
 The production Compose topology, Nginx TLS reverse proxy, separate Prisma migration image, environment template, PostgreSQL backup/restore scripts and deployment runbook are provided here:
 
-- [Production deployment and recovery runbook](docs/PRODUCTION_DEPLOYMENT.md)\n- [API authorization matrix](docs/API_AUTHORIZATION_MATRIX.md)
+- [Production deployment and recovery runbook](docs/PRODUCTION_DEPLOYMENT.md)
+- [API authorization matrix](docs/API_AUTHORIZATION_MATRIX.md)
+- [Current staging hardening status and external release blockers](docs/STAGING_HARDENING_STATUS.md)
 - `docker-compose.production.yml`
 - `Dockerfile.migrate`
 - `.env.production.example`

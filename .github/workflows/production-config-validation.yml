@@ -35,6 +35,22 @@ jobs:
           bash -n scripts/backup-postgres.sh
           bash -n scripts/restore-postgres.sh
           shellcheck scripts/backup-postgres.sh scripts/restore-postgres.sh
+      - name: Verify production backup fails closed without encryption and off-site storage
+        run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          cat > "$tmp_dir/backup.env" <<'EOF'
+          POSTGRES_USER=ci
+          POSTGRES_DB=ci
+          BACKUP_AGE_RECIPIENT=
+          BACKUP_RCLONE_REMOTE=
+          EOF
+          if ENV_FILE="$tmp_dir/backup.env" BACKUP_DIR="$tmp_dir/backups" bash scripts/backup-postgres.sh; then
+            echo "Backup unexpectedly accepted missing encryption/off-site configuration." >&2
+            exit 1
+          fi
+          test ! -e "$tmp_dir/backups"
 
       - name: Audit every API route method
         run: node scripts/check-api-authorization.mjs
