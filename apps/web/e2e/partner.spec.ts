@@ -356,16 +356,26 @@ test("partner can register a walk-in and see the guest in the reservation list",
   await page.goto("/partner/table-reservations");
   await expect(page.getByText("Walk-in qeydiyyatı", { exact: true })).toBeVisible();
 
-  // Walk-ins are only valid while the venue is open. Make the isolated E2E fixture
-  // open for the current venue-local weekday rather than depending on CI wall-clock time.
+  // Walk-ins are only valid while the venue is open. Use a special-hours entry for
+  // today's venue-local date: it cannot be overwritten by parallel tests that edit
+  // weekly hours, and the window always contains "now" plus the 60-minute visit.
   const openingHours = await page.evaluate(async (venueId) => {
     const current = await fetch(`/api/v1/partner/venues/${venueId}/opening-hours`);
-    const currentData = await current.json();
-    const weekdayName = new Intl.DateTimeFormat("en-US", { timeZone: currentData.timeZone, weekday: "short" }).format(new Date());
-    const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(weekdayName);
-    const response = await fetch(`/api/v1/partner/venues/${venueId}/opening-hours`, {
+    const { timeZone } = await current.json();
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date());
+    const get = (type: string) => parts.find((part) => part.type === type)?.value;
+    const morning = Number(get("hour")) < 12;
+    const response = await fetch(`/api/v1/partner/venues/${venueId}/special-hours`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, isClosed: false, opensAt: "12:00", closesAt: "11:59" })) }),
+      body: JSON.stringify({
+        date: `${get("year")}-${get("month")}-${get("day")}`,
+        isClosed: false,
+        // Morning: 00:00-23:59. Afternoon/evening: 12:00 until 11:59 next day.
+        opensAt: morning ? "00:00" : "12:00",
+        closesAt: morning ? "23:59" : "11:59",
+      }),
     });
     return response.status;
   }, venueId);
