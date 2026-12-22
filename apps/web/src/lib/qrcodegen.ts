@@ -949,7 +949,7 @@ namespace qrcodegen.QrCode {
 
 /*---- Public helper enumeration ----*/
 
-namespace qrcodegen.QrSegment {
+export namespace qrcodegen.QrSegment {
 	
 	type int = number;
 	
