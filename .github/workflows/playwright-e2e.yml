@@ -81,6 +81,8 @@ jobs:
         run: npx prisma migrate deploy
 
       - name: Seed isolated E2E database
+        env:
+          ALLOW_DEMO_SEED: "true"
         run: npm run db:seed
 
       - name: Lint
