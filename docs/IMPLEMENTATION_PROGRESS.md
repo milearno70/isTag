@@ -428,3 +428,20 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **Next item: P2-002 — end-to-end QR check-in UX.**
 - **Exact next action:** inspect customer reservation QR-token display, server-side token issuance/consumption, partner dashboard and supported browser APIs/dependencies. Add accessible QR rendering and a staff scanning flow only with a vetted local QR implementation; preserve manual token entry as a fallback and keep server-side single-use validation authoritative. Do not send private QR tokens to third-party QR-generation services.
 - Draft PR #13 remains open and unmerged. No changes to `main`. Commission policy approval, provider sandbox, staging, off-host backup restore, accessibility/device QA, local legal review and restaurant pilot remain external gates.
+
+
+## P2-002 — end-to-end QR check-in UX (2026-12-22)
+
+- **Status: IMPLEMENTED AND CI-VERIFIED; physical-device camera validation remains OPEN.**
+- Added a locally generated accessible SVG QR code for the server-issued single-use reservation token. The QR encoder is Project Nayuki's MIT TypeScript implementation pinned to upstream commit `9a217d443937f60cc56c1458c39a211d7f2d3af5`; the complete upstream license header remains in the source and attribution is recorded in `docs/THIRD_PARTY_NOTICES.md`.
+- Customer reservation details show the QR code and retain a copyable text-token fallback. No token is sent to a third-party QR generation service.
+- Partner check-in now supports camera scanning through the browser `BarcodeDetector` API where available. A successfully scanned 64-character token is inserted into the manual confirmation field; staff must still submit the check-in action. Unsupported browsers, denied camera permission and camera errors retain manual token entry as a fallback.
+- Server-side SHA-256 token verification, single-use consumption and tenant/venue authorization remain authoritative. No schema migration or new runtime dependency was needed.
+- Added QR encoder unit coverage, customer QR-render Playwright coverage, and partner camera-scanner Playwright coverage with a mocked browser camera stream. The scanner E2E confirms a token is captured; the existing partner check-in E2E confirms server-side single-use behavior.
+- **Final CI: 4/4 passed** on commit `cc52c461fe60f9ec084a82e4619a4719a68452eb`: Database `50992750685`, Platform `50992751147`, Production config `50992750687`, Playwright E2E `50992750702`.
+- Physical Android/iOS camera permission tests, Safari/Firefox support checks and accessibility review remain outstanding. `BarcodeDetector` is not universal; manual token entry is the supported fallback.
+
+## Session checkpoint — next P2 work
+
+- **Next item: IS-P2-003 — mobile and accessibility QA.**
+- **Exact next action:** extend responsive Playwright coverage to partner reservation/check-in pages at 320/375/430px, then add keyboard-only smoke checks for the customer QR reveal and partner manual/camera fallback flow. Do not describe this as a WCAG 2.2 AA audit; real screen-reader and physical-device testing remain external validation gates.
