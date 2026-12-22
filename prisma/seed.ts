@@ -17,6 +17,8 @@ async function upsertUser(phone: string, name: string, role: UserRole) {
 }
 
 async function main() {
+  // Keep both guards before every database query/upsert: this script writes demo users,
+  // catalogue rows, ratings and a synthetic paid booking into the configured database.
   if (process.env.NODE_ENV === "production") {
     throw new Error("The demo seed is forbidden when NODE_ENV=production.");
   }
