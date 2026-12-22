@@ -21,17 +21,21 @@ Opt-in requires a verified phone number. The preference stores the current conse
 
 ## Provider configuration
 
-Supported delivery providers:
+OTP verification and outbound transactional notifications are separate capabilities. Configure both before enabling SMS opt-in for real customers.
 
-### Twilio
+### OTP verification provider
 
-Set `SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER`.
+- **Twilio Verify:** set `SMS_PROVIDER=twilio_verify`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SERVICE_SID`. This provider sends and verifies one-time authentication codes only; it cannot send arbitrary booking notifications.
+- **Direct Twilio SMS OTP:** set `SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` and a stable `OTP_HMAC_SECRET` of at least 32 bytes.
+- **HTTPS webhook OTP adapter:** set `SMS_PROVIDER=webhook`, `SMS_WEBHOOK_URL` (HTTPS only), `SMS_WEBHOOK_TOKEN` and a stable `OTP_HMAC_SECRET`.
 
-### HTTPS webhook adapter
+### Transactional notification delivery provider
 
-Set `SMS_PROVIDER=webhook`, `SMS_WEBHOOK_URL` (HTTPS only) and `SMS_WEBHOOK_TOKEN`. The receiver gets JSON containing `deliveryId`, `notificationId`, `to`, `title`, `body` and `channel`. Return a 2xx response and, optionally, a JSON `messageId`.
+Set `SMS_NOTIFICATION_PROVIDER=twilio` with `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER`, or set `SMS_NOTIFICATION_PROVIDER=webhook` with `SMS_WEBHOOK_URL` (HTTPS only) and `SMS_WEBHOOK_TOKEN`. The outbound provider may share the Twilio account with OTP verification, but it must be configured independently. If the variable is omitted, legacy `SMS_PROVIDER=twilio` or `SMS_PROVIDER=webhook` is reused; `twilio_verify` is never treated as an outbound sender.
 
-If the provider is unset or unsupported, dispatch is skipped and queued rows remain PENDING. No external SMS is sent in CI unless a provider is explicitly configured.
+The webhook receiver gets JSON containing `deliveryId`, `notificationId`, `to`, `title`, `body` and `channel`. Return a 2xx response and, optionally, a JSON `messageId`.
+
+The production readiness endpoint returns 503 until a live outbound notification provider is configured. If the provider is unset, disabled or unsupported, the worker does not claim rows and queued deliveries remain PENDING. No external SMS is sent in CI unless a provider is explicitly configured.
 
 ## Operational notes and limitations
 
