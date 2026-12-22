@@ -244,7 +244,8 @@ export function SiteHeader() {
 
             {langMenuOpen && (
               <div
-                aria-label={pickLang(lang, { az: "Dil seçimi", en: "Choose language", ru: "Выбор языка" }}
+                role="group"
+                aria-label={pickLang(lang, { az: "Dil seçimi", en: "Choose language", ru: "Выбор языка" })}
                 className="absolute right-0 mt-1.5 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
               >
                 {LANG_OPTIONS.map((opt) => {
