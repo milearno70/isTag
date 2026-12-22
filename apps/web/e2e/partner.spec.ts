@@ -127,10 +127,11 @@ test("partner check-in is single-use and another tenant cannot access the reserv
 
     await page.goto("/partner/table-reservations");
     await expect(page.getByText("Xüsusi iş saatları, bayramlar və bağlanmalar")).toBeVisible();
-    const specialDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
-    const specialParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(specialDate);
-    const specialDateValue = [specialParts.find((part) => part.type === "year")?.value, specialParts.find((part) => part.type === "month")?.value, specialParts.find((part) => part.type === "day")?.value].join("-");
+    // Use a fixed future venue-local date so this test never closes today's service day.
+    const specialDate = new Date("2027-06-15T12:00:00+04:00");
+    const specialDateValue = "2027-06-15";
     await page.getByTestId("special-hours-date").fill(specialDateValue);
+    await expect(page.getByTestId("special-hours-date")).toHaveValue(specialDateValue);
     await page.getByTestId("special-hours-closed").check();
     await page.getByTestId("special-hours-note").fill("E2E bayram bağlanması");
     await page.getByTestId("special-hours-save").click();
@@ -139,10 +140,9 @@ test("partner check-in is single-use and another tenant cannot access the reserv
     await closureRow.getByTestId("special-hours-delete").click();
     await expect(closureRow).toHaveCount(0);
 
-    const overnightDate = new Date(specialDate);
-    overnightDate.setUTCDate(overnightDate.getUTCDate() + 1);
-    const overnightDateValue = overnightDate.toISOString().slice(0, 10);
+    const overnightDateValue = "2027-06-16";
     await page.getByTestId("special-hours-date").fill(overnightDateValue);
+    await expect(page.getByTestId("special-hours-date")).toHaveValue(overnightDateValue);
     await page.getByTestId("special-hours-closed").uncheck();
     await page.getByLabel("Açılış vaxtı").fill("18:00");
     await page.getByLabel("Bağlanış vaxtı").fill("02:00");
