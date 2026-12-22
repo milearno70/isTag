@@ -304,8 +304,7 @@ export function SiteHeader() {
         </div>
       </div>
 
-      {mobileOpen && (
-        <nav id="mobile-primary-navigation" aria-label={pickLang(lang, { az: "Əsas menyu", en: "Primary navigation", ru: "Основная навигация" })} className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden dark:border-slate-800 dark:bg-slate-950">
+      <nav id="mobile-primary-navigation" hidden={!mobileOpen} aria-label={pickLang(lang, { az: "Əsas menyu", en: "Primary navigation", ru: "Основная навигация" })} className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden dark:border-slate-800 dark:bg-slate-950">
           <div className="flex flex-col gap-2 text-sm font-medium">
             <Link href="/" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-900">
               {t.home}
@@ -357,8 +356,7 @@ export function SiteHeader() {
               {user ? user.name ?? user.phone : t.profile}
             </Link>
           </div>
-        </nav>
-      )}
+      </nav>
     </header>
   );
 }
