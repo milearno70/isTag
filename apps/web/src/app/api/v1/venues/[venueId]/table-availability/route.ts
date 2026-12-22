@@ -3,7 +3,6 @@ import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { countAvailableTables } from "@/lib/tableAvailability";
 import { addCalendarDays, isWithinOpeningHours, localDateInTimeZone, localDateTimeToUtc, localDayBounds, openingIntervalMinutes, timeAtOffset } from "@/lib/openingHours";
 import { isTableReservationDurationAllowed } from "../../../../../../lib/tableReservationPolicy";
-function minutes(value: string) { const p = value.split(":").map(Number); return p[0] * 60 + p[1]; }
 export async function GET(request: NextRequest, { params }: { params: Promise<{ venueId: string }> }) {
   if (!isPrismaPersistenceEnabled()) return NextResponse.json({ code: "PERSISTENCE_DISABLED", message: "Canlı masa mövcudluğu üçün PostgreSQL aktiv olmalıdır.", details: [] }, { status: 503 });
   const { venueId } = await params, search = request.nextUrl.searchParams;
