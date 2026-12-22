@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { POST as runMaintenance } from "../app/api/v1/internal/maintenance/route";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "./prisma";
 
 const databaseAvailable = Boolean(process.env.DATABASE_URL?.trim());
@@ -240,9 +240,11 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
     const previousSecret = process.env.CRON_SECRET;
     const previousPersistence = process.env.PRISMA_PERSISTENCE;
     const testSecret = `no-show-grace-test-${crypto.randomUUID()}-secret`;
-    process.env.CRON_SECRET = testSecret;
-    process.env.PRISMA_PERSISTENCE = "true";
+    vi.stubEnv("CRON_SECRET", testSecret);
+    vi.stubEnv("PRISMA_PERSISTENCE", "true");
     try {
+      expect(process.env.DATABASE_URL).toBeTruthy();
+      expect(process.env.PRISMA_PERSISTENCE).toBe("true");
       const response = await runMaintenance(new NextRequest("http://localhost/api/v1/internal/maintenance", {
         method: "POST",
         headers: { authorization: `Bearer ${testSecret}` },
@@ -259,6 +261,7 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
       expect(statusById.get(reservations[1].id)).toBe("CONFIRMED");
       expect(statusById.get(reservations[2].id)).toBe("SEATED");
     } finally {
+      vi.unstubAllEnvs();
       if (previousSecret === undefined) delete process.env.CRON_SECRET;
       else process.env.CRON_SECRET = previousSecret;
       if (previousPersistence === undefined) delete process.env.PRISMA_PERSISTENCE;
