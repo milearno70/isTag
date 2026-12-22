@@ -230,8 +230,8 @@ export function SiteHeader() {
             <button
               type="button"
               onClick={() => setLangMenuOpen((v) => !v)}
-              aria-haspopup="listbox"
               aria-expanded={langMenuOpen}
+              aria-controls="language-options"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-900"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -244,6 +244,7 @@ export function SiteHeader() {
 
             {langMenuOpen && (
               <div
+                id="language-options"
                 role="group"
                 aria-label={pickLang(lang, { az: "Dil seçimi", en: "Choose language", ru: "Выбор языка" })}
                 className="absolute right-0 mt-1.5 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
