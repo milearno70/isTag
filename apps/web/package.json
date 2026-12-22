@@ -11,7 +11,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run src",
-    "test:db": "vitest run src/lib/prisma-concurrency.test.ts src/lib/prisma-repository.test.ts src/lib/notificationDelivery.db.test.ts",
+    "test:db": "vitest run src/lib/prisma-concurrency.test.ts src/lib/prisma-repository.test.ts src/lib/notificationDelivery.db.test.ts src/lib/partnerAnalytics.integration.test.ts",
     "api:types": "openapi-typescript ../../docs/openapi.yaml -o src/lib/api/schema.d.ts"
   },
   "dependencies": {
