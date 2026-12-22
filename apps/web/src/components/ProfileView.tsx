@@ -182,29 +182,57 @@ export function ProfileView() {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanedName = editName.trim() || "Aysel Mammadova";
-    const cleanedEmail = editEmail.trim() || "aysel@example.com";
-    saveProfileMeta({ name: cleanedName, email: cleanedEmail });
+    const cleanedName = editName.trim();
+    const cleanedEmail = editEmail.trim();
 
-    if (user) {
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (firebaseUser) headers.Authorization = "Bearer " + (await firebaseUser.getIdToken().catch(() => ""));
-      await fetch("/api/v1/auth/me", {
-        method: "PATCH",
-        headers,
-        body: JSON.stringify({ name: cleanedName }),
-      }).catch(() => null);
-      await refreshUser();
+    if (!cleanedName) {
+      notify(pickLang(lang, {
+        az: "Ad boş ola bilməz.",
+        en: "Name is required.",
+        ru: "Имя обязательно.",
+      }));
+      return;
     }
 
-    setDrawer(null);
-    notify(
-      pickLang(lang, {
-        az: "Profil məlumatları yeniləndi",
-        en: "Profile updated",
-        ru: "Профиль обновлён",
-      }),
-    );
+    try {
+      if (user) {
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (firebaseUser) {
+          const token = await firebaseUser.getIdToken();
+          if (!token) throw new Error("Authentication token is unavailable.");
+          headers.Authorization = "Bearer " + token;
+        }
+
+        const response = await fetch("/api/v1/auth/me", {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ name: cleanedName }),
+        });
+        const data = await response.json().catch(() => ({})) as { message?: string };
+        if (!response.ok) {
+          throw new Error(data.message || pickLang(lang, {
+            az: "Profil serverdə yenilənə bilmədi.",
+            en: "The profile could not be updated on the server.",
+            ru: "Не удалось обновить профиль на сервере.",
+          }));
+        }
+        await refreshUser();
+      }
+
+      saveProfileMeta({ name: cleanedName, email: cleanedEmail || profileMeta.email });
+      setDrawer(null);
+      notify(pickLang(lang, {
+        az: "Profil məlumatları yeniləndi.",
+        en: "Profile updated.",
+        ru: "Профиль обновлён.",
+      }));
+    } catch (error) {
+      notify(error instanceof Error ? error.message : pickLang(lang, {
+        az: "Profil məlumatları yenilənə bilmədi.",
+        en: "Could not update profile.",
+        ru: "Не удалось обновить профиль.",
+      }));
+    }
   };
 
   const fallbackNotifications =
