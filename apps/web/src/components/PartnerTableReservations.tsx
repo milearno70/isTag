@@ -121,27 +121,34 @@ export function PartnerTableReservations() {
 
   const load = useCallback(async (reset = true) => {
     setBusy(true);
-    const params = new URLSearchParams();
-    if (from) params.set("from", from);
-    if (to) params.set("to", to);
-    if (statusFilter) params.set("status", statusFilter);
-    if (partySizeFilter) params.set("partySize", partySizeFilter);
-    if (startsAfter) params.set("startsAfter", new Date(startsAfter).toISOString());
-    if (startsBefore) params.set("startsBefore", new Date(startsBefore).toISOString());
-    if (venueFilter) params.set("venueId", venueFilter);
-    params.set("pageSize", "50");
-    if (!reset && nextCursorRef.current) params.set("cursor", nextCursorRef.current);
-    const response = await fetch(`/api/v1/partner/table-reservations?${params.toString()}`, { cache: "no-store", headers: await headers() });
-    const data = await response.json().catch(() => null);
-    if (response.ok) {
-      setItems((current) => reset ? (data.items ?? []) : [...current, ...(data.items ?? [])]);
+    setMessage("");
+    try {
+      const params = new URLSearchParams();
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
+      if (statusFilter) params.set("status", statusFilter);
+      if (partySizeFilter) params.set("partySize", partySizeFilter);
+      if (startsAfter) params.set("startsAfter", new Date(startsAfter).toISOString());
+      if (startsBefore) params.set("startsBefore", new Date(startsBefore).toISOString());
+      if (venueFilter) params.set("venueId", venueFilter);
+      params.set("pageSize", "50");
+      if (!reset && nextCursorRef.current) params.set("cursor", nextCursorRef.current);
+      const response = await fetch(`/api/v1/partner/table-reservations?${params.toString()}`, { cache: "no-store", headers: await headers() });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(data?.items)) {
+        throw new Error(data?.message || "Rezervasiyalar yüklənmədi.");
+      }
+      setItems((current) => reset ? data.items : [...current, ...data.items]);
       nextCursorRef.current = data.nextCursor ?? null;
       setHasMore(Boolean(data.hasMore));
-      setVenues(data.venues ?? []);
+      setVenues(Array.isArray(data.venues) ? data.venues : []);
       setWalkInVenueId((current) => current || data.venues?.[0]?.id || "");
       setSpecialHoursVenueId((current) => current || data.venues?.[0]?.id || "");
-    } else setMessage(data?.message || "Rezervasiyalar yüklənmədi.");
-    setBusy(false);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Rezervasiyalar yüklənmədi. Şəbəkəni yoxlayın.");
+    } finally {
+      setBusy(false);
+    }
   }, [from, to, statusFilter, partySizeFilter, venueFilter, startsAfter, startsBefore, headers]);
 
   useEffect(() => { if (user?.role === "PARTNER") void Promise.resolve().then(() => load()); }, [user, load]);
