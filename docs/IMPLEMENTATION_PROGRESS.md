@@ -445,3 +445,17 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 
 - **Next item: IS-P2-003 — mobile and accessibility QA.**
 - **Exact next action:** extend responsive Playwright coverage to partner reservation/check-in pages at 320/375/430px, then add keyboard-only smoke checks for the customer QR reveal and partner manual/camera fallback flow. Do not describe this as a WCAG 2.2 AA audit; real screen-reader and physical-device testing remain external validation gates.
+
+
+## P2-003 — responsive and keyboard accessibility smoke tests (2026-12-22)
+
+- **Status: PARTIALLY VERIFIED; physical-device and screen-reader validation remain OPEN.**
+- Extended Playwright mobile project coverage to partner reservation/check-in at 320, 375 and 430 CSS-pixel widths. The test asserts page availability, QR scanner region, manual token field and no horizontal overflow.
+- Customer QR reveal is activated with keyboard focus + Enter. Partner scanner/manual token flow verifies keyboard selection, token entry and clearing without pointer interaction.
+- **Playwright: 28 tests passed** on commit `b61caa15a1ec5b8406ba5004b6102e7006f06434`. All four workflows passed: Database `50993477376`, Platform `50993477277`, Production config `50993477481`, Playwright `50993477275`.
+- This is responsive and keyboard smoke coverage only. It is not a WCAG 2.2 AA audit; real iOS/Android devices, VoiceOver/TalkBack/NVDA, Safari/Firefox and reduced-motion testing remain outstanding.
+
+## Session checkpoint — next P2 work
+
+- **Next item: IS-P2-004 — PostgreSQL backup and restore verification.**
+- **Exact next action:** inspect `scripts/backup`, backup encryption tooling, production deployment runbooks and current CI checks. Add a disposable PostgreSQL dump/encrypt/restore smoke test to CI if the existing scripts support it. Keep real off-host object-storage copy and measured RPO/RTO as explicit staging/production gates; do not claim a restore drill until one is run against an actual off-host backup.
