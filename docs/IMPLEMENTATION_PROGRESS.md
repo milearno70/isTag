@@ -412,3 +412,19 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **Next item: IS-P1-009 — commission default reconciliation.**
 - **Exact next action:** trace all mock, Firestore and PostgreSQL commission defaults and all payment calculations. Document the precise parity mismatch and identify whether a central configured rate can remove implicit defaults without selecting a commercial percentage. Do not silently change 8% or 10%; the platform owner must approve the commission policy before any migration or default change.
 - If the commission decision is blocked, continue technical work on P2-002 QR rendering/scanning without changing payment economics.
+
+
+## P1-009 — commission default and financial-flow trace (2026-12-22)
+
+- **Status: VERIFIED POLICY BLOCKER; no rate change made.**
+- Mock venue application creates a pending venue with `commissionBps: 800` (8%). Mock seed data also contains 800, 1000 and 1200 bps. Firestore repository defaults in two creation paths to 800 bps.
+- PostgreSQL `Venue.commissionRate` is `DECIMAL(5,2) NOT NULL DEFAULT 10.00`; the initial business-logic migration adds the 10.00% default and the 0–100% check. Admin commission updates accept integer basis points from 0 to 10000 and persist `commissionRate = commissionBps / 100`.
+- PostgreSQL payment settlement reads the venue's current commission rate at payment time, rounds commission to two decimals, and persists `gross_amount`, `commission_amount` and `net_venue_amount` on the payment. The payment therefore preserves the applied rate's financial amounts, but no approved universal default is evidenced.
+- Refund processing reserves/executes a gross refund amount and updates payment/refund status. The existing model does not establish a separate commission-clawback/venue-settlement ledger. That accounting treatment requires an explicit finance/product decision before changing calculations.
+- **No code or migration change:** changing 8% to 10% (or vice versa) would select a commercial policy without authorization. The mismatch remains open until the platform owner approves the default and refund/commission accounting treatment.
+
+## Session checkpoint — next technical item
+
+- **Next item: P2-002 — end-to-end QR check-in UX.**
+- **Exact next action:** inspect customer reservation QR-token display, server-side token issuance/consumption, partner dashboard and supported browser APIs/dependencies. Add accessible QR rendering and a staff scanning flow only with a vetted local QR implementation; preserve manual token entry as a fallback and keep server-side single-use validation authoritative. Do not send private QR tokens to third-party QR-generation services.
+- Draft PR #13 remains open and unmerged. No changes to `main`. Commission policy approval, provider sandbox, staging, off-host backup restore, accessibility/device QA, local legal review and restaurant pilot remain external gates.
