@@ -19,12 +19,9 @@ export function QRCodeScanner({ onDetected }: QRCodeScannerProps) {
   const frameRef = useRef<number | null>(null);
   const scanningRef = useRef(false);
   const onDetectedRef = useRef(onDetected);
-  const [supported, setSupported] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-
-  onDetectedRef.current = onDetected;
 
   const releaseCamera = useCallback((updateState = true) => {
     scanningRef.current = false;
@@ -39,17 +36,16 @@ export function QRCodeScanner({ onDetected }: QRCodeScannerProps) {
   }, []);
 
   useEffect(() => {
-    const detector = (window as WindowWithBarcodeDetector).BarcodeDetector;
-    setSupported(Boolean(detector && navigator.mediaDevices?.getUserMedia));
-    return () => releaseCamera(false);
-  }, [releaseCamera]);
+    onDetectedRef.current = onDetected;
+  }, [onDetected]);
+
+  useEffect(() => () => releaseCamera(false), [releaseCamera]);
 
   async function startCamera() {
     setError("");
     setStatus("");
     const Detector = (window as WindowWithBarcodeDetector).BarcodeDetector;
     if (!Detector || !navigator.mediaDevices?.getUserMedia) {
-      setSupported(false);
       setError("Bu brauzer QR kamera skanını dəstəkləmir. Tokeni aşağıdakı sahəyə əl ilə daxil edin.");
       return;
     }
@@ -96,7 +92,7 @@ export function QRCodeScanner({ onDetected }: QRCodeScannerProps) {
   return (
     <section className="rounded-xl border border-slate-200 p-3 dark:border-slate-700" aria-label="QR kamera skaneri">
       <div className="flex flex-wrap items-center gap-2">
-        {supported && !scanning && (
+        {!scanning && (
           <button type="button" onClick={() => void startCamera()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold dark:border-slate-600">
             Kamera ilə QR skan et
           </button>
@@ -106,7 +102,7 @@ export function QRCodeScanner({ onDetected }: QRCodeScannerProps) {
             Kameranı dayandır
           </button>
         )}
-        {!supported && <p className="text-xs text-slate-500">Kamera skanı dəstəklənmədikdə tokeni əl ilə daxil edin.</p>}
+        <p className="text-xs text-slate-500">Kamera icazəsi və brauzer dəstəyi olmadıqda tokeni əl ilə daxil edə bilərsiniz.</p>
       </div>
       <video
         ref={videoRef}
