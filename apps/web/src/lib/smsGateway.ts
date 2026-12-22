@@ -7,6 +7,14 @@ export interface SmsGatewayConfig {
   provider: SmsProviderType;
 }
 
+/**
+ * Twilio accepts either a phone number or an alphanumeric sender ID in the
+ * Messages API. Keep the old variable as a backwards-compatible fallback.
+ */
+export function getTwilioSenderId(): string {
+  return process.env.TWILIO_SENDER_ID?.trim() || process.env.TWILIO_FROM_NUMBER?.trim() || "";
+}
+
 export type SmsNotificationProviderType = "twilio" | "webhook" | "disabled";
 
 export interface SmsNotificationDeliveryConfig {
@@ -30,7 +38,7 @@ export function getSmsNotificationDeliveryStatus(): SmsNotificationDeliveryConfi
     const configuredTwilio = Boolean(
       process.env.TWILIO_ACCOUNT_SID?.trim() &&
       process.env.TWILIO_AUTH_TOKEN?.trim() &&
-      process.env.TWILIO_FROM_NUMBER?.trim(),
+      getTwilioSenderId(),
     );
     return configuredTwilio
       ? { mode: "live", provider: "twilio" }
@@ -110,7 +118,7 @@ export function getSmsGatewayStatus(): SmsGatewayConfig {
   const explicit = process.env.SMS_PROVIDER?.trim().toLowerCase();
   const hasTwilioCreds = Boolean(process.env.TWILIO_ACCOUNT_SID?.trim() && process.env.TWILIO_AUTH_TOKEN?.trim());
   const hasTwilioVerify = hasTwilioCreds && Boolean(process.env.TWILIO_VERIFY_SERVICE_SID?.trim());
-  const hasTwilioSms = hasTwilioCreds && Boolean(process.env.TWILIO_FROM_NUMBER?.trim());
+  const hasTwilioSms = hasTwilioCreds && Boolean(getTwilioSenderId());
   const webhookUrl = process.env.SMS_WEBHOOK_URL?.trim() ?? "";
   const hasWebhook = Boolean(webhookUrl && isSafeHttpsWebhookUrl(webhookUrl));
   const otpSecret = process.env.OTP_HMAC_SECRET?.trim() ?? "";
@@ -170,7 +178,7 @@ export async function dispatchOtpViaSmsGateway(phone: string): Promise<
   if (status.provider === "twilio") {
     const accountSid = process.env.TWILIO_ACCOUNT_SID!.trim();
     const authToken = process.env.TWILIO_AUTH_TOKEN!.trim();
-    const fromNumber = process.env.TWILIO_FROM_NUMBER!.trim();
+    const fromNumber = getTwilioSenderId();
     const authHeader = Buffer.from(`${accountSid}:${authToken}`).toString("base64");
 
     const code = generateNumericOtp();

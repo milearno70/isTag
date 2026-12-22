@@ -13,7 +13,7 @@ Several findings recorded below as open on the original baseline have since been
 - Automatic no-show eligibility uses the configured start-time grace interval, and the partner/customer state changes serialize through guarded updates.
 - Payment callback persistence validates booking amount/currency and provider transaction identity at the PostgreSQL trust boundary.
 
-The examples above are source-level revalidation, not a claim that every historical finding below has been re-audited. Treat the remaining tables as historical findings requiring fresh verification before acting on them. Main CI on merge commit `d032f762f6e0a3f3422da1ff1408f266109e0c53` passed; see the linked current release-status document for exact workflow runs. Live staging, provider and pilot evidence remains external.
+The examples above are source-level revalidation, not a claim that every historical finding below has been re-audited. Treat the remaining tables as historical findings requiring fresh verification before acting on them. Main CI on merge commit `f8713d55cd5a7915b693b4d9022f6b964534831a` passed across database integration, production configuration/image build, Restaurant Platform Validation and Playwright E2E; see the linked current release-status document for exact workflow runs. Live staging, provider and pilot evidence remains external.
 
 ## 1. Executive assessment
 

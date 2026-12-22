@@ -1,26 +1,26 @@
 # IS-TAG — Customer readiness and release status
 
 **Assessment date:** 2026-12-22  
-**Current main:** `d032f762f6e0a3f3422da1ff1408f266109e0c53`  
-**Follow-up branch:** `feature/customer-ready-release-2026-12`  
+**Current main:** `f8713d55cd5a7915b693b4d9022f6b964534831a`  
+**Follow-up branch:** `feature/az-sms-sender-readiness-2026-12`  
 **Release decision:** CI-validated source; no live staging or production customer launch is claimed.
 
 ## Main-branch verification
 
-PR #17 was merged into `main` at commit `d032f762f6e0a3f3422da1ff1408f266109e0c53`. All four main-branch workflows completed successfully on that exact commit:
+PR #17 and PR #18 were merged into `main`; the latest merge commit is `f8713d55cd5a7915b693b4d9022f6b964534831a`. All four main-branch workflows completed successfully on that exact commit:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Database integration, tests and production build | [51016884007](https://github.com/milearno70/isTag/actions/runs/51016884007) | Success |
-| Production configuration validation and Docker image builds | [51016884050](https://github.com/milearno70/isTag/actions/runs/51016884050) | Success |
-| Restaurant Platform Validation | [51016883949](https://github.com/milearno70/isTag/actions/runs/51016883949) | Success |
-| Customer, partner and admin Playwright E2E | [51016884062](https://github.com/milearno70/isTag/actions/runs/51016884062) | Success |
+| Database integration, tests and production build | [51019696178](https://github.com/milearno70/isTag/actions/runs/51019696178) | Success |
+| Production configuration validation and Docker image builds | [51019696554](https://github.com/milearno70/isTag/actions/runs/51019696554) | Success |
+| Restaurant Platform Validation | [51019696043](https://github.com/milearno70/isTag/actions/runs/51019696043) | Success |
+| Customer, partner and admin Playwright E2E | [51019696291](https://github.com/milearno70/isTag/actions/runs/51019696291) | Success |
 
 The CI suites cover disposable test infrastructure. They do not prove a live provider transaction, SMS delivery to Azerbaijan, public deployment, production backup recovery or restaurant pilot.
 
-## Follow-up customer-readiness hardening
+## Customer-readiness hardening merged in PR #18
 
-The follow-up branch `feature/customer-ready-release-2026-12` addresses a configuration gap found during release review:
+PR #18 (`feature/customer-ready-release-2026-12`) is merged into `main` and its CI passed before and after merge. It addressed these configuration gaps:
 
 - OTP verification and outbound transactional SMS delivery are separate capabilities.
 - Twilio Verify sends authentication OTPs; it is not an arbitrary booking-notification sender.
@@ -31,7 +31,9 @@ The follow-up branch `feature/customer-ready-release-2026-12` addresses a config
 - Unit and PostgreSQL worker tests now distinguish OTP verification from notification delivery; webhook route tests cover Epoint attempt-state reconciliation.
 - Production environment and operations documentation now state the separate configuration and fail-closed backup behaviour.
 
-This follow-up branch must pass CI and be reviewed/merged before these changes are part of `main`.
+## Current Azerbaijan SMS follow-up
+
+The branch `feature/az-sms-sender-readiness-2026-12` adds explicit `TWILIO_SENDER_ID` support (with legacy `TWILIO_FROM_NUMBER` fallback) for alphanumeric sender IDs, plus tests for both OTP and transactional notification dispatch. Documentation now records Azerbaijan-specific sender, geo-permission, two-way SMS and cost checks. This branch is not yet merged; it must pass CI before the change is part of `main`.
 
 ## Implemented product surface
 
@@ -55,7 +57,7 @@ A feature existing in code is not evidence that its live provider, business poli
 |---|---|
 | Staging infrastructure | Owner-provided VPS, domain, DNS/Cloudflare, TLS certificate, restricted firewall and a successful staging deployment. |
 | Readiness and monitoring | `/api/health` and `/api/ready` return 200 on the staging origin; alerting, logs, incident contacts and scheduled maintenance are verified. |
-| SMS OTP and notifications | Provider account and protected credentials; successful OTP send/verify and transactional notification delivery to an authorized Azerbaijan test number; opt-out and retry/dead-letter checks. |
+| SMS OTP and notifications | Provider account and protected credentials; successful OTP send/verify and transactional notification delivery to authorized Azerbaijan test SIMs; enable destination geo-permissions, confirm alphanumeric sender ID behaviour per carrier, verify app-based opt-out, and test retry/dead-letter checks. |
 | Payments | Epoint merchant sandbox credentials and callback configuration; test success, decline, invalid signature, duplicate callback, amount/currency mismatch and status reconciliation. |
 | Refunds | Merchant-confirmed Epoint refund procedure, manual operator controls and reconciliation evidence; Stripe refund status reconciliation if Stripe is selected. |
 | Backup and recovery | Age-encrypted backup copied to a separate off-host account; offline recovery identity; restore on an isolated host/database; integrity and application smoke tests; measured RPO/RTO. |

@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { getSmsNotificationDeliveryStatus, type SmsNotificationProviderType } from "./smsGateway";
+import { getSmsNotificationDeliveryStatus, getTwilioSenderId, type SmsNotificationProviderType } from "./smsGateway";
 
 type ClaimedDelivery = {
   id: string;
@@ -39,7 +39,7 @@ function retryDelayMs(attempt: number): number {
 async function sendWithTwilio(delivery: ClaimedDelivery): Promise<string | null> {
   const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim();
   const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
-  const from = process.env.TWILIO_FROM_NUMBER?.trim();
+  const from = getTwilioSenderId();
   if (!accountSid || !authToken || !from) throw new Error("TWILIO_NOT_CONFIGURED");
 
   const endpoint = "https://api.twilio.com/2010-04-01/Accounts/" + encodeURIComponent(accountSid) + "/Messages.json";
