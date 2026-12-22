@@ -41,7 +41,8 @@ describe.skipIf(!enabled)("PostgreSQL SMS worker concurrency", () => {
   }
 
   beforeAll(() => {
-    process.env.SMS_PROVIDER = "webhook";
+    process.env.SMS_PROVIDER = "twilio_verify";
+    process.env.SMS_NOTIFICATION_PROVIDER = "webhook";
     process.env.SMS_WEBHOOK_URL = "https://sms-gateway.example.test/send";
     process.env.SMS_WEBHOOK_TOKEN = "integration-test-token";
   });
@@ -56,7 +57,7 @@ describe.skipIf(!enabled)("PostgreSQL SMS worker concurrency", () => {
       await prisma.notificationPreference.deleteMany({ where: { userId: id } });
       await prisma.user.deleteMany({ where: { id } });
     }
-    for (const key of ["SMS_PROVIDER", "SMS_WEBHOOK_URL", "SMS_WEBHOOK_TOKEN"]) {
+    for (const key of ["SMS_PROVIDER", "SMS_NOTIFICATION_PROVIDER", "SMS_WEBHOOK_URL", "SMS_WEBHOOK_TOKEN"]) {
       if (originalEnv[key] === undefined) delete process.env[key];
       else process.env[key] = originalEnv[key];
     }
