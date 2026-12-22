@@ -50,7 +50,7 @@ export function RestaurantAssistant() {
         <p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">Mətbəx, rayon, büdcə və qonaq sayı barədə yazın. Köməkçi yalnız təsdiqlənmiş restoran məlumatlarından istifadə edir; real masa boşluğunu rezervasiyadan əvvəl ayrıca yoxlayır.</p>
       </div>
       <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-        <div aria-live="polite" className="min-h-64 space-y-4">
+        <div role="log" aria-live="polite" aria-relevant="additions text" aria-label="Assistant conversation" className="min-h-64 space-y-4">
           {messages.length === 0 && (
             <div className="rounded-2xl bg-[#F8F5EC] p-5 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
               Məsələn: “Bakıda Nizami tərəfdə, iki nəfər üçün sakit və orta büdcəli italyan restoranı tövsiyə et.”
@@ -66,7 +66,8 @@ export function RestaurantAssistant() {
         </div>
         {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</p>}
         <form onSubmit={submit} className="mt-5 flex flex-col gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-          <textarea value={question} onChange={(event) => setQuestion(event.target.value)} rows={3} maxLength={800} placeholder="Hansı restoranı axtarırsınız?" className="w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-sm outline-none focus:border-[#B58B4A] dark:border-slate-700 dark:bg-slate-950" />
+          <label htmlFor="assistant-question" className="sr-only">Restoran axtarışı üçün sualınız</label>
+          <textarea id="assistant-question" required minLength={5} value={question} onChange={(event) => setQuestion(event.target.value)} rows={3} maxLength={800} placeholder="Hansı restoranı axtarırsınız?" className="w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-sm outline-none focus:border-[#B58B4A] dark:border-slate-700 dark:bg-slate-950" />
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs text-slate-400">{question.length}/800</span>
             <button type="submit" disabled={busy || question.trim().length < 5} className="rounded-xl bg-[#142D63] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1B3D82] disabled:opacity-50">{busy ? "Gözləyin..." : "Göndər"}</button>
