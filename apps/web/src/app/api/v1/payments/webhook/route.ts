@@ -6,13 +6,40 @@ import {
   verifyStripeWebhookSignature,
 } from "@/lib/paymentGateway";
 import { extendReservationLock } from "@/lib/redisState";
-import { isPrismaPersistenceEnabled } from "@/lib/prisma";
+import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { confirmPrismaPayment } from "@/lib/prismaRepository";
 
 async function processVerifiedPayment(input: { reservationId: string; outcome: "PAID" | "FAILED"; provider: string; providerTransactionId: string; idempotencyKey: string; amountQepik: number; rawPayload: Record<string, unknown> }): Promise<boolean> {
-  if (input.outcome !== "PAID") return false;
-  if (isPrismaPersistenceEnabled()) {
+  const persistenceEnabled = isPrismaPersistenceEnabled();
+  if (input.outcome !== "PAID") {
+    // Keep Epoint attempt state reconciled when the provider sends a signed decline.
+    // Never downgrade a payment attempt that has already been verified.
+    if (persistenceEnabled && input.provider === "epoint") {
+      await prisma.paymentAttempt.updateMany({
+        where: {
+          bookingId: input.reservationId,
+          provider: "epoint",
+          providerTxId: input.providerTransactionId,
+          status: { in: ["CREATED", "PENDING"] },
+        },
+        data: { status: "FAILED" },
+      });
+    }
+    return false;
+  }
+  if (persistenceEnabled) {
     const result = await confirmPrismaPayment({ ...input, rawPayload: input.rawPayload });
+    if (input.provider === "epoint") {
+      await prisma.paymentAttempt.updateMany({
+        where: {
+          bookingId: input.reservationId,
+          provider: "epoint",
+          providerTxId: input.providerTransactionId,
+          status: { in: ["CREATED", "PENDING"] },
+        },
+        data: { status: "VERIFIED" },
+      });
+    }
     return result.booking_status === "CONFIRMED";
   }
   const result = applyPaymentWebhook(getWebhookSecret(), input.reservationId, input.outcome);

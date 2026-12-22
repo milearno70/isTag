@@ -1,10 +1,19 @@
 # IS-TAG Comprehensive Product and Engineering Audit
 
-**Audit date:** 2026-12-21  
-**Baseline audited ref:** `main` at `8d94f54530a145018ff575b127f82964ba0129c4`  
-**Current branch revalidation:** `audit/product-transformation-2026-12` at `ba60f6aa60bf6391696746dcfa5b7f45f158bb77`  
-**Method:** baseline inventory plus branch-diff review, direct inspection of changed reservation/waitlist/availability/notification/payment handlers, Prisma schema/migrations, tests and current GitHub Actions. This is a source-and-CI audit, not a live penetration test or production/pilot validation.  
-**Method:** repository tree inventory, review of project and release reports, direct inspection of representative API handlers, Prisma schema/repositories, payment/authentication/Redis boundaries, deployment assets, tests and GitHub Actions runs. This is a source-and-CI audit, not a live production penetration test or an on-site restaurant pilot.
+**Original audit date:** 2026-12-21  
+**Original baseline:** `main` at `8d94f54530a145018ff575b127f82964ba0129c4`  
+**Revalidation note:** this file is a historical audit snapshot, not a current list of confirmed open defects. The source has changed since its original baseline. Current main CI evidence and release gates are maintained in [STAGING_HARDENING_STATUS.md](STAGING_HARDENING_STATUS.md).
+
+## Revalidation notice (2026-12-22)
+
+Several findings recorded below as open on the original baseline have since been implemented in the current source. Examples verified in the current follow-up branch:
+- Table reservation creation serializes identical idempotency keys with a PostgreSQL advisory transaction lock, replays an identical request and rejects a different payload with `IDEMPOTENCY_CONFLICT`.
+- Waitlist join uses a partial unique index for active duplicate requests, and a customer-owned cancellation route exists.
+- Table availability fetches eligible tables and overlapping reservations in a bounded set of queries and calculates slots in memory.
+- Automatic no-show eligibility uses the configured start-time grace interval, and the partner/customer state changes serialize through guarded updates.
+- Payment callback persistence validates booking amount/currency and provider transaction identity at the PostgreSQL trust boundary.
+
+The examples above are source-level revalidation, not a claim that every historical finding below has been re-audited. Treat the remaining tables as historical findings requiring fresh verification before acting on them. Main CI on merge commit `d032f762f6e0a3f3422da1ff1408f266109e0c53` passed; see the linked current release-status document for exact workflow runs. Live staging, provider and pilot evidence remains external.
 
 ## 1. Executive assessment
 

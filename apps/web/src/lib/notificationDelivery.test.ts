@@ -28,7 +28,8 @@ describe("notification SMS delivery worker", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.SMS_PROVIDER = "webhook";
+    process.env.SMS_PROVIDER = "twilio_verify";
+    process.env.SMS_NOTIFICATION_PROVIDER = "webhook";
     process.env.SMS_WEBHOOK_URL = "https://sms-gateway.example.test/send";
     process.env.SMS_WEBHOOK_TOKEN = "test-webhook-token";
     prismaMock.$queryRaw.mockResolvedValue([]);
@@ -42,6 +43,7 @@ describe("notification SMS delivery worker", () => {
 
   it("does not claim jobs when the provider is missing or misconfigured", async () => {
     delete process.env.SMS_PROVIDER;
+    delete process.env.SMS_NOTIFICATION_PROVIDER;
     const noProvider = await processNotificationDeliveries();
     expect(noProvider.skipped).toBe(true);
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled();

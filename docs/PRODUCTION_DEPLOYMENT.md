@@ -43,8 +43,9 @@ Do not deploy with sandbox payment/SMS providers, demo accounts, mock persistenc
 2. Set unique, cryptographically random values for `POSTGRES_PASSWORD`, `OTP_HMAC_SECRET` and `CRON_SECRET`. The latter two must be at least 32 bytes.
 3. Set `DATABASE_URL` to the internal hostname `postgres`, using a URL-encoded database password.
 4. Set `APP_URL` to the final HTTPS origin.
-5. Configure live payment and SMS provider credentials. Never put credentials in Git or in frontend `NEXT_PUBLIC_*` variables.
-6. Set `PRISMA_PERSISTENCE=true`, `PAYMENT_PROVIDER` and `SMS_PROVIDER` to the selected live providers.
+5. Configure live payment and OTP provider credentials. Never put credentials in Git or in frontend `NEXT_PUBLIC_*` variables.
+6. Configure outbound transactional notifications separately with `SMS_NOTIFICATION_PROVIDER=twilio` plus `TWILIO_FROM_NUMBER`, or `SMS_NOTIFICATION_PROVIDER=webhook` plus the HTTPS webhook URL/token. Twilio Verify is OTP-only and does not send booking notification messages.
+7. Set `PRISMA_PERSISTENCE=true`, `PAYMENT_PROVIDER`, `SMS_PROVIDER` and `SMS_NOTIFICATION_PROVIDER` to the selected live providers.
 7. Quote shell-sensitive values in `.env.production` so the backup scripts can safely source the file.
 8. Lock down the file:
 
@@ -120,7 +121,7 @@ The booking-maintenance GitHub Actions workflow calls `/api/v1/internal/maintena
 bash scripts/backup-postgres.sh
 ```
 
-With both settings configured, the script creates a custom-format PostgreSQL dump, validates it with `pg_restore --list`, encrypts it with age, deletes the temporary plaintext dump, writes a SHA-256 checksum, uploads the encrypted archive and checksum with rclone, and verifies the copied objects. The local retention policy applies to local artifacts; configure independent object-storage lifecycle retention and versioning. If either setting is absent, the script warns that the archive is unencrypted or remains on the VPS only. Treat either condition as a release blocker.
+With both settings configured, the script creates a custom-format PostgreSQL dump, validates it with `pg_restore --list`, encrypts it with age, deletes the temporary plaintext dump, writes a SHA-256 checksum, uploads the encrypted archive and checksum with rclone, and verifies the copied objects. The local retention policy applies to local artifacts; configure independent object-storage lifecycle retention and versioning. The backup script fails closed before creating an archive unless both `BACKUP_AGE_RECIPIENT` and `BACKUP_RCLONE_REMOTE` are configured and the `age` and `rclone` executables are available. It never intentionally leaves a plaintext or local-only backup as a successful result.
 
 ### Restore an encrypted backup
 

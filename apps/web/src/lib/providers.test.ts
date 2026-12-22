@@ -18,7 +18,7 @@ import {
   createStripeRefund,
   getStripeRefundStatus,
 } from "./paymentGateway";
-import { generateNumericOtp, hashOtpValue, verifyHashedOtp, getSmsGatewayStatus } from "./smsGateway";
+import { generateNumericOtp, hashOtpValue, verifyHashedOtp, getSmsGatewayStatus, getSmsNotificationDeliveryStatus } from "./smsGateway";
 import type { NextRequest } from "next/server";
 
 const mutableEnv = process.env as unknown as Record<string, string | undefined>;
@@ -101,6 +101,44 @@ describe("Production configuration must fail closed", () => {
     } finally {
       if (previous.nodeEnv === undefined) delete mutableEnv.NODE_ENV; else mutableEnv.NODE_ENV = previous.nodeEnv;
       if (previous.otpSecret === undefined) delete process.env.OTP_HMAC_SECRET; else process.env.OTP_HMAC_SECRET = previous.otpSecret;
+    }
+  });
+});
+
+describe("Outbound notification SMS provider is independent from OTP verification", () => {
+  it("does not treat Twilio Verify as an outbound notification sender", () => {
+    const keys = [
+      "NODE_ENV", "SMS_PROVIDER", "SMS_NOTIFICATION_PROVIDER",
+      "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER", "TWILIO_VERIFY_SERVICE_SID",
+      "SMS_WEBHOOK_URL", "SMS_WEBHOOK_TOKEN",
+    ] as const;
+    const previous = Object.fromEntries(keys.map((key) => [key, mutableEnv[key]]));
+    try {
+      mutableEnv.NODE_ENV = "production";
+      mutableEnv.SMS_PROVIDER = "twilio_verify";
+      mutableEnv.TWILIO_ACCOUNT_SID = "AC00000000000000000000000000000000";
+      mutableEnv.TWILIO_AUTH_TOKEN = "test-token";
+      mutableEnv.TWILIO_VERIFY_SERVICE_SID = "VA00000000000000000000000000000000";
+      delete mutableEnv.TWILIO_FROM_NUMBER;
+      delete mutableEnv.SMS_NOTIFICATION_PROVIDER;
+
+      expect(getSmsGatewayStatus()).toMatchObject({ mode: "live", provider: "twilio_verify" });
+      expect(getSmsNotificationDeliveryStatus()).toMatchObject({ mode: "disabled", provider: "disabled" });
+
+      mutableEnv.SMS_NOTIFICATION_PROVIDER = "twilio";
+      mutableEnv.TWILIO_FROM_NUMBER = "+15005550006";
+      expect(getSmsNotificationDeliveryStatus()).toMatchObject({ mode: "live", provider: "twilio" });
+
+      mutableEnv.SMS_NOTIFICATION_PROVIDER = "webhook";
+      mutableEnv.SMS_WEBHOOK_URL = "https://sms-gateway.example.test/send";
+      mutableEnv.SMS_WEBHOOK_TOKEN = "notification-token";
+      expect(getSmsNotificationDeliveryStatus()).toMatchObject({ mode: "live", provider: "webhook" });
+    } finally {
+      for (const key of keys) {
+        const value = previous[key];
+        if (value === undefined) delete mutableEnv[key];
+        else mutableEnv[key] = value;
+      }
     }
   });
 });
