@@ -42,6 +42,11 @@ jobs:
         run: npm ci
       - name: Audit dependency vulnerabilities
         run: npm audit --audit-level=high
+      - name: Verify patched deepmerge-ts resolution
+        run: |
+          resolved_version="$(node -p "require('./node_modules/deepmerge-ts/package.json').version")"
+          test "$resolved_version" = "8.0.2"
+          npm ls deepmerge-ts
       - name: Validate and generate Prisma Client
         run: |
           npx prisma validate
