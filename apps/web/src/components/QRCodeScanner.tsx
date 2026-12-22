@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type DetectedBarcode = { rawValue: string };
 type BarcodeDetectorLike = {
@@ -26,7 +26,7 @@ export function QRCodeScanner({ onDetected }: QRCodeScannerProps) {
 
   onDetectedRef.current = onDetected;
 
-  function releaseCamera(updateState = true) {
+  const releaseCamera = useCallback((updateState = true) => {
     scanningRef.current = false;
     if (frameRef.current !== null) {
       window.cancelAnimationFrame(frameRef.current);
@@ -36,13 +36,13 @@ export function QRCodeScanner({ onDetected }: QRCodeScannerProps) {
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
     if (updateState) setScanning(false);
-  }
+  }, []);
 
   useEffect(() => {
     const detector = (window as WindowWithBarcodeDetector).BarcodeDetector;
     setSupported(Boolean(detector && navigator.mediaDevices?.getUserMedia));
     return () => releaseCamera(false);
-  }, []);
+  }, [releaseCamera]);
 
   async function startCamera() {
     setError("");
