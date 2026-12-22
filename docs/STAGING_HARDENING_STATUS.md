@@ -28,7 +28,9 @@ Merged baseline PRs include:
 - The development seed now requires `ALLOW_DEMO_SEED=true` and rejects `NODE_ENV=production` even when the opt-in flag is set.
 - The local `.env.example` documents the explicit local-only opt-in.
 - Database CI sets the flag only for its disposable test database and includes negative checks for missing opt-in and production mode.
-- Database CI now runs `npm audit --audit-level=high` after `npm ci`. The audit result must be taken from this branch's workflow run; no audit result is claimed before that run completes.
+- Database CI runs `npm audit --audit-level=high` after `npm ci`. The first branch run found three high-severity instances of GHSA-ggr8-5vv4-36mx through Prisma 6.19.3 → `@prisma/config` → `deepmerge-ts@7.1.5`.
+- A root npm override now resolves the vulnerable transitive package to `deepmerge-ts@8.0.2`, the patched release, while keeping Prisma 6.19.3. This is a temporary cross-major transitive override, not a Prisma 7 migration. The latest branch CI must verify npm audit, Prisma validation/generation, migrations, seed, tests and production build before the remediation is considered accepted.
+- Prisma 7 has not been introduced. If a future upgrade is needed, it must be isolated in a separate migration PR.
 
 ## Security and data-isolation notes
 
