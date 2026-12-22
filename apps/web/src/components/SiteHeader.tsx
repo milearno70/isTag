@@ -244,8 +244,7 @@ export function SiteHeader() {
 
             {langMenuOpen && (
               <div
-                role="listbox"
-                aria-label="Language selector"
+                aria-label={pickLang(lang, { az: "Dil seçimi", en: "Choose language", ru: "Выбор языка" }}
                 className="absolute right-0 mt-1.5 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
               >
                 {LANG_OPTIONS.map((opt) => {
@@ -254,8 +253,7 @@ export function SiteHeader() {
                     <button
                       key={opt.code}
                       type="button"
-                      role="option"
-                      aria-selected={selected}
+                      aria-pressed={selected}
                       onClick={() => {
                         setLang(opt.code);
                         setLangMenuOpen(false);
