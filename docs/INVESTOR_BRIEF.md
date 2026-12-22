@@ -32,9 +32,11 @@ These are implementation differentiators, not yet proven market advantages. Comp
 
 ## Technical foundation
 
-The current PR branch contains a Next.js application, PostgreSQL/Prisma persistence, Redis-backed operational configuration, payment gateway adapters, notification outbox/worker, role-oriented customer/partner/admin interfaces, and automated unit, database integration and Playwright tests.
+The application contains a Next.js application, PostgreSQL/Prisma persistence, Redis-backed operational configuration, payment gateway adapters, notification outbox/worker, role-oriented customer/partner/admin interfaces, and automated unit, database integration and Playwright tests.
 
-Latest recorded PR head: `1a6c77cd66375bcd7b1cc63f64c9b3023b093ce0`. The four GitHub Actions workflows for that commit passed. The work remains in Draft PR #13 and is not merged to main.
+As of 22 December 2026, PR #13 and PR #14 are merged into `main`. Check GitHub Actions for the current `main` commit before presenting; this document does not record a CI result for it.
+
+Ratings and review counts in the seeded catalogue are sample data and are labelled "demo" in the interface.
 
 ## Commercial model to validate
 

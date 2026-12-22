@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { RATINGS_ARE_DEMO } from "@/lib/demo";
 
 type VenueResult = {
   id: string;
@@ -105,7 +106,7 @@ export function RestaurantDiscovery() {
             <div className="p-4">
               <div className="flex items-start justify-between gap-2">
                 <h2 className="font-bold text-slate-900 dark:text-white">{venue.name}</h2>
-                <span className="shrink-0 text-xs font-semibold text-amber-600">★ {venue.ratingAverage.toFixed(1)} ({venue.reviewCount})</span>
+                <span className="shrink-0 text-xs font-semibold text-amber-600">★ {venue.ratingAverage.toFixed(1)} ({venue.reviewCount}) {RATINGS_ARE_DEMO && <span className="text-[10px] font-medium uppercase text-slate-400">demo</span>}</span>
               </div>
               <p className="mt-1 text-xs text-slate-500">{venue.district} · {venue.address}</p>
               {venue.isVerified && <span className="mt-2 inline-flex rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">Təsdiqlənmiş restoran</span>}

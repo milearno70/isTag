@@ -8,6 +8,7 @@ import type { components } from "@/lib/api/schema";
 import { formatWholeAzn } from "@/lib/format";
 import { LANG_OPTIONS, pickLang } from "@/lib/i18n";
 import { venues } from "@/lib/mockData";
+import { SHOW_DEMO_HINTS } from "@/lib/demo";
 
 type Reservation = components["schemas"]["Reservation"];
 
@@ -1018,9 +1019,9 @@ export function ProfileView() {
             </div>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {pickLang(lang, {
-                az: "Aşağıdakı demo hesablarla SMS OTP girişi edərək müvafiq paneli aça bilərsiniz:",
-                en: "Sign in with the corresponding SMS OTP demo account to open either portal:",
-                ru: "Войдите с соответствующим демо-номером по SMS OTP для доступа к панели:",
+                az: "Öz hesabınızla SMS OTP girişi edərək müvafiq paneli aça bilərsiniz:",
+                en: "Sign in with your account via SMS OTP to open either portal:",
+                ru: "Войдите в свой аккаунт по SMS OTP, чтобы открыть нужную панель:",
               })}
             </p>
             <div className="mt-4 space-y-2.5 text-xs">
@@ -1033,7 +1034,7 @@ export function ProfileView() {
                   <p className="font-bold text-slate-900 dark:text-white">
                     {pickLang(lang, { az: "Partnyor Paneli", en: "Partner Panel", ru: "Панель партнёра" })}
                   </p>
-                  <p className="text-slate-500">+994502223344 · OTP: 123456</p>
+                  {SHOW_DEMO_HINTS && <p className="text-slate-500">+994502223344 · OTP: 123456</p>}
                 </div>
                 <span className="font-semibold text-[#153375] dark:text-[#F2B84B]">→</span>
               </Link>
@@ -1046,7 +1047,7 @@ export function ProfileView() {
                   <p className="font-bold text-[#153375] dark:text-[#F2B84B]">
                     {pickLang(lang, { az: "Super Admin Paneli", en: "Administrator Panel", ru: "Панель администратора" })}
                   </p>
-                  <p className="text-slate-600 dark:text-slate-300">+994509990000 · OTP: 123456</p>
+                  {SHOW_DEMO_HINTS && <p className="text-slate-600 dark:text-slate-300">+994509990000 · OTP: 123456</p>}
                 </div>
                 <span className="font-semibold text-[#153375] dark:text-[#F2B84B]">→</span>
               </Link>

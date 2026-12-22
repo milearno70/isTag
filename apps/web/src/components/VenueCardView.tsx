@@ -7,6 +7,7 @@ import { formatWholeAzn } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 import { VENUE_META } from "@/lib/mockData";
 import { useApp } from "./AppProvider";
+import { RATINGS_ARE_DEMO } from "@/lib/demo";
 
 export function VenueCardView({ venue }: { venue: VenueCard }) {
   const { lang, favoriteIds, toggleFavorite, compareIds, toggleCompare } = useApp();
@@ -96,7 +97,7 @@ export function VenueCardView({ venue }: { venue: VenueCard }) {
           <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-slate-800 dark:text-slate-200">
             <span className="text-[#F59E0B]">★</span>
             {venue.rating.toFixed(1)}
-            <span className="font-normal text-slate-400">({venue.reviewCount})</span>
+            <span className="font-normal text-slate-400">({venue.reviewCount})</span> {RATINGS_ARE_DEMO && <span className="text-[10px] font-medium uppercase text-slate-400">demo</span>}
           </span>
         </div>
 

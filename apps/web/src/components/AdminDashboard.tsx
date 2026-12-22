@@ -5,6 +5,7 @@ import type { components } from "@/lib/api/schema";
 import { categoryLabels, formatMoney } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 import { useApp } from "./AppProvider";
+import { SHOW_DEMO_HINTS } from "@/lib/demo";
 
 type AdminVenue = components["schemas"]["AdminVenue"];
 type AdminVenueView = AdminVenue & { profileCompleteness?: { percent: number; completeFields: number; totalFields: number; missingFields: string[] }; coverUrl?: string | null; coverImagePendingUrl?: string | null; coverImageStatus?: "PENDING" | "APPROVED" | "REJECTED"; coverImageRejectionReason?: string | null };
@@ -580,9 +581,11 @@ export function AdminDashboard() {
               ru: "Войдите с аккаунтом ADMIN по SMS OTP для управления верификацией, комиссиями и возвратами.",
             })}
           </p>
+          {SHOW_DEMO_HINTS && (
           <p className="mt-3 rounded-xl bg-[#EEF3FC] px-3 py-2 text-xs font-medium text-[#153375] dark:bg-slate-800 dark:text-[#F2B84B]">
             Demo Admin: <strong>+994509990000</strong> · OTP: <strong>123456</strong>
           </p>
+          )}
           <button
             type="button"
             onClick={() => openOtpModal()}
@@ -612,9 +615,11 @@ export function AdminDashboard() {
               ru: `Текущий аккаунт (${user.phone}) имеет роль "${user.role}". Доступ открыт только для ADMIN.`,
             })}
           </p>
+          {SHOW_DEMO_HINTS && (
           <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             Demo Admin: <strong>+994509990000</strong> (OTP: 123456)
           </p>
+          )}
           <button
             type="button"
             onClick={async () => {

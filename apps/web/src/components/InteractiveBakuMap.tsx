@@ -8,6 +8,7 @@ import { formatWholeAzn } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 import { VENUE_META } from "@/lib/mockData";
 import { useApp } from "./AppProvider";
+import { RATINGS_ARE_DEMO } from "@/lib/demo";
 
 interface InteractiveBakuMapProps {
   venues: VenueCard[];
@@ -300,7 +301,7 @@ export function InteractiveBakuMap({ venues, tall = false }: InteractiveBakuMapP
               </p>
               <p className="text-xs font-bold text-[#153375] dark:text-[#F2B84B] mt-0.5">
                 {formatWholeAzn(selectedVenue.minPerPerson)}{" "}
-                {pickLang(lang, { az: "/ nəfər", en: "/ person", ru: "/ чел." })} · ★ {selectedVenue.rating.toFixed(1)}
+                {pickLang(lang, { az: "/ nəfər", en: "/ person", ru: "/ чел." })} · ★ {selectedVenue.rating.toFixed(1)} {RATINGS_ARE_DEMO && <span className="text-[10px] font-medium uppercase text-slate-400">demo</span>}
               </p>
             </div>
           </div>
