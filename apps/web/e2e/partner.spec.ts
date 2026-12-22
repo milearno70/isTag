@@ -127,6 +127,8 @@ test("partner check-in is single-use and another tenant cannot access the reserv
 
     await page.goto("/partner/table-reservations");
     await expect(page.getByText("Xüsusi iş saatları, bayramlar və bağlanmalar")).toBeVisible();
+    // Wait for the partner's venue list and client hydration before editing controlled inputs.
+    await expect(page.getByTestId("special-hours-save")).toBeEnabled();
     // Use a fixed future venue-local date so this test never closes today's service day.
     const specialDate = new Date("2027-06-15T12:00:00+04:00");
     const specialDateValue = "2027-06-15";
