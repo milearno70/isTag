@@ -66,7 +66,7 @@ pg_dump -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" \
   echo "pg_dump produced an empty archive." >&2
   exit 1
 }
-pg_restore --list "$work_dir/source.dump" >/dev/null
+pg_restore --list < "$work_dir/source.dump" >/dev/null
 
 age -r "$recipient" -o "$work_dir/backup.dump.age" "$work_dir/source.dump"
 (
@@ -80,7 +80,7 @@ age -d -i "$identity_file" -o "$work_dir/restored.dump" "$work_dir/backup.dump.a
   echo "Decrypted archive is empty." >&2
   exit 1
 }
-pg_restore --list "$work_dir/restored.dump" >/dev/null
+pg_restore --list < "$work_dir/restored.dump" >/dev/null
 
 createdb -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" "$target_db"
 target_created=1
