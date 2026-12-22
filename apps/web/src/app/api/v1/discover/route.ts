@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     items: items.map(({ coverImageStatus, ...item }) => ({
       ...item,
-      coverUrl: coverImageStatus === "APPROVED" ? item.coverUrl : null,
+      coverUrl: item.coverUrl,
       ratingAverage: Number(item.ratingAverage),
       latitude: item.latitude === null ? null : Number(item.latitude),
       longitude: item.longitude === null ? null : Number(item.longitude),

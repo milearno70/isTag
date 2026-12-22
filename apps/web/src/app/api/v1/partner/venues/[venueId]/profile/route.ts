@@ -24,10 +24,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!dbUser) return error("USER_NOT_FOUND", "Partnyor hesabı tapılmadı.", 404);
   const venue = await prisma.venue.findFirst({
     where: { id: venueId, OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] },
-    select: { id: true, name: true, description: true, district: true, address: true, phone: true, website: true, coverUrl: true, coverImageStatus: true, coverImageRejectionReason: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true, verifiedAt: true },
+    select: { id: true, name: true, description: true, district: true, address: true, phone: true, website: true, coverUrl: true, coverImagePendingUrl: true, coverImageStatus: true, coverImageRejectionReason: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true, verifiedAt: true },
   });
   if (!venue) return error("FORBIDDEN", "Bu restoranın profilini görmək icazəniz yoxdur.", 403);
-  return NextResponse.json({ venue });
+  return NextResponse.json({ venue: { ...venue, approvedCoverUrl: venue.coverUrl, coverUrl: venue.coverImagePendingUrl ?? venue.coverUrl } });
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ venueId: string }> }) {
@@ -40,7 +40,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!dbUser) return error("USER_NOT_FOUND", "Partnyor hesabı tapılmadı.", 404);
   const venue = await prisma.venue.findFirst({
     where: { id: venueId, OR: [{ ownerId: dbUser.id }, { staff: { some: { id: dbUser.id } } }] },
-    select: { id: true, coverUrl: true },
+    select: { id: true, coverUrl: true, coverImagePendingUrl: true, coverImageStatus: true },
   });
   if (!venue) return error("FORBIDDEN", "Bu restoranın profilini dəyişmək icazəniz yoxdur.", 403);
 
@@ -74,15 +74,31 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (input.website !== null && (typeof input.website !== "string" || input.website.length > 500 || !/^https:\/\//i.test(input.website))) return error("INVALID_WEBSITE", "Vebsayt HTTPS link olmalıdır.", 422);
     data.website = input.website;
   }
+  let mediaAudit: { action: "SUBMITTED" | "REMOVED"; imageUrl: string; previousStatus: "PENDING" | "APPROVED" | "REJECTED"; newStatus: "PENDING" | "APPROVED" } | null = null;
   if ("coverUrl" in input) {
     if (input.coverUrl !== null && (typeof input.coverUrl !== "string" || input.coverUrl.length > 500 || !/^https:\/\//i.test(input.coverUrl))) return error("INVALID_COVER_URL", "Şəkil linki HTTPS olmalıdır.", 422);
     const nextCoverUrl = input.coverUrl as string | null;
-    data.coverUrl = nextCoverUrl;
-    if (nextCoverUrl !== venue.coverUrl) {
-      data.coverImageStatus = nextCoverUrl ? "PENDING" : "APPROVED";
-      data.coverImageRejectionReason = null;
-      data.coverImageReviewedAt = null;
-      data.coverImageReviewer = { disconnect: true };
+    const currentDraft = venue.coverImagePendingUrl ?? venue.coverUrl;
+    if (nextCoverUrl !== currentDraft) {
+      if (nextCoverUrl) {
+        data.coverImagePendingUrl = nextCoverUrl;
+        data.coverImageStatus = "PENDING";
+        data.coverImageRejectionReason = null;
+        data.coverImageReviewedAt = null;
+        data.coverImageReviewer = { disconnect: true };
+        mediaAudit = { action: "SUBMITTED", imageUrl: nextCoverUrl, previousStatus: venue.coverImageStatus, newStatus: "PENDING" };
+      } else {
+        const removedUrl = venue.coverImagePendingUrl ?? venue.coverUrl;
+        if (removedUrl) {
+          data.coverImagePendingUrl = null;
+          if (!venue.coverImagePendingUrl) data.coverUrl = null;
+          data.coverImageStatus = "APPROVED";
+          data.coverImageRejectionReason = null;
+          data.coverImageReviewedAt = null;
+          data.coverImageReviewer = { disconnect: true };
+          mediaAudit = { action: "REMOVED", imageUrl: removedUrl, previousStatus: venue.coverImageStatus, newStatus: "APPROVED" };
+        }
+      }
     }
   }
   if ("priceLevel" in input) {
@@ -101,9 +117,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   if (!Object.keys(data).length) return error("EMPTY_UPDATE", "Yenilənəcək sahə göndərilməyib.", 422);
 
-  const updated = await prisma.venue.update({ where: { id: venueId }, data, select: {
-    id: true, name: true, description: true, district: true, address: true, phone: true, website: true,
-    coverUrl: true, coverImageStatus: true, coverImageRejectionReason: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true,
-  } });
-  return NextResponse.json({ venue: updated });
+  const updated = await prisma.$transaction(async (tx) => {
+    if (mediaAudit) {
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "venues" WHERE "id" = ${venueId}::uuid FOR UPDATE`;
+    }
+    const saved = await tx.venue.update({ where: { id: venueId }, data, select: {
+      id: true, name: true, description: true, district: true, address: true, phone: true, website: true,
+      coverUrl: true, coverImagePendingUrl: true, coverImageStatus: true, coverImageRejectionReason: true, cuisineTags: true, features: true, priceLevel: true, isVerified: true,
+    } });
+    if (mediaAudit) await tx.venueMediaAudit.create({ data: {
+      venueId, actorUserId: dbUser.id, action: mediaAudit.action, imageUrl: mediaAudit.imageUrl,
+      previousStatus: mediaAudit.previousStatus, newStatus: mediaAudit.newStatus,
+      reason: mediaAudit.action === "REMOVED" ? "Removed by venue partner" : null,
+    } });
+    return saved;
+  });
+  return NextResponse.json({ venue: { ...updated, approvedCoverUrl: updated.coverUrl, coverUrl: updated.coverImagePendingUrl ?? updated.coverUrl } });
 }

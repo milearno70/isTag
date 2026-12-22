@@ -7,7 +7,7 @@ import { pickLang } from "@/lib/i18n";
 import { useApp } from "./AppProvider";
 
 type AdminVenue = components["schemas"]["AdminVenue"];
-type AdminVenueView = AdminVenue & { profileCompleteness?: { percent: number; completeFields: number; totalFields: number; missingFields: string[] }; coverUrl?: string | null; coverImageStatus?: "PENDING" | "APPROVED" | "REJECTED"; coverImageRejectionReason?: string | null };
+type AdminVenueView = AdminVenue & { profileCompleteness?: { percent: number; completeFields: number; totalFields: number; missingFields: string[] }; coverUrl?: string | null; coverImagePendingUrl?: string | null; coverImageStatus?: "PENDING" | "APPROVED" | "REJECTED"; coverImageRejectionReason?: string | null };
 type VenueMediaAudit = { id: string; imageUrl: string; previousStatus: string; newStatus: string; reason: string | null; createdAt: string; actor: { id: string; name: string } };
 type VenueVerificationAudit = { id: string; previousStatus: string; newStatus: string; reason: string | null; createdAt: string; actor: { id: string; name: string } };
 type Payment = components["schemas"]["Payment"] & { refundableAmount?: number };
@@ -810,7 +810,7 @@ export function AdminDashboard() {
                       </td>
                       <td className="py-3 text-right">
                         <div className="inline-flex items-center gap-2">
-                          {v.coverUrl && v.coverImageStatus && (
+                          {(v.coverImagePendingUrl || v.coverUrl) && v.coverImageStatus && (
                             <button
                               type="button"
                               onClick={() => void openCoverImageReview(v)}
@@ -1385,10 +1385,10 @@ export function AdminDashboard() {
               </div>
               <button type="button" onClick={() => setMediaReviewVenue(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold dark:border-slate-700">{pickLang(lang, { az: "Bağla", en: "Close", ru: "Закрыть" })}</button>
             </div>
-            {mediaReviewVenue.coverUrl ? (
+            {(mediaReviewVenue.coverImagePendingUrl || mediaReviewVenue.coverUrl) ? (
               <div className="mt-4 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                <a href={mediaReviewVenue.coverUrl} target="_blank" rel="noreferrer" className="text-xs font-semibold text-blue-700 underline dark:text-blue-300">{pickLang(lang, { az: "Şəkli yeni pəncərədə aç", en: "Open image in new tab", ru: "Открыть изображение" })}</a>
-                <p className="mt-2 break-all text-[10px] text-slate-500">{mediaReviewVenue.coverUrl}</p>
+                <a href={mediaReviewVenue.coverImagePendingUrl || mediaReviewVenue.coverUrl!} target="_blank" rel="noreferrer" className="text-xs font-semibold text-blue-700 underline dark:text-blue-300">{pickLang(lang, { az: "Şəkli yeni pəncərədə aç", en: "Open image in new tab", ru: "Открыть изображение" })}</a>
+                <p className="mt-2 break-all text-[10px] text-slate-500">{mediaReviewVenue.coverImagePendingUrl || mediaReviewVenue.coverUrl}</p>{mediaReviewVenue.coverImagePendingUrl && mediaReviewVenue.coverUrl && <p className="mt-2 text-xs text-slate-500">Hazırkı yayımlanan şəkil: {mediaReviewVenue.coverUrl}</p>}
               </div>
             ) : <p className="mt-4 text-sm text-slate-500">{pickLang(lang, { az: "Örtük şəkli əlavə edilməyib.", en: "No cover image uploaded.", ru: "Обложка не загружена." })}</p>}
             <p className="mt-3 text-xs text-slate-500">{pickLang(lang, { az: "Yalnız PENDING şəkillər üçün qərar verilə bilər. Rədd qərarı səbəb tələb edir.", en: "Only pending images can be decided. Rejection requires a reason.", ru: "Решение можно принять только по ожидающим фото. Для отклонения нужна причина." })}</p>

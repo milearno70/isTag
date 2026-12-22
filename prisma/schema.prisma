@@ -196,6 +196,7 @@ model Venue {
   latitude       Decimal?      @db.Decimal(9, 6)
   longitude      Decimal?      @db.Decimal(9, 6)
   coverUrl       String?       @map("cover_url") @db.VarChar(500)
+  coverImagePendingUrl String? @map("cover_image_pending_url") @db.VarChar(500)
   coverImageStatus VenueMediaStatus @default(APPROVED) @map("cover_image_status")
   coverImageRejectionReason String? @map("cover_image_rejection_reason") @db.VarChar(500)
   coverImageReviewedAt DateTime? @map("cover_image_reviewed_at") @db.Timestamptz(3)

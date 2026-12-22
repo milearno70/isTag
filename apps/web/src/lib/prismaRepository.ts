@@ -472,6 +472,7 @@ export async function listPrismaAdminVenues(status?: "PENDING" | "APPROVED" | "R
     status: venue.status as "PENDING" | "APPROVED" | "REJECTED",
     commissionBps: Math.round(Number(venue.commissionRate) * 100),
     coverUrl: venue.coverUrl,
+    coverImagePendingUrl: venue.coverImagePendingUrl,
     coverImageStatus: venue.coverImageStatus,
     coverImageRejectionReason: venue.coverImageRejectionReason,
     profileCompleteness: getVenueProfileCompleteness({
@@ -615,28 +616,30 @@ export async function reviewPrismaVenueCoverImage(
     if (!locked.length) return { status: 404 as const, code: "NOT_FOUND", message: "Məkan tapılmadı." };
     const existing = await tx.venue.findUnique({
       where: { id: venueId },
-      select: { id: true, coverUrl: true, coverImageStatus: true },
+      select: { id: true, coverUrl: true, coverImagePendingUrl: true, coverImageStatus: true },
     });
     if (!existing) return { status: 404 as const, code: "NOT_FOUND", message: "Məkan tapılmadı." };
-    if (!existing.coverUrl) return { status: 409 as const, code: "NO_COVER_IMAGE", message: "Yoxlanılacaq örtük şəkli yoxdur." };
-    if (existing.coverImageStatus !== "PENDING") return { status: 409 as const, code: "NOT_PENDING", message: "Yalnız yoxlama gözləyən şəkillər üzrə qərar verilə bilər." };
+    if (!existing.coverImagePendingUrl || existing.coverImageStatus !== "PENDING") return { status: 409 as const, code: "NOT_PENDING", message: "Yalnız yoxlama gözləyən şəkillər üzrə qərar verilə bilər." };
     const nextStatus = decision === "APPROVE" ? "APPROVED" as const : "REJECTED" as const;
 
     const updated = await tx.venue.update({
       where: { id: venueId },
       data: {
+        ...(decision === "APPROVE" ? { coverUrl: existing.coverImagePendingUrl } : {}),
+        coverImagePendingUrl: null,
         coverImageStatus: nextStatus,
         coverImageRejectionReason: decision === "REJECT" ? reason!.trim() : null,
         coverImageReviewedAt: new Date(),
         coverImageReviewer: { connect: { id: actorUserId } },
       },
-      select: { id: true, coverUrl: true, coverImageStatus: true, coverImageRejectionReason: true },
+      select: { id: true, coverUrl: true, coverImagePendingUrl: true, coverImageStatus: true, coverImageRejectionReason: true },
     });
     await tx.venueMediaAudit.create({
       data: {
         venueId,
         actorUserId,
-        imageUrl: existing.coverUrl,
+        action: decision === "APPROVE" ? "APPROVED" : "REJECTED",
+        imageUrl: existing.coverImagePendingUrl,
         previousStatus: existing.coverImageStatus,
         newStatus: nextStatus,
         reason: reason?.trim() || null,
@@ -1106,7 +1109,7 @@ export async function listPrismaCatalogVenues(query: VenueQuery = {}) {
     name: venue.name,
     category: venue.category,
     district: venue.district,
-    coverUrl: venue.coverImageStatus === "APPROVED" ? venue.coverUrl ?? "" : "",
+    coverUrl: venue.coverUrl ?? "",
     rating: Number(venue.ratingAverage),
     reviewCount: venue.reviewCount,
     minPerPerson: venue.menuItems.length ? Math.min(...venue.menuItems.map((item) => Math.round(Number(item.pricePerPerson ?? 0) * 100))) : 0,

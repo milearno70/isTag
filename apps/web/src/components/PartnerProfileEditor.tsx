@@ -6,7 +6,8 @@ import { useApp } from "@/components/AppProvider";
 type VenueOption = { id: string; name: string };
 type Profile = {
   id: string; name: string; description: string; district: string; address: string;
-  phone: string | null; website: string | null; coverUrl: string | null;
+  phone: string | null; website: string | null; coverUrl: string | null; approvedCoverUrl?: string | null;
+  coverImageStatus?: "PENDING" | "APPROVED" | "REJECTED"; coverImageRejectionReason?: string | null;
   cuisineTags: string[]; features: string[]; priceLevel: number | null; isVerified: boolean;
 };
 
@@ -104,7 +105,7 @@ export function PartnerProfileEditor() {
           <label className="grid gap-1.5 text-sm sm:col-span-2">Ünvan<input required value={profile.address} onChange={(e) => update("address", e.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" /></label>
           <label className="grid gap-1.5 text-sm">Telefon<input value={profile.phone ?? ""} onChange={(e) => update("phone", e.target.value)} placeholder="+994501234567" className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" /></label>
           <label className="grid gap-1.5 text-sm">Vebsayt (HTTPS)<input value={profile.website ?? ""} onChange={(e) => update("website", e.target.value)} placeholder="https://example.az" className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" /></label>
-          <label className="grid gap-1.5 text-sm sm:col-span-2">Cover şəkli URL (HTTPS)<input value={profile.coverUrl ?? ""} onChange={(e) => update("coverUrl", e.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" /></label>
+          <label className="grid gap-1.5 text-sm sm:col-span-2">Cover şəkli URL (HTTPS)<input value={profile.coverUrl ?? ""} onChange={(e) => update("coverUrl", e.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" /><span className="text-xs text-slate-500">Yeni şəkil admin təsdiqindən sonra yayımlanacaq. Təsdiqlənmiş hazırkı şəkil bu müddətdə görünməyə davam edir.</span>{profile.coverImageStatus === "PENDING" && <span role="status" className="text-xs font-semibold text-amber-700">Yeni şəkil yoxlama gözləyir.</span>}{profile.coverImageStatus === "REJECTED" && profile.coverImageRejectionReason && <span className="text-xs text-rose-600">Rədd səbəbi: {profile.coverImageRejectionReason}</span>}{profile.approvedCoverUrl && <span className="text-xs text-slate-500">Hazırda yayımlanan şəkil: {profile.approvedCoverUrl}</span>}</label>
           <label className="grid gap-1.5 text-sm sm:col-span-2">Təsvir<textarea required minLength={20} maxLength={2000} rows={4} value={profile.description} onChange={(e) => update("description", e.target.value)} className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" /></label>
           <label className="grid gap-1.5 text-sm">Mətbəx etiketləri (vergüllə)<input value={profile.cuisineTags.join(", ")} onChange={(e) => update("cuisineTags", e.target.value.split(",").map((x) => x.trim()).filter(Boolean))} placeholder="Italian, Japanese" className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" /></label>
           <label className="grid gap-1.5 text-sm">İmkanlar (vergüllə)<input value={profile.features.join(", ")} onChange={(e) => update("features", e.target.value.split(",").map((x) => x.trim()).filter(Boolean))} placeholder="Terrace, Parking" className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" /></label>
