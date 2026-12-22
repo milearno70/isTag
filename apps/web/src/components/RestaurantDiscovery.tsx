@@ -78,24 +78,31 @@ export function RestaurantDiscovery() {
       </div>
 
       <form onSubmit={submit} className="mb-8 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-2 lg:grid-cols-4">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Restoran, mətbəx və ya söz" className="rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 text-sm dark:border-slate-700" />
-        <input value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="Rayon (məs. Nəsimi)" className="rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 text-sm dark:border-slate-700" />
-        <input value={cuisine} onChange={(e) => setCuisine(e.target.value)} placeholder="Mətbəx etiketi (məs. Italian)" className="rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 text-sm dark:border-slate-700" />
-        <input value={feature} onChange={(e) => setFeature(e.target.value)} placeholder="İmkan (məs. terrace)" className="rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 text-sm dark:border-slate-700" />
-        <select value={minRating} onChange={(e) => setMinRating(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950">
+        <label htmlFor="restaurant-search" className="sr-only">Restoran, mətbəx və ya söz</label>
+        <input id="restaurant-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Restoran, mətbəx və ya söz" className="rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 text-sm dark:border-slate-700" />
+        <label htmlFor="restaurant-district" className="sr-only">Rayon</label>
+        <input id="restaurant-district" value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="Rayon (məs. Nəsimi)" className="rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 text-sm dark:border-slate-700" />
+        <label htmlFor="restaurant-cuisine" className="sr-only">Mətbəx</label>
+        <input id="restaurant-cuisine" value={cuisine} onChange={(e) => setCuisine(e.target.value)} placeholder="Mətbəx etiketi (məs. Italian)" className="rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 text-sm dark:border-slate-700" />
+        <label htmlFor="restaurant-feature" className="sr-only">İmkan</label>
+        <input id="restaurant-feature" value={feature} onChange={(e) => setFeature(e.target.value)} placeholder="İmkan (məs. terrace)" className="rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 text-sm dark:border-slate-700" />
+        <label htmlFor="restaurant-min-rating" className="sr-only">Minimum reytinq</label>
+        <select id="restaurant-min-rating" value={minRating} onChange={(e) => setMinRating(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950">
           <option value="">Minimum reytinq</option><option value="3">3+</option><option value="4">4+</option><option value="4.5">4.5+</option>
         </select>
-        <select value={maxPriceLevel} onChange={(e) => setMaxPriceLevel(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950">
+        <label htmlFor="restaurant-max-price" className="sr-only">Maksimum qiymət səviyyəsi</label>
+        <select id="restaurant-max-price" value={maxPriceLevel} onChange={(e) => setMaxPriceLevel(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950">
           <option value="">Bütün qiymət səviyyələri</option><option value="1">₼</option><option value="2">₼₼</option><option value="3">₼₼₼</option><option value="4">₼₼₼₼</option>
         </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950">
+        <label htmlFor="restaurant-sort" className="sr-only">Nəticələri sırala</label>
+        <select id="restaurant-sort" value={sort} onChange={(e) => setSort(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950">
           <option value="recommended">Tövsiyə olunan</option><option value="rating">Ən yüksək reytinq</option><option value="popular">Ən populyar</option><option value="price">Əvvəlcə ucuz</option><option value="newest">Ən yeni</option>
         </select>
         <button type="submit" className="rounded-xl bg-[#142D63] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1B3D82]">Axtar</button>
       </form>
 
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-slate-500">{busy ? "Axtarılır..." : `${total} restoran tapıldı`}</p>
+        <p role="status" aria-live="polite" className="text-sm text-slate-500">{busy ? "Axtarılır..." : `${total} restoran tapıldı`}</p>
       </div>
       {error && <p role="alert" className="mb-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{error}</p>}
       {!busy && !error && items.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500 dark:border-slate-700">Bu filtrlərə uyğun restoran tapılmadı.</p>}
