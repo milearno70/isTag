@@ -8,6 +8,7 @@ on:
     branches:
       - main
       - test/playwright-payment-e2e
+      - audit/staging-hardening-2026-12
   workflow_dispatch:
 
 permissions:
