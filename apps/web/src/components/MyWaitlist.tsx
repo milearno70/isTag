@@ -16,6 +16,7 @@ export function MyWaitlist() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [offer, setOffer] = useState<OfferResult | null>(null);
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
 
   const headers = useCallback(async () => {
     const result: Record<string, string> = { "Content-Type": "application/json" };
@@ -29,11 +30,19 @@ export function MyWaitlist() {
   const load = useCallback(async () => {
     if (!user) return;
     setBusy(true);
-    const response = await fetch("/api/v1/waitlist", { cache: "no-store", headers: await headers() });
-    const data = await response.json().catch(() => null);
-    if (response.ok) setItems(data.items ?? []);
-    else setMessage(data?.message || "Gözləmə siyahısı yüklənmədi.");
-    setBusy(false);
+    setMessage("");
+    try {
+      const response = await fetch("/api/v1/waitlist", { cache: "no-store", headers: await headers() });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(data?.items)) {
+        throw new Error(data?.message || "Gözləmə siyahısı yüklənmədi.");
+      }
+      setItems(data.items);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Şəbəkə xətası: gözləmə siyahısı yüklənmədi.");
+    } finally {
+      setBusy(false);
+    }
   }, [user, headers]);
 
   useEffect(() => { if (user) void Promise.resolve().then(load); }, [user, load]);
@@ -41,12 +50,22 @@ export function MyWaitlist() {
   async function accept(id: string) {
     setMessage("");
     setOffer(null);
-    const response = await fetch(`/api/v1/waitlist/${encodeURIComponent(id)}/accept`, { method: "POST", headers: await headers() });
-    const data = await response.json().catch(() => null);
-    if (!response.ok) { setMessage(data?.message || "Təklifi qəbul etmək mümkün olmadı."); await load(); return; }
-    setOffer({ bookingCode: data.bookingCode, qrToken: data.qrToken });
-    setMessage("Masa təklifi qəbul edildi və rezervasiya təsdiqləndi.");
-    await load();
+    setAcceptingId(id);
+    try {
+      const response = await fetch(`/api/v1/waitlist/${encodeURIComponent(id)}/accept`, { method: "POST", headers: await headers() });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.qrToken || !data?.bookingCode) {
+        throw new Error(data?.message || "Təklifi qəbul etmək mümkün olmadı.");
+      }
+      setOffer({ bookingCode: data.bookingCode, qrToken: data.qrToken });
+      setMessage("Masa təklifi qəbul edildi və rezervasiya təsdiqləndi.");
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Şəbəkə xətası: təklif qəbul edilmədi.");
+      await load();
+    } finally {
+      setAcceptingId(null);
+    }
   }
 
   if (!user) {
@@ -58,12 +77,12 @@ export function MyWaitlist() {
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#B58B4A]">WAITLIST</p>
       <h1 className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">Gözləmə siyahım</h1>
       <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Boş masa olduqda sizə 10 dəqiqəlik rezervasiya təklifi göndərilir.</p>
-      {message && <p role="status" className="mt-5 rounded-xl bg-slate-100 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">{message}</p>}
+      {message && <p role="status" aria-live="polite" className="mt-5 rounded-xl bg-slate-100 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">{message}</p>}
       {offer && (
         <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
           <p className="font-bold text-emerald-900 dark:text-emerald-200">Rezervasiya təsdiqləndi · {offer.bookingCode}</p>
           <code className="mt-2 block break-all text-xs text-emerald-800 dark:text-emerald-300">{offer.qrToken}</code>
-          <button type="button" onClick={() => void navigator.clipboard.writeText(offer.qrToken)} className="mt-2 rounded-lg border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800">QR tokeni kopyala</button>
+          <button type="button" onClick={() => void navigator.clipboard.writeText(offer.qrToken).catch(() => setMessage("QR tokeni kopyalamaq mümkün olmadı."))} className="mt-2 rounded-lg border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800">QR tokeni kopyala</button>
         </div>
       )}
       <div className="mt-6 space-y-3">
@@ -76,7 +95,7 @@ export function MyWaitlist() {
             {item.status === "OFFERED" && item.offerExpiresAt && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 p-3 dark:bg-emerald-950/30">
                 <p className="text-xs text-emerald-800 dark:text-emerald-300">Masa təklifi var: {item.offeredTable?.name ?? "Masa"} · son vaxt {new Date(item.offerExpiresAt).toLocaleTimeString("az-AZ", { timeZone: "Asia/Baku", hour: "2-digit", minute: "2-digit" })}</p>
-                <button type="button" onClick={() => void accept(item.id)} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Təklifi qəbul et</button>
+                <button type="button" disabled={acceptingId === item.id} onClick={() => void accept(item.id)} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:cursor-wait disabled:opacity-60">{acceptingId === item.id ? "Qəbul edilir..." : "Təklifi qəbul et"}</button>
               </div>
             )}
           </article>
