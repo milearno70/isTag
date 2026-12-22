@@ -50,6 +50,21 @@ jobs:
         env:
           ALLOW_DEMO_SEED: "true"
         run: npm run db:seed
+      - name: Verify demo seed requires explicit opt-in
+        run: |
+          if env -u ALLOW_DEMO_SEED npm run db:seed; then
+            echo "Demo seed unexpectedly ran without ALLOW_DEMO_SEED." >&2
+            exit 1
+          fi
+      - name: Verify demo seed is blocked in production
+        env:
+          NODE_ENV: production
+          ALLOW_DEMO_SEED: "true"
+        run: |
+          if npm run db:seed; then
+            echo "Demo seed unexpectedly ran in production." >&2
+            exit 1
+          fi
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: SQL integrity regression tests
