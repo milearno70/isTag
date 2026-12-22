@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
+import { deriveRepeatCustomerMetrics, deriveTableReservationMetrics, selectPeakReservationHour } from "@/lib/partnerAnalyticsMetrics";
 
 function error(code: string, message: string, status: number) {
   return NextResponse.json({ code, message, details: [] }, { status });
@@ -122,38 +123,32 @@ export async function GET(request: NextRequest) {
     counts[row.status] = row._count._all;
     waitlistStatusMap.set(row.venueId, counts);
   }
-  const repeatCustomerMap = new Map<string, { identifiedCompletedCustomers: number; repeatCustomers: number }>();
+  const repeatGroupsByVenue = new Map<string, Array<{ userId: string | null; completedCount: number }>>();
   for (const group of repeatCustomerGroups) {
-    if (!group.userId) continue;
-    const counts = repeatCustomerMap.get(group.venueId) ?? { identifiedCompletedCustomers: 0, repeatCustomers: 0 };
-    counts.identifiedCompletedCustomers += 1;
-    if (group._count._all >= 2) counts.repeatCustomers += 1;
-    repeatCustomerMap.set(group.venueId, counts);
+    const groups = repeatGroupsByVenue.get(group.venueId) ?? [];
+    groups.push({ userId: group.userId, completedCount: group._count._all });
+    repeatGroupsByVenue.set(group.venueId, groups);
   }
 
   const paymentMap = new Map(payments.map((row) => [row.venueId, Number(row._sum.grossAmount ?? 0)]));
   const reviewMap = new Map(reviews.map((row) => [row.venueId, { count: row._count._all, average: row._avg.overallScore }]));
-  const peakTimeMap = new Map<string, { hour: number; count: number }>();
+  const peakRowsByVenue = new Map<string, Array<{ hour: number; count: number }>>();
   for (const row of peakTimeRows) {
-    if (!peakTimeMap.has(row.venueId)) peakTimeMap.set(row.venueId, { hour: row.hour, count: row.count });
+    const rows = peakRowsByVenue.get(row.venueId) ?? [];
+    rows.push({ hour: row.hour, count: row.count });
+    peakRowsByVenue.set(row.venueId, rows);
   }
   const items = venues.map((venue) => {
     const reservationCounts = reservationStatusMap.get(venue.id) ?? {};
     const waitlistCounts = waitlistStatusMap.get(venue.id) ?? {};
-    const repeatCounts = repeatCustomerMap.get(venue.id) ?? { identifiedCompletedCustomers: 0, repeatCustomers: 0 };
+    const repeatCounts = deriveRepeatCustomerMetrics(repeatGroupsByVenue.get(venue.id) ?? []);
+    const reservationMetrics = deriveTableReservationMetrics(reservationCounts);
     const completed = reservationCounts.COMPLETED ?? 0;
     const cancelled = reservationCounts.CANCELLED ?? 0;
     const noShow = reservationCounts.NO_SHOW ?? 0;
-    const terminal = completed + cancelled + noShow;
-    // Operational denominator includes every reservation confirmed by the venue, including cancelled and no-show outcomes.
-    // HELD and EXPIRED payment holds are excluded because they never became confirmed reservations.
-    const tableReservationCount =
-      (reservationCounts.CONFIRMED ?? 0) +
-      (reservationCounts.SEATED ?? 0) +
-      completed +
-      cancelled +
-      noShow;
-    const peakTime = peakTimeMap.get(venue.id) ?? null;
+    const tableReservationCount = reservationMetrics.operationalTableReservations;
+    const terminal = reservationMetrics.terminalTableReservations;
+    const peakTime = selectPeakReservationHour(peakRowsByVenue.get(venue.id) ?? []);
 
     return {
       venueId: venue.id,
@@ -177,15 +172,13 @@ export async function GET(request: NextRequest) {
         noShow,
       },
       terminalTableReservations: terminal,
-      cancellationRate: tableReservationCount ? cancelled / tableReservationCount : null,
-      noShowRate: tableReservationCount ? noShow / tableReservationCount : null,
+      cancellationRate: reservationMetrics.cancellationRate,
+      noShowRate: reservationMetrics.noShowRate,
       peakReservationHour: peakTime?.hour ?? null,
       peakReservationCount: peakTime?.count ?? 0,
       identifiedCompletedCustomers: repeatCounts.identifiedCompletedCustomers,
       repeatCustomers: repeatCounts.repeatCustomers,
-      repeatCustomerRate: repeatCounts.identifiedCompletedCustomers
-        ? repeatCounts.repeatCustomers / repeatCounts.identifiedCompletedCustomers
-        : null,
+      repeatCustomerRate: repeatCounts.repeatCustomerRate,
       waitlistStatuses: {
         waiting: waitlistCounts.WAITING ?? 0,
         offered: waitlistCounts.OFFERED ?? 0,
