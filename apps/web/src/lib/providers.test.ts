@@ -18,7 +18,7 @@ import {
   createStripeRefund,
   getStripeRefundStatus,
 } from "./paymentGateway";
-import { generateNumericOtp, hashOtpValue, verifyHashedOtp, getSmsGatewayStatus, getSmsNotificationDeliveryStatus } from "./smsGateway";
+import { generateNumericOtp, hashOtpValue, verifyHashedOtp, getSmsGatewayStatus, getSmsNotificationDeliveryStatus, dispatchOtpViaSmsGateway } from "./smsGateway";
 import type { NextRequest } from "next/server";
 
 const mutableEnv = process.env as unknown as Record<string, string | undefined>;
@@ -139,6 +139,43 @@ describe("Outbound notification SMS provider is independent from OTP verificatio
       mutableEnv.SMS_WEBHOOK_TOKEN = "notification-token";
       expect(getSmsNotificationDeliveryStatus()).toMatchObject({ mode: "live", provider: "webhook" });
     } finally {
+      for (const key of keys) {
+        const value = previous[key];
+        if (value === undefined) delete mutableEnv[key];
+        else mutableEnv[key] = value;
+      }
+    }
+  });
+});
+
+describe("Azerbaijan Twilio sender ID support", () => {
+  it("uses the alphanumeric sender ID for direct OTP delivery", async () => {
+    const keys = [
+      "NODE_ENV", "SMS_PROVIDER", "OTP_HMAC_SECRET", "TWILIO_ACCOUNT_SID",
+      "TWILIO_AUTH_TOKEN", "TWILIO_SENDER_ID", "TWILIO_FROM_NUMBER",
+    ] as const;
+    const previous = Object.fromEntries(keys.map((key) => [key, mutableEnv[key]]));
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ sid: "SM-otp-1" }),
+      { status: 201, headers: { "Content-Type": "application/json" } },
+    ));
+    try {
+      mutableEnv.NODE_ENV = "test";
+      mutableEnv.SMS_PROVIDER = "twilio";
+      mutableEnv.OTP_HMAC_SECRET = "o".repeat(32);
+      mutableEnv.TWILIO_ACCOUNT_SID = "AC00000000000000000000000000000000";
+      mutableEnv.TWILIO_AUTH_TOKEN = "test-auth-token";
+      mutableEnv.TWILIO_SENDER_ID = "ISTAG";
+      delete mutableEnv.TWILIO_FROM_NUMBER;
+      vi.stubGlobal("fetch", fetchMock);
+
+      const result = await dispatchOtpViaSmsGateway("+994501112233");
+      expect(result).toMatchObject({ ok: true, mode: "live", provider: "twilio" });
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(new URLSearchParams(String(init.body)).get("From")).toBe("ISTAG");
+      expect(new URLSearchParams(String(init.body)).get("To")).toBe("+994501112233");
+    } finally {
+      vi.unstubAllGlobals();
       for (const key of keys) {
         const value = previous[key];
         if (value === undefined) delete mutableEnv[key];
