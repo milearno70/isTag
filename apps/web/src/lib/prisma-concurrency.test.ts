@@ -238,8 +238,10 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
     ]);
     const reservationIds = reservations.map((reservation) => reservation.id);
     const previousSecret = process.env.CRON_SECRET;
+    const previousPersistence = process.env.PRISMA_PERSISTENCE;
     const testSecret = `no-show-grace-test-${crypto.randomUUID()}-secret`;
     process.env.CRON_SECRET = testSecret;
+    process.env.PRISMA_PERSISTENCE = "true";
     try {
       const response = await runMaintenance(new NextRequest("http://localhost/api/v1/internal/maintenance", {
         method: "POST",
@@ -259,6 +261,8 @@ describe.skipIf(!databaseAvailable)("PostgreSQL reservation concurrency", () => 
     } finally {
       if (previousSecret === undefined) delete process.env.CRON_SECRET;
       else process.env.CRON_SECRET = previousSecret;
+      if (previousPersistence === undefined) delete process.env.PRISMA_PERSISTENCE;
+      else process.env.PRISMA_PERSISTENCE = previousPersistence;
       await prisma.tableReservation.deleteMany({ where: { id: { in: reservationIds } } });
       await prisma.restaurantTable.deleteMany({ where: { id: { in: tableIds } } });
       await prisma.tableReservationPolicy.deleteMany({ where: { venueId: { in: venueIds } } });
