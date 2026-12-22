@@ -109,7 +109,7 @@ describe("Outbound notification SMS provider is independent from OTP verificatio
   it("does not treat Twilio Verify as an outbound notification sender", () => {
     const keys = [
       "NODE_ENV", "SMS_PROVIDER", "SMS_NOTIFICATION_PROVIDER",
-      "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER", "TWILIO_VERIFY_SERVICE_SID",
+      "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER", "TWILIO_SENDER_ID", "TWILIO_VERIFY_SERVICE_SID", "OTP_HMAC_SECRET",
       "SMS_WEBHOOK_URL", "SMS_WEBHOOK_TOKEN",
     ] as const;
     const previous = Object.fromEntries(keys.map((key) => [key, mutableEnv[key]]));
@@ -126,8 +126,13 @@ describe("Outbound notification SMS provider is independent from OTP verificatio
       expect(getSmsNotificationDeliveryStatus()).toMatchObject({ mode: "disabled", provider: "disabled" });
 
       mutableEnv.SMS_NOTIFICATION_PROVIDER = "twilio";
-      mutableEnv.TWILIO_FROM_NUMBER = "+15005550006";
+      mutableEnv.TWILIO_SENDER_ID = "ISTAG";
+      delete mutableEnv.TWILIO_FROM_NUMBER;
       expect(getSmsNotificationDeliveryStatus()).toMatchObject({ mode: "live", provider: "twilio" });
+
+      mutableEnv.SMS_PROVIDER = "twilio";
+      mutableEnv.OTP_HMAC_SECRET = "x".repeat(32);
+      expect(getSmsGatewayStatus()).toMatchObject({ mode: "live", provider: "twilio" });
 
       mutableEnv.SMS_NOTIFICATION_PROVIDER = "webhook";
       mutableEnv.SMS_WEBHOOK_URL = "https://sms-gateway.example.test/send";
