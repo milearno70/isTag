@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
 import { pingRedis } from "@/lib/redisState";
 import { getPaymentGatewayStatus } from "@/lib/paymentGateway";
-import { getSmsGatewayStatus } from "@/lib/smsGateway";
+import { getSmsGatewayStatus, getSmsNotificationDeliveryStatus } from "@/lib/smsGateway";
 
 export const dynamic = "force-dynamic";
 
@@ -21,8 +21,13 @@ export async function GET() {
 
     const payment = getPaymentGatewayStatus();
     const sms = getSmsGatewayStatus();
+    const notificationDelivery = getSmsNotificationDeliveryStatus();
     if (payment.mode !== "live" || sms.mode !== "live") {
       return NextResponse.json({ status: "not_ready", reason: "provider_not_configured" }, { status: 503 });
+    }
+
+    if (notificationDelivery.mode !== "live") {
+      return NextResponse.json({ status: "not_ready", reason: "notification_delivery_not_configured" }, { status: 503 });
     }
 
     const paymentWebhookConfigured =
@@ -61,7 +66,7 @@ export async function GET() {
     }
 
     return NextResponse.json(
-      { status: "ready", dependencies: { database: "ok", redis: "ok", payment: payment.provider, sms: sms.provider } },
+      { status: "ready", dependencies: { database: "ok", redis: "ok", payment: payment.provider, sms: sms.provider, smsNotifications: notificationDelivery.provider } },
       { status: 200 },
     );
   } catch {
