@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { getSmsNotificationDeliveryStatus, type SmsNotificationProviderType } from "./smsGateway";
 
 type ClaimedDelivery = {
   id: string;
@@ -90,36 +91,20 @@ async function sendWithWebhook(delivery: ClaimedDelivery): Promise<string | null
   return payload.messageId ?? null;
 }
 
-async function send(delivery: ClaimedDelivery): Promise<string | null> {
-  const provider = process.env.SMS_PROVIDER?.trim().toLowerCase();
+async function send(delivery: ClaimedDelivery, provider: SmsNotificationProviderType): Promise<string | null> {
   if (provider === "twilio") return sendWithTwilio(delivery);
   if (provider === "webhook") return sendWithWebhook(delivery);
   throw new Error("SMS_PROVIDER_NOT_SUPPORTED");
 }
 
 export async function processNotificationDeliveries(batchSize = 25): Promise<DeliveryResult> {
-  const provider = process.env.SMS_PROVIDER?.trim().toLowerCase();
-  if (provider !== "twilio" && provider !== "webhook") {
+  // Do not claim outbox rows until a dedicated outbound-notification provider is ready.
+  // In particular, Twilio Verify is OTP-only and cannot send arbitrary booking messages.
+  const providerConfig = getSmsNotificationDeliveryStatus();
+  if (providerConfig.mode !== "live") {
     return { attempted: 0, delivered: 0, retried: 0, dead: 0, skipped: true };
   }
-  // Configuration mistakes must not consume retry attempts or dead-letter valid jobs.
-  if (provider === "twilio" && (
-    !process.env.TWILIO_ACCOUNT_SID?.trim() ||
-    !process.env.TWILIO_AUTH_TOKEN?.trim() ||
-    !process.env.TWILIO_FROM_NUMBER?.trim()
-  )) {
-    return { attempted: 0, delivered: 0, retried: 0, dead: 0, skipped: true };
-  }
-  if (provider === "webhook") {
-    try {
-      const endpoint = new URL(process.env.SMS_WEBHOOK_URL ?? "");
-      if (endpoint.protocol !== "https:" || !process.env.SMS_WEBHOOK_TOKEN?.trim()) {
-        return { attempted: 0, delivered: 0, retried: 0, dead: 0, skipped: true };
-      }
-    } catch {
-      return { attempted: 0, delivered: 0, retried: 0, dead: 0, skipped: true };
-    }
-  }
+  const provider = providerConfig.provider;
 
   const safeBatchSize = Math.max(1, Math.min(100, Math.trunc(batchSize)));
   const deliveries = await prisma.$queryRaw<ClaimedDelivery[]>` 
@@ -190,7 +175,7 @@ export async function processNotificationDeliveries(batchSize = 25): Promise<Del
     const batch = deliveries.slice(offset, offset + concurrency);
     await Promise.all(batch.map(async (delivery) => {
       try {
-        const providerMessageId = await send(delivery);
+        const providerMessageId = await send(delivery, provider);
         const prismaResult = await prisma.notificationDelivery.updateMany({
           where: { id: delivery.id, status: "PROCESSING", lockedAt: delivery.locked_at },
           data: {
