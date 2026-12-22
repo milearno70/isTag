@@ -76,3 +76,14 @@ jobs:
         run: npm run build
       - name: PostgreSQL integration tests
         run: ISTAG_DB_INTEGRATION=true npm run test:db --workspace=apps/web
+      - name: Install age for backup verification
+        run: sudo apt-get update && sudo apt-get install -y age
+      - name: Encrypted PostgreSQL backup and restore smoke test
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: istag
+          PGPASSWORD: istag_test
+          PGDATABASE: istag_test
+          BACKUP_VERIFY_TARGET_DB: istag_restore_ci
+        run: bash scripts/verify-postgres-backup.sh
