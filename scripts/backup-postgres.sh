@@ -24,6 +24,14 @@ RCLONE_REMOTE="${BACKUP_RCLONE_REMOTE:-}"
 : "${POSTGRES_USER:?POSTGRES_USER is required}"
 : "${POSTGRES_DB:?POSTGRES_DB is required}"
 
+# Production backups must never silently fall back to plaintext or VPS-only storage.
+if [[ -z "$AGE_RECIPIENT" || -z "$RCLONE_REMOTE" ]]; then
+  echo "Refusing production backup: configure BACKUP_AGE_RECIPIENT and BACKUP_RCLONE_REMOTE." >&2
+  exit 1
+fi
+command -v age >/dev/null 2>&1 || { echo "age is required for encrypted backups." >&2; exit 1; }
+command -v rclone >/dev/null 2>&1 || { echo "rclone is required for off-host backups." >&2; exit 1; }
+
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
