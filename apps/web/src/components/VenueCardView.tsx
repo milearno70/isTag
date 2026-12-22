@@ -81,7 +81,7 @@ export function VenueCardView({ venue }: { venue: VenueCard }) {
           className={`absolute bottom-3 right-3 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-xs transition opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 ${
             isCompared
               ? "bg-[#153375] text-white"
-              : "bg-white/90 text-slate-700 opacity-0 group-hover:opacity-100 focus:opacity-100 dark:bg-slate-900/90 dark:text-slate-200"
+              : "bg-white/90 text-slate-700 dark:bg-slate-900/90 dark:text-slate-200"
           }`}
         >
           {isCompared
