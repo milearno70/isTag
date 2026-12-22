@@ -55,6 +55,27 @@ describe("notification SMS delivery worker", () => {
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
   });
 
+  it("sends transactional SMS with an alphanumeric Twilio sender ID", async () => {
+    process.env.SMS_NOTIFICATION_PROVIDER = "twilio";
+    process.env.TWILIO_ACCOUNT_SID = "AC00000000000000000000000000000000";
+    process.env.TWILIO_AUTH_TOKEN = "test-auth-token";
+    process.env.TWILIO_SENDER_ID = "ISTAG";
+    delete process.env.TWILIO_FROM_NUMBER;
+    prismaMock.$queryRaw.mockResolvedValue([claimed()]);
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ sid: "SM123" }),
+      { status: 201, headers: { "Content-Type": "application/json" } },
+    ));
+    vi.stubGlobal("fetch", fetchMock);
+    prismaMock.notificationDelivery.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    const result = await processNotificationDeliveries(10);
+
+    expect(result).toMatchObject({ attempted: 1, delivered: 1, retried: 0, dead: 0, skipped: false });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new URLSearchParams(String(init.body)).get("From")).toBe("ISTAG");
+  });
+
   it("marks a successful webhook delivery as DELIVERED and fences updates by lease", async () => {
     prismaMock.$queryRaw.mockResolvedValue([claimed()]);
     const fetchMock = vi.fn().mockResolvedValue(new Response(
