@@ -397,3 +397,18 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **Continue IS-P1-008 only where the data model supports a defensible metric.**
 - **Exact next action:** inspect `openingHours.ts`, `OpeningHour`, `SpecialOpeningHour`, `RestaurantTable`, `TableReservationPolicy` and reservation duration/turnover handling to determine whether table utilization can be calculated with a correct venue-local available-table-minute denominator. If closures, overnight spans or table availability cannot be represented accurately, leave utilization unavailable rather than showing a misleading percentage. Conversion and waitlist conversion remain blocked on persisted event history.
 - Draft PR #13 remains open and unmerged. No changes to `main`. Production readiness remains blocked on staging deployment/migration, provider sandbox verification, off-host backup restore, accessibility/device QA, local legal review and a supervised restaurant pilot.
+
+
+## P1-008 — table-utilization denominator review (2026-12-22)
+
+- **Decision: DO NOT publish a utilization percentage from the current schema.**
+- The schedule model has one current weekly interval per weekday plus one current special-date override. It supports overnight hours and venue IANA time zones, but does not version historical opening-hour edits or special-closure changes.
+- Restaurant tables expose current `isActive` and `createdAt`, but no activation/deactivation history. A historical denominator of available table-minutes therefore cannot be reconstructed after table inventory or schedule changes.
+- Reservation `startsAt`, `endsAt` and `blockedUntil` support occupied intervals, but they do not repair the missing historical available-table-minute denominator. Counting current active tables against past opening hours would create misleading utilization percentages.
+- No schema change was made. Table utilization remains unavailable until schedule and table-inventory history are persisted (or the product explicitly scopes the metric to a future/current projection with clear labelling).
+
+## Session checkpoint — next P1 decision
+
+- **Next item: IS-P1-009 — commission default reconciliation.**
+- **Exact next action:** trace all mock, Firestore and PostgreSQL commission defaults and all payment calculations. Document the precise parity mismatch and identify whether a central configured rate can remove implicit defaults without selecting a commercial percentage. Do not silently change 8% or 10%; the platform owner must approve the commission policy before any migration or default change.
+- If the commission decision is blocked, continue technical work on P2-002 QR rendering/scanning without changing payment economics.
