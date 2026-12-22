@@ -63,14 +63,14 @@ target_created=1
 pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error --single-transaction \
   -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$target_db" "$work_dir/restored.dump"
 
-count_query='SELECT
-  (SELECT COUNT(*) FROM users)::text || '':'' ||
-  (SELECT COUNT(*) FROM venues)::text || '':'' ||
-  (SELECT COUNT(*) FROM table_reservations)::text || '':'' ||
-  (SELECT COUNT(*) FROM payments)::text || '':'' ||
-  (SELECT COUNT(*) FROM refunds)::text || '':'' ||
-  (SELECT COUNT(*) FROM waitlist_entries)::text || '':'' ||
-  (SELECT COUNT(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL)::text;'
+count_query="SELECT
+  (SELECT COUNT(*) FROM users)::text || ':' ||
+  (SELECT COUNT(*) FROM venues)::text || ':' ||
+  (SELECT COUNT(*) FROM table_reservations)::text || ':' ||
+  (SELECT COUNT(*) FROM payments)::text || ':' ||
+  (SELECT COUNT(*) FROM refunds)::text || ':' ||
+  (SELECT COUNT(*) FROM waitlist_entries)::text || ':' ||
+  (SELECT COUNT(*) FROM \"_prisma_migrations\" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL)::text;"
 
 source_counts="$(psql -X -v ON_ERROR_STOP=1 -Atq -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -c "$count_query")"
 restored_counts="$(psql -X -v ON_ERROR_STOP=1 -Atq -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$target_db" -c "$count_query")"
