@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addCalendarDays, isWithinOpeningHours, localDateTimeToUtc, localDateInTimeZone, openingIntervalMinutes } from "./openingHours";
+import { addCalendarDays, isWithinOpeningHours, localDateTimeToUtc, localDateInTimeZone, localDayBounds, openingIntervalMinutes } from "./openingHours";
 describe("venue-local opening hours", () => {
   it("treats earlier close as next-day close", () => expect(openingIntervalMinutes("18:00", "02:00")).toEqual({ open: 1080, close: 1560 }));
   it("accepts a reservation crossing local midnight", () => {
