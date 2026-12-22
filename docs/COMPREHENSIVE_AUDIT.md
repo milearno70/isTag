@@ -277,3 +277,12 @@ Partner analytics now includes table-reservation status counts, cancellation/no-
 PostgreSQL integration coverage verifies status denominators, repeat-customer grouping, waitlist status counts, and venue-local peak hour for Asia/Baku and UTC, including inclusive date filtering. Unit tests cover metric definitions and tie handling. No schema migration was required. All four CI workflows passed on `de5cab9d64e13bb08915139cd3a4758a990abe28`: Database `50989942547`, Platform `50989942539`, Production `50989942468`, Playwright `50989942462`.
 
 Discovery-to-booking conversion is not supported by persisted funnel events. Waitlist conversion is not supported by offer/acceptance event history. Table utilization remains open until opening hours, special closures, overnight intervals, active table inventory, and reservation occupancy can be combined into a validated venue-local available-table-minute denominator. Do not publish any of those unsupported metrics as estimates.
+
+
+## P1-008 addendum — table utilization denominator review (2026-12-22)
+
+Table utilization is deliberately not reported. `OpeningHour` and `SpecialOpeningHour` store the current schedule, including overnight intervals and venue timezone, but do not preserve historical schedule revisions or past closure overrides. `RestaurantTable.isActive` is current state and has no activation/deactivation history. Although reservation occupancy intervals are persisted, historical available-table-minutes cannot be reconstructed reliably after schedules or table inventory change. A percentage using today's active table count against historical hours would be misleading. No migration was added.
+
+## Next P1 decision — IS-P1-009 commission policy
+
+The mock venue-application path assigns 800 bps (8%) while PostgreSQL `Venue.commissionRate` defaults to 10.00% (1000 bps). Firestore fixtures also include explicit 800/1000/1200 bps values. The payment SQL consumes the persisted venue rate, so this difference can affect platform and venue economics. Do not normalize the values until the platform owner approves the commercial rate. First finish tracing every mock/Firestore/PostgreSQL default and payment/refund calculation; then either use an explicit centrally configured rate or require an explicit per-venue rate. No rate change is authorized by this audit.
