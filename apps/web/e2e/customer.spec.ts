@@ -1102,3 +1102,24 @@ test("compare guest count can be cleared and submitted with Enter", async ({ pag
   await expect(guestCount).toHaveValue("250");
   await expect(page.getByText("21,250 ₼")).toBeVisible();
 });
+
+
+test("new visitors start with an empty compare shortlist", async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem("istag_compare_ids"));
+  const response = await page.goto("/compare");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByText(/compare shortlist is empty|müqayisə siyahınız boşdur|список сравнения пуст/i)).toBeVisible();
+});
+
+test("mobile navigation exposes account links and venue compare actions", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const response = await page.goto("/venues");
+  expect(response?.status()).toBe(200);
+
+  await page.getByRole("button", { name: /open menu|menyunu aç|открыть меню/i }).click();
+  const mobileNavigation = page.getByRole("navigation", { name: /primary navigation|əsas menyu|основная навигация/i });
+  await expect(mobileNavigation).toBeVisible();
+  await expect(mobileNavigation.getByRole("link", { name: /profile|profil|профиль/i })).toBeVisible();
+
+  await expect(page.getByRole("button", { name: /\+ compare|\+ müqayisə|\+ сравнить/i }).first()).toBeVisible();
+});
