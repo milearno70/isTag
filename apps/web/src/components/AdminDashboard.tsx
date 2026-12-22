@@ -1409,7 +1409,7 @@ export function AdminDashboard() {
               <ol className="mt-2 space-y-2">
                 {mediaReviewHistory.map((event) => (
                   <li key={event.id} className="rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800">
-                    <p className="font-bold">{event.previousStatus} → {event.newStatus}</p>
+                    <p className="font-bold">{event.action}: {event.previousStatus} → {event.newStatus}</p>
                     <p className="mt-1 text-slate-500">{event.actor.name} · {new Date(event.createdAt).toLocaleString()}</p>
                     {event.reason && <p className="mt-1 whitespace-pre-wrap">{event.reason}</p>}
                     <a href={event.imageUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-blue-700 underline dark:text-blue-300">{pickLang(lang, { az: "Yoxlanmış şəkli aç", en: "Open reviewed image", ru: "Открыть проверенное фото" })}</a>
