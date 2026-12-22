@@ -31,7 +31,11 @@ OTP verification and outbound transactional notifications are separate capabilit
 
 ### Transactional notification delivery provider
 
-Set `SMS_NOTIFICATION_PROVIDER=twilio` with `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER`, or set `SMS_NOTIFICATION_PROVIDER=webhook` with `SMS_WEBHOOK_URL` (HTTPS only) and `SMS_WEBHOOK_TOKEN`. The outbound provider may share the Twilio account with OTP verification, but it must be configured independently. If the variable is omitted, legacy `SMS_PROVIDER=twilio` or `SMS_PROVIDER=webhook` is reused; `twilio_verify` is never treated as an outbound sender.
+Set `SMS_NOTIFICATION_PROVIDER=twilio` with `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_SENDER_ID` (preferred) or the backwards-compatible `TWILIO_FROM_NUMBER`, or set `SMS_NOTIFICATION_PROVIDER=webhook` with `SMS_WEBHOOK_URL` (HTTPS only) and `SMS_WEBHOOK_TOKEN`. The outbound provider may share the Twilio account with OTP verification, but it must be configured independently. If the variable is omitted, legacy `SMS_PROVIDER=twilio` or `SMS_PROVIDER=webhook` is reused; `twilio_verify` is never treated as an outbound sender.
+
+### Azerbaijan-specific Twilio requirements
+
+Twilio's current Azerbaijan SMS guidelines state that two-way SMS is not supported, alphanumeric sender IDs are supported, and numeric sender IDs are not supported for Azercell. Prefer a branded alphanumeric sender ID for outbound messages; do not rely on customers replying STOP/HELP because inbound two-way SMS is unavailable. Keep opt-out in the authenticated account settings UI. Before enabling production traffic, enable Azerbaijan in Twilio Messaging Geo Permissions and Verify Geo Permissions, confirm the chosen sender identity with Twilio, and run delivery tests against authorized test SIMs on the target Azerbaijani mobile networks. Twilio's published Azerbaijan outbound rate is shown as USD 0.411 per SMS segment (pricing page current as of November 2026); verify the live console price and carrier fees before budgeting. See [Azerbaijan SMS guidelines](https://www.twilio.com/en-us/guidelines/az/sms), [Verify country deliverability](https://www.twilio.com/docs/verify/verify-countries-and-regions-deliverability), and [Azerbaijan SMS pricing](https://www.twilio.com/en-us/sms/pricing/az).
 
 The webhook receiver gets JSON containing `deliveryId`, `notificationId`, `to`, `title`, `body` and `channel`. Return a 2xx response and, optionally, a JSON `messageId`.
 
