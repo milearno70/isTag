@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAppUser } from "@/lib/firebaseServerAuth";
 import { isPrismaPersistenceEnabled, prisma } from "@/lib/prisma";
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest) {
   const reviewDateFilter = from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: new Date(to.getTime() + 86400000 - 1) } : {}) } } : {};
   const paidDateFilter = from || to ? { paidAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: new Date(to.getTime() + 86400000 - 1) } : {}) } } : {};
 
-  const [bookings, reservationStatuses, repeatCustomerGroups, waitlistStatuses, payments, reviews] = await Promise.all([
+  const [bookings, reservationStatuses, repeatCustomerGroups, waitlistStatuses, payments, reviews, peakTimeRows] = await Promise.all([
     prisma.booking.groupBy({
       by: ["venueId"],
       where: { venueId: { in: ids }, status: { in: ["CONFIRMED", "COMPLETED"] }, ...bookingDateFilter },
@@ -90,6 +91,20 @@ export async function GET(request: NextRequest) {
       _count: { _all: true },
       _avg: { overallScore: true },
     }),
+    prisma.$queryRaw<Array<{ venueId: string; hour: number; count: number }>>(Prisma.sql`
+      SELECT
+        tr."venue_id" AS "venueId",
+        EXTRACT(HOUR FROM (tr."starts_at" AT TIME ZONE COALESCE(v."time_zone", 'Asia/Baku')))::int AS "hour",
+        COUNT(*)::int AS "count"
+      FROM "table_reservations" tr
+      INNER JOIN "venues" v ON v."id" = tr."venue_id"
+      WHERE tr."venue_id" IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
+        AND tr."status" IN ('CONFIRMED', 'SEATED', 'COMPLETED', 'CANCELLED', 'NO_SHOW')
+        ${from ? Prisma.sql`AND tr."reservation_date" >= ${from}::date` : Prisma.empty}
+        ${to ? Prisma.sql`AND tr."reservation_date" <= ${to}::date` : Prisma.empty}
+      GROUP BY tr."venue_id", EXTRACT(HOUR FROM (tr."starts_at" AT TIME ZONE COALESCE(v."time_zone", 'Asia/Baku')))
+      ORDER BY tr."venue_id" ASC, COUNT(*) DESC, "hour" ASC
+    `),
   ]);
 
   const countMap = (rows: Array<{ venueId: string; _count: { _all: number } }>) =>
@@ -118,6 +133,10 @@ export async function GET(request: NextRequest) {
 
   const paymentMap = new Map(payments.map((row) => [row.venueId, Number(row._sum.grossAmount ?? 0)]));
   const reviewMap = new Map(reviews.map((row) => [row.venueId, { count: row._count._all, average: row._avg.overallScore }]));
+  const peakTimeMap = new Map<string, { hour: number; count: number }>();
+  for (const row of peakTimeRows) {
+    if (!peakTimeMap.has(row.venueId)) peakTimeMap.set(row.venueId, { hour: row.hour, count: row.count });
+  }
   const items = venues.map((venue) => {
     const reservationCounts = reservationStatusMap.get(venue.id) ?? {};
     const waitlistCounts = waitlistStatusMap.get(venue.id) ?? {};
@@ -126,11 +145,15 @@ export async function GET(request: NextRequest) {
     const cancelled = reservationCounts.CANCELLED ?? 0;
     const noShow = reservationCounts.NO_SHOW ?? 0;
     const terminal = completed + cancelled + noShow;
+    // Operational denominator includes every reservation confirmed by the venue, including cancelled and no-show outcomes.
+    // HELD and EXPIRED payment holds are excluded because they never became confirmed reservations.
     const tableReservationCount =
       (reservationCounts.CONFIRMED ?? 0) +
       (reservationCounts.SEATED ?? 0) +
       completed +
+      cancelled +
       noShow;
+    const peakTime = peakTimeMap.get(venue.id) ?? null;
 
     return {
       venueId: venue.id,
@@ -154,8 +177,10 @@ export async function GET(request: NextRequest) {
         noShow,
       },
       terminalTableReservations: terminal,
-      cancellationRate: terminal ? cancelled / terminal : null,
-      noShowRate: terminal ? noShow / terminal : null,
+      cancellationRate: tableReservationCount ? cancelled / tableReservationCount : null,
+      noShowRate: tableReservationCount ? noShow / tableReservationCount : null,
+      peakReservationHour: peakTime?.hour ?? null,
+      peakReservationCount: peakTime?.count ?? 0,
       identifiedCompletedCustomers: repeatCounts.identifiedCompletedCustomers,
       repeatCustomers: repeatCounts.repeatCustomers,
       repeatCustomerRate: repeatCounts.identifiedCompletedCustomers
@@ -171,6 +196,7 @@ export async function GET(request: NextRequest) {
     };
   });
 
+  const operationalTotal = items.reduce((sum, item) => sum + item.tableReservations, 0);
   const terminalTotal = items.reduce((sum, item) => sum + item.terminalTableReservations, 0);
   const cancelledTotal = items.reduce((sum, item) => sum + item.tableReservationStatuses.cancelled, 0);
   const noShowTotal = items.reduce((sum, item) => sum + item.tableReservationStatuses.noShow, 0);
@@ -185,8 +211,8 @@ export async function GET(request: NextRequest) {
       terminalTableReservations: terminalTotal,
       cancelledTableReservations: cancelledTotal,
       noShowTableReservations: noShowTotal,
-      cancellationRate: terminalTotal ? cancelledTotal / terminalTotal : null,
-      noShowRate: terminalTotal ? noShowTotal / terminalTotal : null,
+      cancellationRate: operationalTotal ? cancelledTotal / operationalTotal : null,
+      noShowRate: operationalTotal ? noShowTotal / operationalTotal : null,
       waitlistAccepted: items.reduce((sum, item) => sum + item.waitlistStatuses.accepted, 0),
       waitlistOffered: items.reduce((sum, item) => sum + item.waitlistStatuses.offered, 0),
       waitlistWaiting: items.reduce((sum, item) => sum + item.waitlistStatuses.waiting, 0),

@@ -46,6 +46,8 @@ type Analytics = {
     identifiedCompletedCustomers: number;
     repeatCustomers: number;
     repeatCustomerRate: number | null;
+    peakReservationHour: number | null;
+    peakReservationCount: number;
     waitlistStatuses: {
       waiting: number;
       offered: number;
@@ -125,8 +127,8 @@ export function PartnerAnalytics() {
             ))}
           </div>
           <div className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            İmtina və gəlməmə payları yalnız yekun nəticəsi olan rezervasiyalar (tamamlandı, imtina edildi və ya gəlməmə) əsasında hesablanır.
-            Gözləmə siyahısı göstəriciləri cari status saylarıdır, çevrilmə faizi deyil.
+            İmtina və gəlməmə paylarının məxrəci təsdiqlənmiş, oturdulmuş, tamamlanmış, ləğv edilmiş və no-show rezervasiyalardır; HELD və EXPIRED saxlamalar daxil deyil.
+            Gözləmə siyahısı göstəriciləri cari status saylarıdır, çevrilmə faizi deyil. Brüt ödəniş komissiya çıxılmamış məbləğdir, xalis gəlir deyil.
           </div>
           <div className="mt-7 space-y-4">
             {data.venues.map((venue) => (
@@ -146,6 +148,7 @@ export function PartnerAnalytics() {
                   <div><p className="text-xs text-slate-500">Gəlməmə payı</p><p className="mt-1 text-lg font-semibold">{formatRate(venue.noShowRate)}</p></div>
                   <div><p className="text-xs text-slate-500">Təkrar müştərilər</p><p className="mt-1 text-lg font-semibold">{venue.repeatCustomers} / {venue.identifiedCompletedCustomers}</p><p className="text-xs text-slate-500">{formatRate(venue.repeatCustomerRate)}</p></div>
                   <div><p className="text-xs text-slate-500">Yekun rezervasiyalar</p><p className="mt-1 text-lg font-semibold">{venue.terminalTableReservations}</p></div>
+                  <div><p className="text-xs text-slate-500">Pik masa rezervasiya saatı</p><p className="mt-1 text-lg font-semibold">{venue.peakReservationHour === null ? "—" : `${String(venue.peakReservationHour).padStart(2, "0")}:00`}</p><p className="text-xs text-slate-500">{venue.peakReservationCount} rezervasiya · məkanın yerli vaxtı</p></div>
                 </div>
                 <p className="mt-4 text-xs text-slate-500">
                   Statuslar: təsdiqlənib {venue.tableReservationStatuses.confirmed} · oturdulub {venue.tableReservationStatuses.seated} · tamamlanıb {venue.tableReservationStatuses.completed} · imtina {venue.tableReservationStatuses.cancelled} · gəlməyib {venue.tableReservationStatuses.noShow} · vaxtı bitib {venue.tableReservationStatuses.expired}.
@@ -155,7 +158,7 @@ export function PartnerAnalytics() {
                 </p>
                 <p className="mt-3 text-xs text-slate-500">
                   Dövr ərzində {venue.periodReviewCount} yeni rəy · {venue.periodAverageReview === null ? "Dövr reytinqi yoxdur" : "Dövr reytinqi " + venue.periodAverageReview.toFixed(1) + "/5"}.
-                  Təkrar müştəri göstəricisi yalnız hesabı müəyyən edilən və seçilmiş dövrdə ən azı bir tamamlanmış rezervasiyası olan müştəriləri əhatə edir.
+                  Təkrar müştəri göstəricisində təkrar müştəri ən azı iki tamamlanmış rezervasiyası olan hesabı müəyyən edilmiş müştəridir. Pik saat məkanın IANA vaxt qurşağı ilə hesablanır.
                 </p>
               </article>
             ))}
