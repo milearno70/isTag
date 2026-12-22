@@ -120,3 +120,8 @@ Implemented actor-attributed venue verification audit records with a row-locked 
 Migration: `20261221280000_venue_verification_audits`. PostgreSQL integration tests verify decision history and append-only behavior; Playwright covers admin audit access, profile completeness and anonymous denial. All four CI workflows passed on commit `65d311db9540b62580bf2af76e953016079777d8`: Database `50886009915`, Platform `50886009879`, Production `50886009829`, Playwright `50886009978` (25 browser tests); 149 unit/route tests passed.
 
 Photo moderation remains unimplemented: changed cover images are not yet pending review or hidden from public catalog APIs. This is the next P1-012 task.
+
+
+## P1-012 — cover image moderation
+
+**Implemented on Draft PR #13; final CI pending.** Partner profile changes now store replacement images separately from the published `cover_url`. The existing approved cover remains visible while a new candidate is pending. Admin approval promotes the candidate; rejection clears only the candidate and retains the previous approved image. Partner submission/removal and admin decisions are recorded in append-only actor-attributed media audit events. Partner UI distinguishes published and pending images; the admin UI reviews the candidate. Public catalog/discovery responses return only the approved `cover_url` and never include the pending candidate. Added migration `20261221300000_venue_cover_image_pending_candidate` and expanded the Playwright flow to cover pending, approval, rejection, preservation of the previous approved image, and audit events. Final CI must pass before this item is closed.

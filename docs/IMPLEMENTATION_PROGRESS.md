@@ -327,3 +327,21 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 - **Current next item:** P1-012 photo moderation.
 - **Exact next action:** inspect partner profile image update paths, all public venue read paths and existing upload/storage contracts. Add a backwards-compatible moderation state for cover images (existing approved images remain visible; newly changed images become pending), an admin review endpoint with actor/reason audit, and public API filtering that never exposes a pending/rejected cover image. Preserve the original URL for reviewer context without leaking it publicly, add tests for pending/rejected/approved transitions and partner ownership, then rerun all four CI workflows.
 - Draft PR #13 remains open and unmerged. No main-branch changes. Production migration, live provider sandbox, staging deployment, backup restore, accessibility/device QA, legal review and restaurant pilot remain external release gates.
+
+
+## P1-012 — cover image moderation hardening (2026-12-22)
+
+- **Status: IMPLEMENTED; final CI pending.** Application commits: `047b6260b586237891c3515724efc8c68421ba77`, `93f55af95a6bca542aca97993baf663a9595d64e`, `cd18f3706310f94da5ed3d7cd90b701bd1d7a359`.
+- Added additive `cover_image_pending_url` storage. `cover_url` now remains the published/approved asset while a replacement candidate is pending. Approval atomically promotes the candidate; rejection discards the candidate and leaves the previously approved cover visible.
+- Partner submissions and removals now create actor-attributed `SUBMITTED`/`REMOVED` media audit events in the same database transaction as the profile update. Admin decisions retain row locking and append-only audit records; audit responses expose the action type.
+- Partner profile UI reports pending/rejected state and distinguishes the approved public cover from the pending candidate. Admin review UI previews the candidate while showing the currently published cover separately.
+- Public catalog and discovery APIs return only `cover_url`; the pending candidate URL is selected only in partner/admin endpoints and is never serialized publicly. Existing venues default to APPROVED and their current cover remains visible.
+- Added migration `20261221300000_venue_cover_image_pending_candidate`, including a compatibility backfill for any already-pending candidate in a non-production environment.
+- Updated Playwright moderation scenario to verify the previous approved cover remains public while a replacement is pending and after rejection, and that submission/decision events are present in the audit history.
+- CI was triggered on the current branch head `cd18f3706310f94da5ed3d7cd90b701bd1d7a359`; final results are pending. Do not mark complete until all four workflows pass.
+- No production migration, external image-hosting review or live venue pilot was performed.
+
+## Session checkpoint — next P1 work
+
+- Revalidate photo moderation CI and fix any failures before advancing.
+- Then continue the remaining open P1/P2 audit findings and release gates from `docs/COMPREHENSIVE_AUDIT.md`; do not treat the platform as production-ready while staging/provider/legal/backup/accessibility/pilot gates remain open.
