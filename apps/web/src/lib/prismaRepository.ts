@@ -660,6 +660,7 @@ export async function listPrismaVenueMediaAudits(venueId: string) {
   });
   return rows.map((event) => ({
     id: event.id,
+    action: event.action,
     imageUrl: event.imageUrl,
     previousStatus: event.previousStatus,
     newStatus: event.newStatus,

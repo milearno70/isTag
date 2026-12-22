@@ -8,7 +8,7 @@ import { useApp } from "./AppProvider";
 
 type AdminVenue = components["schemas"]["AdminVenue"];
 type AdminVenueView = AdminVenue & { profileCompleteness?: { percent: number; completeFields: number; totalFields: number; missingFields: string[] }; coverUrl?: string | null; coverImagePendingUrl?: string | null; coverImageStatus?: "PENDING" | "APPROVED" | "REJECTED"; coverImageRejectionReason?: string | null };
-type VenueMediaAudit = { id: string; imageUrl: string; previousStatus: string; newStatus: string; reason: string | null; createdAt: string; actor: { id: string; name: string } };
+type VenueMediaAudit = { id: string; action: string; imageUrl: string; previousStatus: string; newStatus: string; reason: string | null; createdAt: string; actor: { id: string; name: string } };
 type VenueVerificationAudit = { id: string; previousStatus: string; newStatus: string; reason: string | null; createdAt: string; actor: { id: string; name: string } };
 type Payment = components["schemas"]["Payment"] & { refundableAmount?: number };
 type Refund = components["schemas"]["Refund"] & {
