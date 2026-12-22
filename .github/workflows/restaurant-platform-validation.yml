@@ -85,6 +85,8 @@ jobs:
         run: npx prisma db execute --file prisma/tests/integrity.sql --schema prisma/schema.prisma
 
       - name: Seed test database
+        env:
+          ALLOW_DEMO_SEED: "true"
         run: npm run db:seed
 
       - name: Lint
