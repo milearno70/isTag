@@ -21,6 +21,8 @@
  *   Software.
  */
 
+/* eslint-disable @typescript-eslint/no-namespace, prefer-const, @typescript-eslint/no-unused-vars */
+
 "use strict";
 
 
