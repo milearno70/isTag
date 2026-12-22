@@ -1,20 +1,20 @@
 # IS-TAG — Customer readiness and release status
 
 **Assessment date:** 2026-12-22  
-**Current main:** `f8713d55cd5a7915b693b4d9022f6b964534831a`  
-**Follow-up branch:** `feature/az-sms-sender-readiness-2026-12`  
+**Current main:** `e41dbd3efce9619c69f4c43bb2ebdf523ce3b36d`  
+**Latest hardening:** PR #19 merged; no open release-hardening PR.  
 **Release decision:** CI-validated source; no live staging or production customer launch is claimed.
 
 ## Main-branch verification
 
-PR #17 and PR #18 were merged into `main`; the latest merge commit is `f8713d55cd5a7915b693b4d9022f6b964534831a`. All four main-branch workflows completed successfully on that exact commit:
+PR #17, PR #18 and PR #19 were merged into `main`; the latest merge commit is `e41dbd3efce9619c69f4c43bb2ebdf523ce3b36d`. All four main-branch workflows completed successfully on that exact commit:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Database integration, tests and production build | [51019696178](https://github.com/milearno70/isTag/actions/runs/51019696178) | Success |
-| Production configuration validation and Docker image builds | [51019696554](https://github.com/milearno70/isTag/actions/runs/51019696554) | Success |
-| Restaurant Platform Validation | [51019696043](https://github.com/milearno70/isTag/actions/runs/51019696043) | Success |
-| Customer, partner and admin Playwright E2E | [51019696291](https://github.com/milearno70/isTag/actions/runs/51019696291) | Success |
+| Database integration, tests and production build | [51021423855](https://github.com/milearno70/isTag/actions/runs/51021423855) | Success |
+| Production configuration validation and Docker image builds | [51021423834](https://github.com/milearno70/isTag/actions/runs/51021423834) | Success |
+| Restaurant Platform Validation | [51021423842](https://github.com/milearno70/isTag/actions/runs/51021423842) | Success |
+| Customer, partner and admin Playwright E2E | [51021423889](https://github.com/milearno70/isTag/actions/runs/51021423889) | Success |
 
 The CI suites cover disposable test infrastructure. They do not prove a live provider transaction, SMS delivery to Azerbaijan, public deployment, production backup recovery or restaurant pilot.
 
@@ -31,9 +31,9 @@ PR #18 (`feature/customer-ready-release-2026-12`) is merged into `main` and its 
 - Unit and PostgreSQL worker tests now distinguish OTP verification from notification delivery; webhook route tests cover Epoint attempt-state reconciliation.
 - Production environment and operations documentation now state the separate configuration and fail-closed backup behaviour.
 
-## Current Azerbaijan SMS follow-up
+## Azerbaijan SMS sender hardening merged in PR #19
 
-The branch `feature/az-sms-sender-readiness-2026-12` adds explicit `TWILIO_SENDER_ID` support (with legacy `TWILIO_FROM_NUMBER` fallback) for alphanumeric sender IDs, plus tests for both OTP and transactional notification dispatch. Documentation now records Azerbaijan-specific sender, geo-permission, two-way SMS and cost checks. This branch is not yet merged; it must pass CI before the change is part of `main`.
+PR #19 (`feature/az-sms-sender-readiness-2026-12`) is merged into `main`. It adds explicit `TWILIO_SENDER_ID` support (with legacy `TWILIO_FROM_NUMBER` fallback) for alphanumeric sender IDs, tests both OTP and transactional notification dispatch, and documents Azerbaijan-specific sender, geo-permission, two-way SMS and published cost checks. All four workflows passed on the latest main merge commit.
 
 ## Implemented product surface
 
