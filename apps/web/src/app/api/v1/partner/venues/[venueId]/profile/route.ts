@@ -93,7 +93,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!tags) return error("INVALID_FEATURES", "Maksimum 20 imkan etiketi göndərin.", 422);
     data.features = tags;
   }
-  if (!Object.keys(data).length) return error("EMPTY_UPDATE", "Yenilənəcək sahə göndərilməyib.", 422);
+  if (!Object.keys(data).length && requestedCoverUrl === undefined) return error("EMPTY_UPDATE", "Yenilənəcək sahə göndərilməyib.", 422);
 
   const updated = await prisma.$transaction(async (tx) => {
     let mediaAudit: { action: "SUBMITTED" | "REMOVED"; imageUrl: string; previousStatus: "PENDING" | "APPROVED" | "REJECTED"; newStatus: "PENDING" | "APPROVED" } | null = null;
