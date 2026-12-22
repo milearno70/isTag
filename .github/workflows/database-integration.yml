@@ -47,6 +47,8 @@ jobs:
       - name: Apply migrations
         run: npx prisma migrate deploy
       - name: Seed disposable integration database
+        env:
+          ALLOW_DEMO_SEED: "true"
         run: npm run db:seed
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
