@@ -38,6 +38,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Verify supported Node.js runtime
+        run: |
+          node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major < 24 || (major === 24 && minor < 12)) process.exit(1); console.log(process.version)'
       - name: Install dependencies
         run: npm ci
       - name: Audit dependency vulnerabilities
