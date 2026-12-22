@@ -916,7 +916,7 @@ export namespace qrcodegen {
 
 /*---- Public helper enumeration ----*/
 
-namespace qrcodegen.QrCode {
+export namespace qrcodegen.QrCode {
 	
 	type int = number;
 	
