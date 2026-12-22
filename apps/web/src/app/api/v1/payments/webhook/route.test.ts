@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   applyPaymentWebhook: vi.fn(),
   verifyGenericHmacWebhookSignature: vi.fn((raw: string, signature: string) => signature === "test-signature"),
   verifyStripeWebhookSignature: vi.fn(() => false),
-  verifyEpointWebhook: vi.fn(() => ({ ok: false as const })),
+  verifyEpointWebhook: vi.fn((): { ok: true; reservationId: string; outcome: "PAID" | "FAILED"; amountQepik: number; providerTransactionId: string; payload: Record<string, unknown> } | { ok: false } => ({ ok: false })),
   extendReservationLock: vi.fn(),
   getReservationLockContext: vi.fn(() => ({ hallId: "hall-1", date: "2026-12-22", token: "lock-token" })),
 }));
