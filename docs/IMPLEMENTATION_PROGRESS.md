@@ -459,3 +459,38 @@ See `docs/FEATURE_IMPLEMENTATION_REPORT.md` for feature-by-feature evidence and 
 
 - **Next item: IS-P2-004 — PostgreSQL backup and restore verification.**
 - **Exact next action:** inspect `scripts/backup`, backup encryption tooling, production deployment runbooks and current CI checks. Add a disposable PostgreSQL dump/encrypt/restore smoke test to CI if the existing scripts support it. Keep real off-host object-storage copy and measured RPO/RTO as explicit staging/production gates; do not claim a restore drill until one is run against an actual off-host backup.
+
+
+## Broad completion checkpoint — 2026-12-22
+
+**Branch:** `audit/product-transformation-2026-12`  
+**Reviewed PR head:** `67ab5dda3daa97d872b7f775fb78c0b63227f86f`  
+**PR:** #13 (Draft; targets `main`; not merged)
+
+This checkpoint consolidates the implementation status without treating repository work as proof of live operations.
+
+### Technical implementation status
+
+- **COMPLETED / CI-VERIFIED:** core customer discovery and venue pages; separate event/hall and restaurant-table reservation models; PostgreSQL persistence and migrations; availability and overlap protection; booking idempotency; customer/partner reservation create, modify, cancel and history flows; waitlist join/offer/accept/cancel/expiry handling; venue-local opening hours, timezone, duration and turnover policies; partner walk-ins; seating/completion/no-show controls; QR token issuance, local QR rendering, camera scanning where supported and manual fallback; payment/refund integrity controls for implemented event/hall flows; OTP and notification outbox controls; partner/admin workflows; venue verification and cover-image moderation; source-backed partner analytics; responsive/keyboard smoke tests.
+- **PARTIALLY COMPLETED:** partner analytics (unsupported utilization and conversion metrics intentionally omitted); accessibility (automated responsive/keyboard coverage exists, but no full WCAG 2.2 AA or physical-device/screen-reader sign-off); QR scanning (browser support varies; manual fallback remains); backup/recovery (CI encryption/decryption and Redis persistence checks exist, but no real off-host restore drill has been evidenced).
+- **BLOCKED — product/finance decisions:** commission policy differs between 8% mock/Firestore defaults and 10% PostgreSQL default; refund commission-clawback/settlement accounting has no approved policy. Do not silently choose a rate or invent accounting rules.
+- **NOT IMPLEMENTED / NOT VERIFIED:** table-reservation deposit lifecycle as a separately approved business flow; discovery and waitlist conversion analytics without persisted funnel/event history; table utilization without historical schedule/inventory denominators; full demand forecasting/recommendation claims without validated data; physical iOS/Android camera testing; complete WCAG audit.
+
+### Backup/recovery scope
+
+Production-configuration CI includes an encrypted backup round-trip and Redis AOF recovery validation. This verifies the automated test path only. The following remain external: provisioned off-host storage, separate-host restore of a real encrypted archive, application-level post-restore checks, and measured RPO/RTO. Do not mark the external recovery gate complete until evidence is recorded.
+
+### Current head CI evidence
+
+All four required workflows completed successfully on reviewed PR head `67ab5dda3daa97d872b7f775fb78c0b63227f86f`:
+
+- Restaurant Platform Validation — run `50994929240` — SUCCESS.
+- Database integration checks — run `50994929372` — SUCCESS.
+- Production configuration validation — run `50994929449` — SUCCESS.
+- Playwright E2E — run `50994929318` — SUCCESS.
+
+This is CI evidence on disposable infrastructure, not staging, live provider, production or pilot evidence.
+
+### Release decision
+
+**NOT PRODUCTION READY.** PR #13 remains Draft and unmerged. Remaining go-live gates: staging deployment and migration; Stripe/Epoint sandbox checkout, webhook and refund evidence; Twilio OTP/SMS delivery evidence; off-host backup restore and RPO/RTO; physical-device and screen-reader/WCAG review; approved commission/refund and operating policies; legal review; and a supervised restaurant pilot. Keep live payments and public launch disabled until the responsible owners sign off.
