@@ -19,6 +19,30 @@ for command_name in pg_dump pg_restore createdb dropdb psql age age-keygen sha25
   }
 done
 
+if [[ -n "${PG_CLIENT_DOCKER_CONTAINER:-}" ]]; then
+  pg_dump() {
+    docker exec -i -e PGHOST=localhost -e PGPORT="$PGPORT" -e PGUSER="$PGUSER" -e PGPASSWORD="${PGPASSWORD:-}" "$PG_CLIENT_DOCKER_CONTAINER" pg_dump "$@"
+  }
+  pg_restore() {
+    docker exec -i -e PGHOST=localhost -e PGPORT="$PGPORT" -e PGUSER="$PGUSER" -e PGPASSWORD="${PGPASSWORD:-}" "$PG_CLIENT_DOCKER_CONTAINER" pg_restore "$@"
+  }
+  createdb() {
+    docker exec -i -e PGHOST=localhost -e PGPORT="$PGPORT" -e PGUSER="$PGUSER" -e PGPASSWORD="${PGPASSWORD:-}" "$PG_CLIENT_DOCKER_CONTAINER" createdb "$@"
+  }
+  dropdb() {
+    docker exec -i -e PGHOST=localhost -e PGPORT="$PGPORT" -e PGUSER="$PGUSER" -e PGPASSWORD="${PGPASSWORD:-}" "$PG_CLIENT_DOCKER_CONTAINER" dropdb "$@"
+  }
+  psql() {
+    docker exec -i -e PGHOST=localhost -e PGPORT="$PGPORT" -e PGUSER="$PGUSER" -e PGPASSWORD="${PGPASSWORD:-}" "$PG_CLIENT_DOCKER_CONTAINER" psql "$@"
+  }
+else
+  pg_dump() { command pg_dump "$@"; }
+  pg_restore() { command pg_restore "$@"; }
+  createdb() { command createdb "$@"; }
+  dropdb() { command dropdb "$@"; }
+  psql() { command psql "$@"; }
+fi
+
 work_dir="$(mktemp -d)"
 chmod 700 "$work_dir"
 identity_file="$work_dir/age-identity.txt"
@@ -61,7 +85,7 @@ pg_restore --list "$work_dir/restored.dump" >/dev/null
 createdb -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" "$target_db"
 target_created=1
 pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error --single-transaction \
-  -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$target_db" "$work_dir/restored.dump"
+  -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$target_db" < "$work_dir/restored.dump"
 
 count_query="SELECT
   (SELECT COUNT(*) FROM users)::text || ':' ||
