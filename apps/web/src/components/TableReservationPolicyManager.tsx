@@ -43,14 +43,24 @@ export function TableReservationPolicyManager() {
 
   useEffect(() => {
     if (user?.role !== "PARTNER") return;
+    let cancelled = false;
     void (async () => {
-      const response = await fetch("/api/v1/partner/venues", { cache: "no-store", headers: await headers() });
-      if (!response.ok) return;
-      const items = await response.json() as VenueOption[];
-      const restaurants = items.filter((venue) => venue.category === "RESTAURANT");
-      setVenues(restaurants);
-      if (restaurants.length) setVenueId(restaurants[0].id);
+      try {
+        const response = await fetch("/api/v1/partner/venues", { cache: "no-store", headers: await headers() });
+        const items = await response.json().catch(() => null);
+        if (!response.ok || !Array.isArray(items)) {
+          throw new Error(items?.message || "Restoran siyahısı yüklənmədi.");
+        }
+        const restaurants = (items as VenueOption[]).filter((venue) => venue.category === "RESTAURANT");
+        if (cancelled) return;
+        setVenues(restaurants);
+        if (restaurants.length) setVenueId(restaurants[0].id);
+        else setMessage("Hesabınıza bağlı restoran tapılmadı.");
+      } catch (error) {
+        if (!cancelled) setMessage(error instanceof Error ? error.message : "Restoran siyahısı yüklənmədi. Şəbəkəni yoxlayın.");
+      }
     })();
+    return () => { cancelled = true; };
   }, [user, headers]);
 
   useEffect(() => {
@@ -63,20 +73,37 @@ export function TableReservationPolicyManager() {
         `/api/v1/partner/venues/${encodeURIComponent(venueId)}/table-reservation-policy`,
         { cache: "no-store", headers: await headers() },
       );
-      const data = await response.json().catch(() => null);
-      if (!cancelled && response.ok) {
-        setPolicy(data.policy as Policy);
-        setIsDefault(Boolean(data.isDefault));
-      } else if (!cancelled) {
-        setMessage(data?.message || "Masa rezervasiyası qaydalarını yükləmək mümkün olmadı.");
+      try {
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data?.policy) {
+          throw new Error(data?.message || "Masa rezervasiyası qaydalarını yükləmək mümkün olmadı.");
+        }
+        if (!cancelled) {
+          setPolicy(data.policy as Policy);
+          setIsDefault(Boolean(data.isDefault));
+        }
+      } catch (error) {
+        if (!cancelled) setMessage(error instanceof Error ? error.message : "Şəbəkə xətası: qaydalar yüklənmədi.");
+      } finally {
+        if (!cancelled) setBusy(false);
       }
-      if (!cancelled) setBusy(false);
     })();
     return () => { cancelled = true; };
   }, [venueId, headers]);
 
   function update(key: keyof Policy, value: string) {
-    setPolicy((current) => ({ ...current, [key]: Number(value) }));
+    const nextValue = Number(value);
+    setPolicy((current) => {
+      if (key === "defaultDurationMinutes") {
+        return {
+          ...current,
+          defaultDurationMinutes: nextValue,
+          minimumDurationMinutes: Math.min(current.minimumDurationMinutes, nextValue),
+          maximumDurationMinutes: Math.max(current.maximumDurationMinutes, nextValue),
+        };
+      }
+      return { ...current, [key]: nextValue };
+    });
   }
 
   async function save() {
@@ -148,7 +175,7 @@ export function TableReservationPolicyManager() {
             <p className="mt-4 text-xs text-slate-500">
               No-show başlanğıc vaxtından güzəşt müddəti keçdikdən sonra qeyd edilə bilər. Müştəri ləğvi göstərilən son həddə bağlanır; partnyor əməkdaşı rezervasiyanı başlanğıca qədər idarə edə bilər. Masa hazırlıq intervalı eyni masanın növbəti bronu üçün də nəzərə alınır. Bu qaydalar tədbir/zal rezervasiyasına tətbiq edilmir.
             </p>
-            {message && <p role="status" className="mt-4 text-sm text-slate-600 dark:text-slate-300">{message}</p>}
+            {message && <p role="status" aria-live="polite" className="mt-4 text-sm text-slate-600 dark:text-slate-300">{message}</p>}
             <button type="button" onClick={() => void save()} disabled={saving || busy} className="mt-5 rounded-xl bg-[#142D63] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
               {saving ? "Saxlanılır..." : "Masa qaydalarını saxla"}
             </button>
