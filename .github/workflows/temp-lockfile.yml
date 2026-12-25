@@ -23,7 +23,7 @@ jobs:
       - name: Commit lockfile to migration branch
         run: |
           cp package-lock.json /tmp/is-tag-package-lock.json
-          git fetch origin chore/prisma7-upgrade
+          git fetch origin +refs/heads/chore/prisma7-upgrade:refs/remotes/origin/chore/prisma7-upgrade
           git checkout -B chore/prisma7-upgrade origin/chore/prisma7-upgrade
           cp /tmp/is-tag-package-lock.json package-lock.json
           git config user.name "github-actions[bot]"
