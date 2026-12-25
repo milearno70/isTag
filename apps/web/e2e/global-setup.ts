@@ -1,9 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import crypto from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const prisma = new PrismaClient();
+import { createE2ePrismaClient } from "./db";
+
+const prisma = createE2ePrismaClient();
 const authDirectory = path.resolve(process.cwd(), "e2e/.auth");
 
 const accounts = [
