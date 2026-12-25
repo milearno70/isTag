@@ -8,9 +8,9 @@ const DEPOSIT_PCT = 20; // must match computePrismaQuote
 
 type BookingRow = Prisma.BookingGetPayload<{ include: { venue: { select: { name: true } } } }>;
 
-const toQepik = (value: Prisma.Decimal) => Math.round(Number(value) * 100);
+export const toQepik = (value: Prisma.Decimal) => Math.round(Number(value) * 100);
 
-function toApiReservation(row: BookingRow): Reservation {
+export function toApiReservation(row: BookingRow): Reservation {
   return {
     id: row.id,
     venueId: row.venueId,
@@ -31,7 +31,7 @@ function toApiReservation(row: BookingRow): Reservation {
 }
 
 // Phone number is the stable cross-adapter identity used to resolve the PostgreSQL user row.
-async function ensureDatabaseUser(user: User) {
+export async function ensureDatabaseUser(user: User) {
   // Authorization roles are database-owned. Never promote a user from a request/session object.
   return prisma.user.upsert({
     where: { phone: user.phone },
@@ -42,7 +42,7 @@ async function ensureDatabaseUser(user: User) {
 
 type QuoteDish = { id: string; pricePerPerson: number; available: boolean };
 
-function readMenuDishes(value: Prisma.JsonValue): QuoteDish[] {
+export function readMenuDishes(value: Prisma.JsonValue): QuoteDish[] {
   let raw: unknown = value;
   if (raw && typeof raw === "object" && !Array.isArray(raw) && "dishes" in raw) {
     raw = (raw as { dishes?: unknown }).dishes;
@@ -58,7 +58,7 @@ function readMenuDishes(value: Prisma.JsonValue): QuoteDish[] {
   });
 }
 
-function parseApiDish(value: unknown): Menu["extras"][number] | null {
+export function parseApiDish(value: unknown): Menu["extras"][number] | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Record<string, unknown>;
   if (typeof item.id !== "string" || typeof item.name !== "string") return null;
