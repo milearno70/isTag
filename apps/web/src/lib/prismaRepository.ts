@@ -1,4 +1,4 @@
-import { Prisma, type BookingStatus } from "@prisma/client";
+import { Prisma, type BookingStatus } from "@/generated/prisma/client";
 import crypto from "node:crypto";
 import type { Availability, Menu, Quote, Reservation, Selection, User, VenueQuery } from "./mockStore";
 import { prisma } from "./prisma";

@@ -1,7 +1,6 @@
-import { Prisma } from "@prisma/client";
-import type { Reservation, User } from "./mockStore";
+import { Prisma } from "@/generated/prisma/client";
+import type { Reservation, User, Menu } from "./mockStore";
 import { prisma } from "./prisma";
-import type { Menu } from "./mockStore";
 
 // API money is in qəpik (integer); the database stores AZN DECIMAL(12,2).
 type BookingRow = Prisma.BookingGetPayload<{ include: { venue: { select: { name: true } } } }>;
