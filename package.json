@@ -16,7 +16,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:migrate:create": "prisma migrate dev --create-only",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "prisma:validate": "prisma validate"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
