@@ -3,8 +3,6 @@ import type { Reservation, User, Menu } from "./mockStore";
 import { prisma } from "./prisma";
 
 // API money is in qəpik (integer); the database stores AZN DECIMAL(12,2).
-const DEPOSIT_PCT = 20; // must match computePrismaQuote
-
 type BookingRow = Prisma.BookingGetPayload<{ include: { venue: { select: { name: true } } } }>;
 
 export const toQepik = (value: Prisma.Decimal) => Math.round(Number(value) * 100);
@@ -39,7 +37,7 @@ export async function ensureDatabaseUser(user: User) {
   });
 }
 
-type QuoteDish = { id: string; pricePerPerson: number; available: boolean };
+export type QuoteDish = { id: string; pricePerPerson: number; available: boolean };
 
 export function readMenuDishes(value: Prisma.JsonValue): QuoteDish[] {
   let raw: unknown = value;
