@@ -8,31 +8,7 @@ import { pickLang } from "@/lib/i18n";
 import { useApp } from "./AppProvider";
 import { SHOW_DEMO_HINTS } from "@/lib/demo";
 
-type Venue = components["schemas"]["Venue"];
-type Availability = components["schemas"]["Availability"];
-type Menu = components["schemas"]["Menu"];
-type Dish = components["schemas"]["Dish"];
-type MenuPackage = components["schemas"]["MenuPackage"];
-type Reservation = components["schemas"]["Reservation"];
-
-const STATUS_BADGE: Record<Reservation["status"], string> = {
-  HELD: "bg-amber-50 text-amber-800 border-amber-200",
-  CONFIRMED: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  COMPLETED: "bg-slate-100 text-slate-700 border-slate-200",
-  CANCELLED: "bg-rose-50 text-rose-700 border-rose-200",
-  EXPIRED: "bg-slate-100 text-slate-500 border-slate-200",
-};
-
-function formatMonthRange(year: number, monthIndex: number) {
-  const first = new Date(Date.UTC(year, monthIndex, 1));
-  const last = new Date(Date.UTC(year, monthIndex + 1, 0));
-  return {
-    from: first.toISOString().slice(0, 10),
-    to: last.toISOString().slice(0, 10),
-    daysInMonth: last.getUTCDate(),
-    leadingEmpty: (first.getUTCDay() + 6) % 7, // Monday-first
-  };
-}
+import { type Venue, type Availability, type Menu, type Dish, type MenuPackage, type Reservation, STATUS_BADGE, formatMonthRange } from "./PartnerDashboard.helpers";
 
 export function PartnerDashboard() {
   const { lang, user, authChecked, openOtpModal, logout, notify } = useApp();
