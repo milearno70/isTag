@@ -1,6 +1,6 @@
 # Prisma ORM 7 migration
 
-The repository uses Prisma ORM 7.10.1 with the PostgreSQL driver adapter.
+The repository uses Prisma ORM 7.10.1 with the PostgreSQL driver adapter. The npm override pins Prisma CLI's transitive `mysql2` dependency to patched version 3.25.0; CI verifies the resolved version because earlier Prisma 7.10.x releases pull an affected version.
 
 ## Runtime configuration
 
