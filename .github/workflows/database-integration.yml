@@ -43,6 +43,12 @@ jobs:
           node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major < 24 || (major === 24 && minor < 12)) process.exit(1); console.log(process.version)'
       - name: Install dependencies
         run: npm ci
+      - name: Install Firestore rules test dependencies
+        run: npm install --no-save --package-lock=false @firebase/rules-unit-testing firebase-tools
+
+      - name: Firestore security rules emulator tests
+        run: npx firebase emulators:exec --only firestore --project demo-istag-firestore-rules "node scripts/test-firestore-rules.mjs"
+
       - name: Audit dependency vulnerabilities
         run: npm audit --audit-level=high
       - name: Verify patched deepmerge-ts resolution
