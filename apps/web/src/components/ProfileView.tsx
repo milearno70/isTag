@@ -4,7 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
-import type { components } from "@/lib/api/schema";
 import { formatWholeAzn } from "@/lib/format";
 import { LANG_OPTIONS, pickLang } from "@/lib/i18n";
 import { venues } from "@/lib/mockData";
