@@ -34,7 +34,8 @@
   },
   "overrides": {
     "effect": "3.22.6",
-    "deepmerge-ts": "8.0.2"
+    "deepmerge-ts": "8.0.2",
+    "mysql2": "3.25.0"
   },
   "type": "module"
 }
