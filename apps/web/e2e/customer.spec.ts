@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { prisma } from "./db";
+import { createE2ePrismaClient } from "./db";
 
 test.use({ storageState: "e2e/.auth/customer.json" });
 
@@ -347,7 +347,7 @@ test("customer cancellation of an offered waitlist entry atomically releases its
     storageState: "e2e/.auth/waitlist-customer.json",
   });
   const page = await context.newPage();
-  const db = prisma;
+  const db = createE2ePrismaClient();
   const venueId = "00000000-0000-4000-8000-000000000005";
   const future = new Date(Date.now() + (15 + testInfo.retry) * 24 * 60 * 60 * 1000);
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -577,7 +577,7 @@ test("OTP request and verification enforce Redis resend and attempt limits", asy
 
 
 test("expired waitlist offer is promoted once to the oldest compatible waiter under concurrent maintenance", async ({ page }) => {
-  const db = new PrismaClient();
+  const db = createE2ePrismaClient();
   const venueId = "00000000-0000-4000-8000-000000000005";
   const tableId = "00000000-0000-4000-8300-000000000005";
   const future = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
@@ -743,7 +743,7 @@ test("expired waitlist offer is promoted once to the oldest compatible waiter un
 
 
 test("waitlist acceptance racing maintenance expiry leaves one valid owner of the table offer", async ({ browser }, testInfo) => {
-  const db = new PrismaClient();
+  const db = createE2ePrismaClient();
   const venueId = "00000000-0000-4000-8000-000000000005";
   const waitlistContext = await browser.newContext({
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000",
@@ -876,7 +876,7 @@ test("waitlist acceptance racing maintenance expiry leaves one valid owner of th
 });
 
 test("customer SMS opt-in creates transactional outbox jobs and opt-out suppresses future jobs", async ({ page }) => {
-  const db = new PrismaClient();
+  const db = createE2ePrismaClient();
   const phone = "+994501234567";
   const createdNotificationIds: string[] = [];
   const consentAuditStartedAt = new Date();
