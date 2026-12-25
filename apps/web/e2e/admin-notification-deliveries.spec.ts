@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { prisma } from "./db";
+import { createE2ePrismaClient } from "./db";
 
 test.use({ storageState: "e2e/.auth/admin.json" });
 
 test("admin can inspect delivery metrics and audit a deliberate DEAD-letter replay", async ({ page }) => {
-  const db = prisma;
+  const db = createE2ePrismaClient();
   const customerPhone = "+994501998877";
   let notificationId: string | null = null;
   let deliveryId: string | null = null;
