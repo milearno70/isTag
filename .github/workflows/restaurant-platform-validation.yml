@@ -82,7 +82,7 @@ jobs:
         run: npx prisma migrate deploy
 
       - name: Run SQL integrity regression suite
-        run: npx prisma db execute --file prisma/tests/integrity.sql --schema prisma/schema.prisma
+        run: npx prisma db execute --file prisma/tests/integrity.sql
 
       - name: Seed test database
         env:
