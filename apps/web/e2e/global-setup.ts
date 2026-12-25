@@ -3,6 +3,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createE2ePrismaClient } from "./db";
+
+const prisma = createE2ePrismaClient();
 const authDirectory = path.resolve(process.cwd(), "e2e/.auth");
 
 const accounts = [
