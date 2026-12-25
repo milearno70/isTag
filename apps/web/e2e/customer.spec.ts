@@ -1091,7 +1091,7 @@ test("compare guest count can be cleared and submitted with Enter", async ({ pag
   const response = await page.goto("/compare");
   expect(response?.status()).toBe(200);
 
-  const guestCount = page.getByLabel("Qonaq sayı:");
+  const guestCount = page.getByLabel(/Qonaq sayı:|Guests:|Гости:/);
   await expect(guestCount).toHaveValue("150");
 
   await guestCount.fill("");
