@@ -1,9 +1,15 @@
 // Development/test-only seed. Catalogue IDs are the ones the HTTP API serves
 // (apps/web/src/lib/mockData.ts), so API bookings resolve to real rows. Idempotent.
-import { PrismaClient, Prisma, UserRole, VenueStatus, MenuItemKind, BookingSlot } from "@prisma/client";
+import { PrismaClient, Prisma, UserRole, VenueStatus, MenuItemKind, BookingSlot } from "../apps/web/src/generated/prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { getMockVenueMenu, VENUE_META, venues } from "../apps/web/src/lib/mockData";
 
-const prisma = new PrismaClient();
+const adapter = new PrismaPg({
+  connectionString: process.env.DATABASE_URL ?? "",
+  max: 5,
+  connectionTimeoutMillis: 5_000,
+});
+const prisma = new PrismaClient({ adapter });
 
 const toAzn = (qepik: number) => Number((qepik / 100).toFixed(2));
 const slugify = (value: string) => value.toLocaleLowerCase("en").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
