@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { components } from "@/lib/api/schema";
 import { categoryLabels, formatMoney } from "@/lib/format";
 import { pickLang } from "@/lib/i18n";
 import { useApp } from "./AppProvider";
