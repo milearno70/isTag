@@ -56,6 +56,12 @@ jobs:
           resolved_version="$(node -p "require('./node_modules/deepmerge-ts/package.json').version")"
           test "$resolved_version" = "8.0.2"
           npm ls deepmerge-ts
+      - name: Verify patched mysql2 resolution
+        run: |
+          resolved_path="$(node -p "require.resolve('mysql2/package.json', { paths: [require.resolve('prisma/package.json')] })")"
+          resolved_version="$(node -p "require('$resolved_path').version")"
+          test "$resolved_version" = "3.25.0"
+          npm ls mysql2
       - name: Validate and generate Prisma Client
         run: |
           npx prisma validate
