@@ -17,7 +17,7 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:create": "prisma migrate dev --create-only",
     "db:seed": "prisma db seed",
-    "verify:security-overrides": "npm ls mysql2"
+    "verify:security-overrides": "npm ls mysql2 && npm ls deepmerge-ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
