@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { NextRequest } from "next/server";
 import { POST as runMaintenance } from "../app/api/v1/internal/maintenance/route";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
