@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 
 export function deriveTableReservationMetrics(counts: Record<string, number>) {
   const confirmed = counts.CONFIRMED ?? 0;
