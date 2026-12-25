@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const clientIp = request.headers.get("cf-connecting-ip")?.trim() || "unknown";
+  const clientIp = request.headers.get("x-real-ip")?.trim() || "unknown";
   const ipKey = crypto.createHash("sha256").update(clientIp).digest("hex");
   const phoneKey = crypto.createHash("sha256").update(phone).digest("hex");
   let allowed: boolean;
