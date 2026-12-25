@@ -5,7 +5,9 @@ import { prisma } from "./prisma";
 import { getVenueProfileCompleteness } from "./venueProfileCompleteness";
 import { createStripeRefund, getStripeRefundStatus } from "./paymentGateway";
 
-import { toQepik, toApiReservation, ensureDatabaseUser, readMenuDishes, parseApiDish } from "./prismaRepository.helpers";
+import { toApiReservation, ensureDatabaseUser, readMenuDishes, parseApiDish, type QuoteDish } from "./prismaRepository.helpers";
+
+const DEPOSIT_PCT = 20; // must match computePrismaQuote
 
 export async function computePrismaQuote(selection: Selection): Promise<{ status: 200; quote: Quote } | { status: 404 | 422; message: string }> {
   if (
