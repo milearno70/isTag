@@ -222,6 +222,36 @@ describe("POST /api/v1/payments/webhook", () => {
     }));
   });
 
+  it("confirms delayed Stripe async payment success events", async () => {
+    mocks.verifyStripeWebhookSignature.mockReturnValue(true);
+    const payload = {
+      id: "evt-async-success",
+      type: "checkout.session.async_payment_succeeded",
+      data: { object: {
+        metadata: { reservationId: "reservation-async" },
+        payment_status: "paid",
+        amount_total: 4200,
+        currency: "azn",
+        payment_intent: "pi_async_123",
+      } },
+    };
+    const response = await POST(new NextRequest("http://localhost/api/v1/payments/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": "test-stripe-signature" },
+      body: JSON.stringify(payload),
+    }));
+
+    expect(response.status).toBe(204);
+    expect(mocks.confirmPrismaPayment).toHaveBeenCalledWith(expect.objectContaining({
+      reservationId: "reservation-async",
+      outcome: "PAID",
+      provider: "stripe",
+      providerTransactionId: "pi_async_123",
+      idempotencyKey: "stripe:pi_async_123",
+      amountQepik: 4200,
+    }));
+  });
+
   it("rejects a Stripe success callback with a non-AZN currency", async () => {
     mocks.verifyStripeWebhookSignature.mockReturnValue(true);
     const payload = {
