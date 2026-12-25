@@ -29,12 +29,6 @@ type AdminVenue = components["schemas"]["AdminVenue"];
 type Payment = components["schemas"]["Payment"];
 type Refund = components["schemas"]["Refund"];
 
-export const BOOTSTRAPPED_ADMIN_EMAIL = "amemmedli28@std.beu.edu.az";
-
-export function isBootstrappedAdminEmail(email?: string | null): boolean {
-  return typeof email === "string" && email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL;
-}
-
 function toIsoString(val: unknown): string {
   if (val instanceof Timestamp) return val.toDate().toISOString();
   if (typeof val === "string" && val.length > 0) return val;
@@ -65,7 +59,7 @@ export async function syncFirebaseUserProfile(fbUser: FirebaseUser): Promise<App
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      const role: AppUser["role"] = isBootstrappedAdminEmail(fbUser.email) ? "ADMIN" : "CUSTOMER";
+      const role: AppUser["role"] = "CUSTOMER";
       return {
         id: fbUser.uid,
         name: safeName,
@@ -75,11 +69,9 @@ export async function syncFirebaseUserProfile(fbUser: FirebaseUser): Promise<App
     }
 
     const data = snap.data() as Partial<StoredUserProfile>;
-    const role: AppUser["role"] = isBootstrappedAdminEmail(fbUser.email)
-      ? "ADMIN"
-      : data.role === "PARTNER" || data.role === "ADMIN"
-        ? data.role
-        : "CUSTOMER";
+    const role: AppUser["role"] = data.role === "PARTNER" || data.role === "ADMIN"
+      ? data.role
+      : "CUSTOMER";
 
     return {
       id: fbUser.uid,
