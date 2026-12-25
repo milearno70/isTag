@@ -33,13 +33,11 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.uid == uid;
     }
 
-    function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'amemmedli28@std.beu.edu.az';
-    }
-
+    // Privileged access is provisioned by trusted server-side Firebase Admin SDK
+    // custom claims or an admin document. Never bootstrap authorization from an email.
     function isAdmin() {
-      return isBootstrappedAdmin() || (
-        isVerifiedUser() &&
+      return isVerifiedUser() && (
+        request.auth.token.admin == true ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -48,6 +46,11 @@ service cloud.firestore {
       return isVerifiedUser()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'PARTNER';
+    }
+
+    // A partner token must be provisioned with the venue it is authorized to manage.
+    function isPartnerForVenue(venueId) {
+      return isPartner() && request.auth.token.venueId == venueId;
     }
 
     // --- Validation Blueprints ---
@@ -185,7 +188,7 @@ service cloud.firestore {
     match /admins/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
-      allow create, update, delete: if isBootstrappedAdmin() && isValidId(userId);
+      allow create, update, delete: if isVerifiedUser() && request.auth.token.admin == true && isValidId(userId);
     }
 
     // User Profiles (PII isolated to owner & admin)
@@ -215,8 +218,14 @@ service cloud.firestore {
 
     // Reservations (owner-isolated + partner read + terminal state locking)
     match /reservations/{reservationId} {
-      allow get: if isValidId(reservationId) && (isOwner(existing().ownerId) || isPartner() || isAdmin());
-      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isPartner() || isAdmin());
+      allow get: if isValidId(reservationId) && (
+        isOwner(existing().ownerId) || isPartnerForVenue(existing().venueId) || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.ownerId == request.auth.uid ||
+        isPartnerForVenue(resource.data.venueId) ||
+        isAdmin()
+      );
       allow create: if isValidId(reservationId)
         && isVerifiedUser()
         && isValidReservation(incoming())
@@ -238,10 +247,7 @@ service cloud.firestore {
             isOwner(existing().ownerId)
             && existing().status in ['HELD', 'CONFIRMED']
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-            && (
-              (existing().status == 'HELD' && incoming().status in ['CONFIRMED', 'CANCELLED', 'EXPIRED'])
-              || (existing().status == 'CONFIRMED' && incoming().status == 'CANCELLED')
-            )
+            && incoming().status == 'CANCELLED'
           )
         );
       allow delete: if isValidId(reservationId) && isAdmin();
@@ -252,7 +258,7 @@ service cloud.firestore {
       allow get: if isValidId(blockId);
       allow list: if true;
       allow create: if isValidId(blockId)
-        && isVerifiedUser()
+        && isPartnerForVenue(incoming().venueId)
         && isValidHallBlock(incoming())
         && incoming().id == blockId
         && incoming().ownerId == request.auth.uid
@@ -346,7 +352,7 @@ service cloud.firestore {
       allow get: if isValidId(venueId);
       allow list: if true;
       allow create, update: if isValidId(venueId)
-        && (isPartner() || isAdmin())
+        && (isPartnerForVenue(venueId) || isAdmin())
         && isValidVenueMenu(incoming())
         && incoming().venueId == venueId
         && incoming().updatedBy == request.auth.uid
