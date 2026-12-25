@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
       return new NextResponse(null, { status: 204 });
     }
     const outcome =
-      event.type === "checkout.session.completed" && event.data?.object?.payment_status === "paid"
+      (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") && event.data?.object?.payment_status === "paid"
         ? "PAID"
         : event.type === "checkout.session.async_payment_failed"
           ? "FAILED"
