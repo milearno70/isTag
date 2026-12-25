@@ -1,5 +1,5 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
+import { prisma } from "./db";
 
 test.use({ storageState: "e2e/.auth/customer.json" });
 
@@ -347,7 +347,7 @@ test("customer cancellation of an offered waitlist entry atomically releases its
     storageState: "e2e/.auth/waitlist-customer.json",
   });
   const page = await context.newPage();
-  const db = new PrismaClient();
+  const db = prisma;
   const venueId = "00000000-0000-4000-8000-000000000005";
   const future = new Date(Date.now() + (15 + testInfo.retry) * 24 * 60 * 60 * 1000);
   const parts = new Intl.DateTimeFormat("en-CA", {
