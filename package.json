@@ -20,17 +20,22 @@
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
-    "@prisma/client": "^6.19.3",
+    "@prisma/client": "7.10.1",
     "firebase": "^13.5.0",
     "ioredis": "^6.2.0",
-    "dotenv": "^16.6.1"
+    "dotenv": "^16.6.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "pg": "^8.16.3"
   },
   "devDependencies": {
-    "prisma": "^6.19.3",
-    "tsx": "^4.23.16"
+    "prisma": "7.10.1",
+    "tsx": "^4.23.16",
+    "@types/pg": "^8.15.6"
   },
   "overrides": {
     "effect": "3.22.6",
-    "deepmerge-ts": "8.0.2"
-  }
+    "deepmerge-ts": "8.0.2",
+    "mysql2": "3.25.0"
+  },
+  "type": "module"
 }
